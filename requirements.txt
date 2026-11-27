@@ -11,3 +11,4 @@ anthropic
 psycopg[binary]
 pytest
 httpx
+msal
