@@ -1,0 +1,152 @@
+cl# ATS (Applicant Tracking System)
+
+A small hiring app built with FastAPI. It has a public careers page where people apply to jobs, and a private recruiter area where you review candidates. Each resume is scored automatically against the job, and an AI writes a short review of every candidate.
+
+## What you need first
+
+1. Python 3.11 or newer installed on your computer.
+2. A terminal (PowerShell on Windows, or Terminal on Mac and Linux).
+3. Optional: a Groq API key if you want the AI review feature. You can skip this and everything else still works.
+
+## Setup steps
+
+Do these once when you first set up the project.
+
+### 1. Open the project folder
+
+Open your terminal and go into the project folder:
+
+```
+cd C:\Code\ATS-cr
+```
+
+### 2. Create a virtual environment
+
+This keeps the project's packages separate from the rest of your computer.
+
+```
+python -m venv .venv
+```
+
+### 3. Turn on the virtual environment
+
+On Windows (PowerShell):
+
+```
+.venv\Scripts\Activate.ps1
+```
+
+On Mac or Linux:
+
+```
+source .venv/bin/activate
+```
+
+You will know it worked when you see `(.venv)` at the start of your terminal line.
+
+### 4. Install the packages
+
+```
+pip install -r requirements.txt
+```
+
+### 5. Set up your settings file
+
+Copy the example file to make your own settings file:
+
+```
+copy .env.example .env
+```
+
+On Mac or Linux use `cp .env.example .env` instead.
+
+Now open the new `.env` file in a text editor. Every line is optional. The most useful one is the Groq key for AI reviews. If you have a key, paste it in like this:
+
+```
+GROQ_API_KEY=your-key-goes-here
+```
+
+If you do not have a key, just leave it blank. The app will still run, it just skips the AI review text.
+
+### 6. Add some demo data (optional but recommended)
+
+This creates 3 example jobs and about 45 fake candidates so you have something to look at right away:
+
+```
+python seed.py
+```
+
+It also creates a recruiter login for you:
+
+- Email: recruiter@example.com
+- Password: recruiter123
+
+If you would rather start empty and make your own login instead, skip this step and run:
+
+```
+python create_recruiter.py you@yourcompany.com
+```
+
+It will ask you to type a password (at least 8 characters).
+
+## Running the app
+
+Start the server:
+
+```
+uvicorn app.main:app --reload
+```
+
+The `--reload` part makes the app restart automatically whenever you change the code, which is handy while developing.
+
+Now open your web browser and go to:
+
+```
+http://127.0.0.1:8000
+```
+
+- The home page is the public careers page where people apply.
+- To get into the recruiter area, go to `http://127.0.0.1:8000/recruiter` and sign in with the login from the setup steps.
+
+To stop the server, press `Ctrl + C` in the terminal.
+
+## How to use it
+
+1. Sign in as a recruiter.
+2. Create a job, or open one of the demo jobs.
+3. As people apply, their resumes are scored and sorted for you.
+4. Click any candidate to see their score, a breakdown of how it was calculated, and the AI review.
+5. Decide to shortlist, hold, or reject each person. Your decision is saved and logged.
+
+## Settings you can change
+
+All of these go in your `.env` file. They are all optional.
+
+- `GROQ_API_KEY`: turns on the AI review. Without it, reviews are skipped.
+- `ATS_GROQ_MODEL`: which Groq model to use. Defaults to `openai/gpt-oss-120b`.
+- `ANTHROPIC_API_KEY`: turns on the optional "Add Claude scoring" toggle on a job.
+- `SECRET_KEY`: a random string used to keep login sessions secure. Set a real one before going live.
+- `COMPANY_NAME`: the name shown around the site. Defaults to `Cloud Reboot`.
+- `DATABASE_URL`: where data is stored. Defaults to a local file called `ats.db`.
+- `UPLOAD_DIR`: the folder where uploaded resumes are saved. Defaults to `uploads`.
+- `ADMIN_EMAIL` and `ADMIN_PASSWORD`: if you set both, a recruiter login is created automatically when the app starts.
+
+## Running the tests
+
+To check that everything still works after a change:
+
+```
+pytest
+```
+
+## Where your data lives
+
+- Candidate info, scores, and AI reviews are stored in a file called `ats.db`.
+- Uploaded resume files are stored in the `uploads` folder.
+
+Both of these are kept out of version control on purpose because they contain personal information. Do not commit them.
+
+## Good to know
+
+- Opening a candidate's page does not call the AI. The review is saved in the database, so viewing it again is free.
+- The AI review only runs when a candidate is scored, which happens when they apply or when you use "Re-score all" on a job.
