@@ -16,6 +16,9 @@ env/
 .env.*
 !.env.example
 
+# Microsoft Graph delegated token cache (holds a refresh token)
+.graph_token_cache.json
+
 # Database
 *.db
 *.sqlite
