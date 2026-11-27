@@ -58,6 +58,7 @@ class Application(Base):
     explanation: Mapped[str] = mapped_column(Text, default="")
     knocked_out: Mapped[bool] = mapped_column(Boolean, default=False)
     ai_review: Mapped[str] = mapped_column(Text, default="")  # final narrative review (Groq)
+    source_message_id: Mapped[str] = mapped_column(String(255), default="")  # Graph message id if ingested from email
     # auto_status is the machine suggestion; status is the human-confirmed state
     auto_status: Mapped[str] = mapped_column(String(20), default="pending")  # pending, shortlist, review, reject
     status: Mapped[str] = mapped_column(String(20), default="new")  # new, shortlisted, hold, rejected

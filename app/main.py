@@ -59,7 +59,8 @@ Base.metadata.create_all(engine)
 def _ensure_schema():
     """Add columns introduced after a DB was first created. No-op on fresh DBs."""
     from sqlalchemy import text
-    for ddl in ["ALTER TABLE applications ADD COLUMN ai_review TEXT DEFAULT ''"]:
+    for ddl in ["ALTER TABLE applications ADD COLUMN ai_review TEXT DEFAULT ''",
+                "ALTER TABLE applications ADD COLUMN source_message_id VARCHAR(255) DEFAULT ''"]:
         try:
             with engine.begin() as conn:
                 conn.execute(text(ddl))
