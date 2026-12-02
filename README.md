@@ -130,6 +130,62 @@ All of these go in your `.env` file. They are all optional.
 - `DATABASE_URL`: where data is stored. Defaults to a local file called `ats.db`.
 - `UPLOAD_DIR`: the folder where uploaded resumes are saved. Defaults to `uploads`.
 - `ADMIN_EMAIL` and `ADMIN_PASSWORD`: if you set both, a recruiter login is created automatically when the app starts.
+- `GRAPH_AUTH_MODE`, `GRAPH_TENANT_ID`, `GRAPH_CLIENT_ID`, `GRAPH_CLIENT_SECRET`, `INTAKE_MAILBOX`: turn on email intake from a hiring mailbox. See the "Email intake" section below.
+
+## Email intake (resumes sent to a mailbox)
+
+The app can automatically pull resumes out of a hiring mailbox (for example
+`hiring@cloudrebootinc.com`) and turn each email into a scored application, the
+same as a web application. It reads the mailbox through the Microsoft Graph API.
+
+### What you need from your IT admin
+
+Ask your Microsoft 365 admin for an **app registration** in Entra (Azure AD) and:
+
+- The **Tenant ID** and **Client ID** of that app.
+- A **client secret value** (the long string, not the Secret ID / GUID).
+- The **Mail.Read** permission as an **application** permission, with admin consent granted.
+- An **Application Access Policy** that limits the app to only the hiring mailbox.
+
+### Settings to add to `.env`
+
+```
+GRAPH_AUTH_MODE=app
+GRAPH_TENANT_ID=your-tenant-id
+GRAPH_CLIENT_ID=your-client-id
+GRAPH_CLIENT_SECRET=your-client-secret-value
+INTAKE_MAILBOX=hiring@cloudrebootinc.com
+```
+
+### Commands
+
+Pull unread resumes from the mailbox into the ATS:
+
+```
+python -m app.email_intake poll
+```
+
+Each email prints one result line:
+
+- `ingested` — resume pulled in and scored.
+- `no_resume` — the email had no PDF, DOCX or TXT attachment.
+- `no_job_match` — the subject did not match any open job title.
+- `duplicate` — this person already applied to this job.
+- `already_seen` — this exact email was already processed.
+
+If you ever switch to the user sign-in method instead of app-only, set
+`GRAPH_AUTH_MODE=delegated` and sign in once before polling:
+
+```
+python -m app.email_intake login
+```
+
+### How email maps to a job
+
+The app matches an email to an **open job** by comparing the email subject to the
+job titles. So applicants should put the role in the subject, e.g.
+`Application – Backend Engineer`. If nothing matches, the email is left unread
+for a person to handle.
 
 ## Running the tests
 
@@ -137,6 +193,12 @@ To check that everything still works after a change:
 
 ```
 pytest
+```
+
+The email intake tests run fully offline (no mailbox needed):
+
+```
+pytest tests/test_email_intake.py
 ```
 
 ## Where your data lives
