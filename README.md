@@ -180,6 +180,23 @@ If you ever switch to the user sign-in method instead of app-only, set
 python -m app.email_intake login
 ```
 
+### If the hiring address is a Microsoft 365 Group, not a mailbox
+
+Graph returns `403 ErrorGroupIsUsedInNonGroupURI` if `INTAKE_MAILBOX` points at a
+Microsoft 365 Group instead of a real user/shared mailbox — Groups store mail as
+conversations/threads/posts, not as messages in a mailbox. Set:
+
+```
+GRAPH_MAILBOX_TYPE=group
+GRAPH_SCOPES=Group.Read.All
+```
+
+and have your admin add/consent the `Group.Read.All` delegated permission on the
+app registration (same place as the Mail permissions). Group posts have no
+read/unread flag in Graph, so this mode can't mark things read — repeated polling
+instead relies on the existing message-id dedup, so already-ingested posts are
+safely skipped every run.
+
 ### How email maps to a job
 
 The app matches an email to an **open job** by comparing the email subject to the

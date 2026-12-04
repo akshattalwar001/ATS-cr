@@ -10,6 +10,20 @@ Supports two auth modes (set GRAPH_AUTH_MODE):
   * "delegated" - the app acts on behalf of a signed-in user (device-code
     login, token cached to disk). Kept as a fallback.
 
+Also supports two mailbox shapes (set GRAPH_MAILBOX_TYPE):
+
+  * "mailbox" (default) - a real user or shared mailbox, read via the standard
+    ``/users/{mailbox}/mailFolders`` messages API.
+
+  * "group" - INTAKE_MAILBOX is actually a Microsoft 365 Group (its inbox is
+    not a mailbox on the "users" shard; Graph rejects /users/ URIs against it
+    with ErrorGroupIsUsedInNonGroupURI). Groups expose mail as conversations ->
+    threads -> posts instead, via ``/groups/{id}/threads``. Needs the delegated
+    permission Group.Read.All (admin-consented) rather than Mail.Read(.Shared).
+    Group posts have no read/unread flag in Graph, so this mode can't filter on
+    isRead or mark messages read; idempotency instead relies entirely on the
+    ``source_message_id`` dedup already done in ``email_intake.ingest_message``.
+
 Either way the live Graph calls live here; the ingest logic in ``email_intake``
 only sees plain dicts, so it stays unit-testable without the network.
 """
@@ -31,6 +45,11 @@ def auth_mode() -> str:
 
 def mailbox() -> str:
     return _cfg("INTAKE_MAILBOX", "hiring@cloudrebootinc.com")
+
+
+def mailbox_type() -> str:
+    """"mailbox" (default, a real user/shared mailbox) or "group" (a Microsoft 365 Group)."""
+    return _cfg("GRAPH_MAILBOX_TYPE", "mailbox").lower()
 
 
 def graph_configured() -> bool:
@@ -150,6 +169,8 @@ def normalize_message(raw: dict) -> dict:
 
 def list_unread(top: int = 25) -> list[dict]:
     """Unread messages in the hiring mailbox inbox, newest first (normalized)."""
+    if mailbox_type() == "group":
+        return _list_group_posts(top)
     url = f"{GRAPH}/users/{mailbox()}/mailFolders/inbox/messages"
     params = {
         "$filter": "isRead eq false",
@@ -165,6 +186,8 @@ def list_unread(top: int = 25) -> list[dict]:
 
 def download_attachments(message_id: str) -> list[dict]:
     """Return file attachments as ``[{"name": str, "bytes": bytes}]``."""
+    if mailbox_type() == "group":
+        return _download_group_attachments(message_id)
     url = f"{GRAPH}/users/{mailbox()}/messages/{message_id}/attachments"
     out = []
     with httpx.Client(timeout=60) as c:
@@ -178,6 +201,8 @@ def download_attachments(message_id: str) -> list[dict]:
 
 def mark_read(message_id: str) -> bool:
     """Best-effort mark-as-read. Returns False if we lack Mail.ReadWrite."""
+    if mailbox_type() == "group":
+        return True  # Group conversation posts have no read/unread state in Graph.
     url = f"{GRAPH}/users/{mailbox()}/messages/{message_id}"
     try:
         with httpx.Client(timeout=30) as c:
@@ -186,3 +211,82 @@ def mark_read(message_id: str) -> bool:
         return True
     except httpx.HTTPStatusError:
         return False  # typically 403 when only Mail.Read was granted
+
+
+# ---------- Microsoft 365 Group mailbox (conversations/threads/posts) ----------
+
+_group_id_cache: dict[str, str] = {}
+
+
+def _resolve_group_id() -> str:
+    """Look up the Group's object id from its email address (cached per process)."""
+    addr = mailbox()
+    if addr in _group_id_cache:
+        return _group_id_cache[addr]
+    url = f"{GRAPH}/groups"
+    params = {"$filter": f"mail eq '{addr}'", "$select": "id", "$count": "true"}
+    headers = {**_headers(), "ConsistencyLevel": "eventual"}
+    with httpx.Client(timeout=30) as c:
+        r = c.get(url, headers=headers, params=params)
+        r.raise_for_status()
+        items = r.json().get("value", [])
+    if not items:
+        raise RuntimeError(f"No Microsoft 365 Group found with mail '{addr}'.")
+    gid = items[0]["id"]
+    _group_id_cache[addr] = gid
+    return gid
+
+
+def _normalize_group_post(thread_id: str, topic: str, post: dict) -> dict:
+    """Reduce a Graph conversationPost to the plain shape email_intake expects.
+
+    ``id`` is a composite ``"{thread_id}:{post_id}"`` since fetching a post's
+    attachments later needs both (groups have no top-level "message" lookup
+    by post id alone, unlike a regular mailbox).
+    """
+    sender = (post.get("from") or {}).get("emailAddress") or {}
+    return {
+        "id": f"{thread_id}:{post.get('id', '')}",
+        "subject": topic or "",
+        "from_email": (sender.get("address") or "").strip(),
+        "from_name": (sender.get("name") or "").strip(),
+        "received": post.get("receivedDateTime") or "",
+        "has_attachments": bool(post.get("hasAttachments")),
+    }
+
+
+def _list_group_posts(top: int = 25) -> list[dict]:
+    """Recent posts across all threads in the Group's conversations, newest first.
+
+    Groups have no per-post read state in Graph, so (unlike ``list_unread`` for a
+    real mailbox) this can't filter on isRead. ``email_intake.ingest_message``'s
+    existing ``source_message_id`` dedup (the ``already_seen`` status) is what
+    makes repeated polling idempotent in this mode.
+    """
+    gid = _resolve_group_id()
+    url = f"{GRAPH}/groups/{gid}/threads"
+    params = {"$expand": "posts", "$top": str(top), "$orderby": "lastDeliveredDateTime desc"}
+    with httpx.Client(timeout=30) as c:
+        r = c.get(url, headers=_headers(), params=params)
+        r.raise_for_status()
+        threads = r.json().get("value", [])
+    out = []
+    for t in threads:
+        topic = t.get("topic") or ""
+        for p in t.get("posts") or []:
+            out.append(_normalize_group_post(t.get("id", ""), topic, p))
+    out.sort(key=lambda m: m["received"], reverse=True)
+    return out
+
+
+def _download_group_attachments(message_id: str) -> list[dict]:
+    thread_id, _, post_id = message_id.partition(":")
+    url = f"{GRAPH}/groups/{_resolve_group_id()}/threads/{thread_id}/posts/{post_id}/attachments"
+    out = []
+    with httpx.Client(timeout=60) as c:
+        r = c.get(url, headers=_headers())
+        r.raise_for_status()
+        for a in r.json().get("value", []):
+            if a.get("@odata.type", "").endswith("fileAttachment") and a.get("contentBytes"):
+                out.append({"name": a.get("name", ""), "bytes": base64.b64decode(a["contentBytes"])})
+    return out
