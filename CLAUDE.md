@@ -1,0 +1,73 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+A small FastAPI-based ATS (Applicant Tracking System): a public careers page where candidates apply to jobs, and a private recruiter area for reviewing/scoring/deciding on candidates. Resumes are scored deterministically against job requirements, optionally refined by an LLM, and given a final AI-written narrative review.
+
+## Commands
+
+```bash
+# Setup
+python -m venv .venv
+.venv\Scripts\Activate.ps1          # Windows; `source .venv/bin/activate` on Mac/Linux
+pip install -r requirements.txt
+copy .env.example .env              # then edit .env
+
+# Run
+uvicorn app.main:app --reload       # http://127.0.0.1:8000, recruiter area at /recruiter
+
+# Demo data (3 jobs, ~45 candidates, recruiter@example.com / recruiter123)
+python seed.py
+
+# Create a recruiter login interactively
+python create_recruiter.py you@yourcompany.com
+
+# Tests
+pytest
+pytest tests/test_scoring.py                      # single file
+pytest tests/test_app.py::test_name_here           # single test
+pytest tests/test_email_intake.py                  # offline, no mailbox needed
+
+# Email intake (Microsoft Graph, pulls resumes from a hiring mailbox)
+python -m app.email_intake poll     # app-only auth by default (GRAPH_AUTH_MODE=app)
+python -m app.email_intake login    # one-time device-code sign-in, only if GRAPH_AUTH_MODE=delegated
+```
+
+There is no build/lint step configured — this is a plain Python/Jinja2 app, no frontend bundler.
+
+## Architecture
+
+**Request flow (synchronous parts) lives in `app/main.py`** — all FastAPI routes, session-cookie auth (`SessionMiddleware` + `current_user` dependency raising `NeedLogin`), password hashing (PBKDF2, hand-rolled, not a library), and the public/recruiter route split:
+- Public: `/`, `/jobs/{id}`, `/jobs/{id}/apply` (file upload, consent required, dedupes by candidate+job)
+- Recruiter: `/recruiter/*` — dashboard, job CRUD, candidate list/filter views, decisions, audit log
+
+**Scoring pipeline is decoupled from the web layer** so it can be triggered from both an HTTP upload and the email-intake CLI:
+
+1. `app/parser.py` — extracts raw text from PDF/DOCX/TXT (`extract_text`), then `parse_resume()` pulls structured signals (skills via `SKILL_ALIASES`, years of experience via date-range/"N years" regex heuristics, education level). `mask_identity()` strips name/email/phone/demographic fields **before** scoring — this masked text is what both the rule scorer and any LLM ever see.
+2. `app/scoring.py` — `rule_score()` is a fully deterministic, explainable 0-100 score (weighted: required skills 55, nice-to-have 15, experience 20, education 10) plus a knockout check (missing knockout keywords route to "review", never silent auto-reject). `decide()` maps score + knockout to a machine suggestion (`shortlist` / `review` / `reject`) using the job's configurable thresholds.
+3. `app/llm.py` — optional second opinion via Anthropic (`ANTHROPIC_API_KEY`, per-job `use_llm` toggle); averaged into the rule score. Fails silently (returns `None`) if unconfigured or on any error — scoring must never hard-fail because of an LLM outage.
+4. `app/review.py` — final narrative review via Groq (`GROQ_API_KEY`), independent of the Anthropic toggle. Also fails silently (returns `""`). Retries on 429/5xx honoring `Retry-After`.
+5. `app/pipeline.py` — `process_application(app_id)` orchestrates the above end-to-end and is the single entry point used by both the web upload path (as a FastAPI `BackgroundTask`) and email intake. Opens its own DB session since it may run outside a request context. Treats near-empty extracted text (`MIN_WORDS`) as "needs manual review," not a low score.
+
+**Email intake** (`app/email_intake.py` + `app/graph_client.py`) pulls resumes from a hiring mailbox via Microsoft Graph and funnels them through the same `process_application` pipeline:
+- `graph_client.py` isolates all live Graph/MSAL calls (two auth modes: app-only client-credentials by default, or delegated device-code as a fallback) and normalizes Graph's message shape into plain dicts.
+- `email_intake.py`'s `ingest_message()` takes those plain dicts + already-downloaded attachments, so it's unit-testable without any network/Graph dependency (see `tests/test_email_intake.py`). `poll_mailbox()` is the only function that touches `graph_client`.
+- Job matching is by word-overlap between email subject and open job titles (`match_job`); no confident match leaves the email unread for a human. Emailing a resume is treated as implied consent.
+- Status outcomes per message: `ingested`, `no_resume`, `no_job_match`, `duplicate`, `already_seen`, `error`.
+- `GRAPH_MAILBOX_TYPE` picks the Graph API shape: `"mailbox"` (default) reads via `/users/{mailbox}/mailFolders/...`; `"group"` is for when `INTAKE_MAILBOX` is actually a Microsoft 365 Group (its inbox lives on a different shard — Graph rejects `/users/` URIs against it with `ErrorGroupIsUsedInNonGroupURI`) and reads via `/groups/{id}/threads?$expand=posts` instead, needing the delegated `Group.Read.All` permission rather than `Mail.Read(.Shared)`. Group posts have no read/unread flag in Graph, so `mark_read()` is a no-op in this mode — idempotency relies entirely on the `source_message_id` dedup already described above. Post ids in group mode are a composite `"{thread_id}:{post_id}"` string, since groups have no flat message-id lookup like a real mailbox does.
+
+**Data model** (`app/models.py`, SQLAlchemy 2.0 declarative): `Recruiter`, `Job` (scoring config lives here: thresholds, required/nice/knockout skill lists as JSON columns, `use_llm`), `Candidate`, `Application` (holds both `auto_status` — the machine suggestion — and `status` — the human-confirmed decision, kept deliberately separate so automation never silently overrides a person), `AuditLog` (append-only trail for every scoring run, decision, resume view, deletion).
+
+`app/db.py` loads `.env` itself (no `python-dotenv` dependency) before reading `DATABASE_URL`; existing real env vars always win over `.env`. Supports SQLite (default) or Postgres (`postgres://`/`postgresql://` URLs are rewritten to the `psycopg` driver).
+
+`app/main.py` runs a small in-place migration helper (`_ensure_schema`) on startup that adds columns to existing SQLite DBs via best-effort `ALTER TABLE` (swallows errors if the column already exists) — this is how schema changes are rolled out without a migrations framework.
+
+## Key invariants to preserve
+
+- Scoring and any LLM/AI calls must only ever see `mask_identity()`-masked text — never raw resume text with name/email/phone/demographics.
+- `llm_score()` and `generate_review()` must keep failing silently (return `None`/`""`) — an unconfigured or down third-party API must never block an application from being scored.
+- `auto_status` (machine) and `status` (human) stay separate fields; nothing should auto-promote an application to a human-decided state.
+- A knockout miss or near-empty extracted text routes to `review`, not `reject` — avoid false-negative auto-rejections.
+- `ats.db` and the `uploads/` folder contain real personal data and must stay out of version control.
