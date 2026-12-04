@@ -193,7 +193,7 @@ def logout(request: Request):
 
 # ---------- recruiter tool ----------
 @app.get("/recruiter", response_class=HTMLResponse)
-def dashboard(request: Request, db: Session = Depends(get_db), user: str = Depends(current_user)):
+def dashboard(request: Request, q: str = "", db: Session = Depends(get_db), user: str = Depends(current_user)):
     jobs = db.scalars(select(Job).order_by(Job.id)).all()
     stats = {}
     for j in jobs:
@@ -203,8 +203,22 @@ def dashboard(request: Request, db: Session = Depends(get_db), user: str = Depen
             "to_review": sum(1 for a in apps if a.auto_status == "review" and not a.decided_by_human),
             "reject_queue": sum(1 for a in apps if a.auto_status == "reject" and not a.decided_by_human),
         }
+    # Application search across all jobs: candidate name/email, role title, parsed skills.
+    query = q.strip()
+    results = None
+    if query:
+        ql = query.lower()
+
+        def matches(a):
+            hay = [a.candidate.name, a.candidate.email, a.job.title]
+            hay += (a.parsed or {}).get("skills") or []
+            return any(ql in (h or "").lower() for h in hay)
+
+        results = sorted((a for a in db.scalars(select(Application)).all() if matches(a)),
+                         key=lambda a: (a.score is None, -(a.score or 0)))
     return templates.TemplateResponse(request, "dashboard.html",
-                                      {"jobs": jobs, "stats": stats, "user": user, "llm_ok": llm_available()})
+                                      {"jobs": jobs, "stats": stats, "user": user,
+                                       "llm_ok": llm_available(), "q": query, "results": results})
 
 
 @app.get("/recruiter/jobs/new", response_class=HTMLResponse)

@@ -5,6 +5,38 @@
   <div class="acts"><a class="btn primary" href="/recruiter/jobs/new">New job</a></div>
 </div>
 
+<form class="search rise" method="get" action="/recruiter" role="search" style="--i:1">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3-3"/></svg>
+  <input name="q" value="{{ q }}" placeholder="Search applicants by name, email, skill or role" aria-label="Search applications">
+  <button class="btn" type="submit">Search</button>
+  {% if q %}<a class="btn ghost" href="/recruiter">Clear</a>{% endif %}
+</form>
+
+{% if results is not none %}
+<div class="card rise" style="--i:2;padding:0;margin-bottom:26px">
+  <div class="tbl-head"><b>{{ results|length }}</b> result{{ "" if results|length == 1 else "s" }} for &ldquo;{{ q }}&rdquo;</div>
+  <div class="tbl-wrap"><table class="tbl">
+    <thead><tr><th>Candidate</th><th>Role</th><th class="num">Score</th><th>Suggested</th><th>Decision</th></tr></thead>
+    <tbody>
+    {% for a in results %}
+    {% set p = a.candidate.name.split() %}
+    <tr>
+      <td><a class="who" href="/recruiter/applications/{{ a.id }}">
+        <span class="avatar">{{ p[0][:1]|upper }}{{ p[-1][:1]|upper if p|length > 1 }}</span>
+        <span style="min-width:0"><span class="n">{{ a.candidate.name }}</span><small>{{ a.candidate.email }}</small></span></a></td>
+      <td><a class="mut" href="/recruiter/jobs/{{ a.job.id }}">{{ a.job.title }}</a></td>
+      <td class="num mono">{% if a.score is not none %}{{ '%g'|format(a.score) }}{% else %}<span class="dim">…</span>{% endif %}</td>
+      <td><span class="chip {{ a.auto_status }}">{{ {"shortlist":"Shortlist","review":"Review","reject":"Reject","pending":"Pending"}[a.auto_status] }}</span></td>
+      <td><span class="chip {{ a.status }}">{{ {"new":"Undecided","shortlisted":"Shortlisted","hold":"On hold","rejected":"Rejected"}[a.status] }}</span></td>
+    </tr>
+    {% else %}
+    <tr><td colspan="5"><div class="empty"><b>No matches</b>No applications match &ldquo;{{ q }}&rdquo;. Try a name, email, skill or role.</div></td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{% endif %}
+
 <div class="stats">
   <div class="stat rise" style="--i:1"><span class="eyebrow">Applicants</span><b>{{ stats.values()|sum(attribute='total') }}</b></div>
   <div class="stat rise" style="--i:2"><span class="eyebrow">Need your review</span><b style="color:var(--warn)">{{ stats.values()|sum(attribute='to_review') }}</b></div>

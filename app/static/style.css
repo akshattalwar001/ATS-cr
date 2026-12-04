@@ -203,6 +203,13 @@ pre.txt{white-space:pre-wrap;margin:0;font:13px/1.7 var(--mono);color:#c9c6c0}
 .danger button{background:none;border:0;color:var(--dim);font:13px var(--sans);cursor:pointer;transition:color .2s}
 .danger button:hover{color:var(--bad)}
 
+.search{display:flex;align-items:center;gap:10px;position:relative;margin-bottom:26px}
+.search>svg{position:absolute;left:15px;top:50%;transform:translateY(-50%);width:18px;height:18px;color:var(--dim);pointer-events:none}
+.search input{flex:1;width:auto;height:44px;padding:0 14px 0 42px}
+.search .btn{flex:none;height:44px}
+.tbl-head{padding:16px 20px 0;font-size:13.5px;color:var(--mut)}
+.tbl-head b{color:var(--tx);font-family:var(--mono)}
+
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
   @view-transition{navigation:none}
