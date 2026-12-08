@@ -210,6 +210,84 @@ pre.txt{white-space:pre-wrap;margin:0;font:13px/1.7 var(--mono);color:#c9c6c0}
 .tbl-head{padding:16px 20px 0;font-size:13.5px;color:var(--mut)}
 .tbl-head b{color:var(--tx);font-family:var(--mono)}
 
+/* ---------- AI interview: candidate room ---------- */
+.iv{max-width:760px}
+.iv-head{padding:72px 0 28px}
+.iv-head h1{font-size:clamp(32px,5vw,48px);font-weight:500;letter-spacing:-.035em;margin-top:18px}
+.iv-meta{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.iv-steps{display:flex;gap:6px;margin-top:26px}
+.iv-steps span{flex:1;height:4px;border-radius:99px;background:var(--s3);transition:background .4s var(--ease)}
+.iv-steps span.done{background:var(--acc)}
+.iv-steps span.on{background:linear-gradient(90deg,var(--acc),var(--s3))}
+.iv .card+.card,.iv .card+form.card{margin-top:16px}
+.iv-how{margin:20px 0 0;padding:0;list-style:none;counter-reset:s;display:grid;gap:14px}
+.iv-how li{counter-increment:s;display:grid;grid-template-columns:28px 1fr;gap:12px;color:var(--mut);font-size:14.5px}
+.iv-how li::before{content:counter(s);width:28px;height:28px;border-radius:8px;display:grid;place-items:center;background:var(--s3);border:1px solid var(--line2);font:500 12px var(--mono);color:var(--acc)}
+.iv-how b{color:var(--tx);font-weight:500}
+.iv-cta{height:44px;padding:0 22px}
+.iv-wait{display:flex;gap:18px;align-items:center}
+.iv-wait b{font-weight:500;font-size:16px;display:block;margin-bottom:4px}
+.iv-pulse{flex:none;width:14px;height:14px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 0 rgba(239,65,35,.5);animation:ivpulse 1.6s var(--ease) infinite}
+@keyframes ivpulse{0%{box-shadow:0 0 0 0 rgba(239,65,35,.45)}70%{box-shadow:0 0 0 14px rgba(239,65,35,0)}100%{box-shadow:0 0 0 0 rgba(239,65,35,0)}}
+.iv-q{position:relative;overflow:hidden;background:radial-gradient(120% 90% at 0 0,rgba(239,65,35,.08),transparent 55%),var(--s1)}
+.iv-q::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:linear-gradient(180deg,var(--acc-hi),var(--acc) 45%,transparent)}
+.iv-q-top{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:32px}
+.iv-q-text{margin-top:14px;font-size:19px;line-height:1.55;letter-spacing:-.01em;white-space:pre-wrap}
+.iv-rec{display:flex;align-items:center;gap:14px;margin-top:14px;flex-wrap:wrap}
+.iv-rec-dot{width:9px;height:9px;border-radius:50%;background:var(--bad)}
+.iv-rec .btn.on{border-color:rgba(239,138,138,.45);color:var(--bad)}
+.iv-rec .btn.on .iv-rec-dot{animation:aispark 1s var(--ease) infinite}
+.iv-acts{display:flex;justify-content:space-between;gap:10px;margin-top:22px;flex-wrap:wrap}
+.iv-done{text-align:center;padding:44px 28px}
+.iv-done p{margin:10px auto 0;max-width:46ch}
+.iv-check{width:48px;height:48px;border-radius:50%;margin:0 auto 18px;display:grid;place-items:center;color:var(--ok);background:rgba(126,214,168,.1);border:1px solid rgba(126,214,168,.35)}
+.iv-past{margin-top:16px;border:1px solid var(--line);border-radius:16px;background:var(--s1)}
+.iv-past summary{cursor:pointer;padding:16px 22px;font-size:14px;color:var(--mut);display:flex;gap:10px;align-items:center;list-style:none}
+.iv-past summary::-webkit-details-marker{display:none}
+.iv-past summary::before{content:"";width:7px;height:7px;border:solid var(--dim);border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);transition:transform .2s}
+.iv-past[open] summary::before{transform:rotate(45deg)}
+.iv-past-item{padding:16px 22px;border-top:1px solid var(--line)}
+.iv-past-q{margin:8px 0 6px;font-weight:500}
+.iv-past-item p.mut{font-size:14px;white-space:pre-wrap}
+
+/* ---------- AI interview: recruiter report ---------- */
+.iv-turn-top{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.iv-turn-q{margin-top:12px;font-size:16.5px;line-height:1.55;font-weight:500;letter-spacing:-.01em;white-space:pre-wrap}
+.iv-answer{margin-top:16px;padding:14px 16px;border-radius:12px;background:var(--s2);border:1px solid var(--line)}
+.iv-answer p{margin-top:8px;color:#c9c6c0;font-size:14.5px;white-space:pre-wrap}
+.iv-headline{margin-top:14px;font-weight:500}
+.iv-criteria{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:8px}
+.iv-criteria li{display:grid;grid-template-columns:18px 1fr;gap:10px;font-size:14px;color:#c9c6c0}
+.iv-criteria li::before{content:"";width:18px;height:18px;border-radius:6px;margin-top:1px;
+  background:no-repeat center/10px var(--s3);border:1px solid var(--line2)}
+.iv-criteria li.met::before{border-color:rgba(126,214,168,.4);background-color:rgba(126,214,168,.12);
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 6.5 5 9l5-6' fill='none' stroke='%237ed6a8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+.iv-criteria li.miss::before{border-color:rgba(239,138,138,.35);background-color:rgba(239,138,138,.08);
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 3l6 6M9 3l-6 6' fill='none' stroke='%23ef8a8a' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E")}
+.iv-criteria li.miss{color:var(--mut)}
+.iv-cols{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:20px}
+@media(max-width:640px){.iv-cols{grid-template-columns:1fr}}
+.iv-points ul{margin:10px 0 0;padding:0;list-style:none;display:grid;gap:8px}
+.iv-points li{position:relative;padding-left:16px;font-size:14px;color:#c9c6c0}
+.iv-points li::before{content:"";position:absolute;left:0;top:.6em;width:6px;height:6px;border-radius:50%;background:var(--mut)}
+.iv-points.ok li::before{background:var(--ok)}.iv-points.warn li::before{background:var(--warn)}
+.iv-points p{margin-top:10px;font-size:14px}
+.iv-ref{margin-top:18px;border-top:1px solid var(--line);padding-top:14px}
+.iv-ref summary{cursor:pointer;font:500 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+.iv-ref summary:hover{color:var(--mut)}
+.iv-ref p{margin-top:12px;color:var(--mut);font-size:14px;white-space:pre-wrap}
+.iv-link{display:flex;gap:8px}
+.iv-link input{font:12.5px var(--mono);padding:8px 10px;color:var(--mut)}
+.iv-facts{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;margin:18px 0 0;font-size:13px}
+.iv-facts dt{color:var(--dim)}.iv-facts dd{margin:0;color:var(--mut);font-size:12.5px}
+.iv-ctx summary{cursor:pointer;font-weight:500;list-style:none}
+.iv-ctx summary::-webkit-details-marker{display:none}
+.iv-ctx-line{margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--s2);border:1px solid var(--line);font-size:13.5px;color:#c9c6c0}
+.iv-mini{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line);font-size:14px;transition:color .2s}
+.iv-mini:first-of-type{border-top:0}
+.iv-mini:hover{color:var(--acc)}
+.iv-mini small{display:block;font-size:12px;margin-top:2px}
+
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
   @view-transition{navigation:none}

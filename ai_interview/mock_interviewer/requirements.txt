@@ -1,0 +1,11 @@
+# Voice model server only (model_server.py). The interview agents run inside the ATS:
+# see the repository root requirements.txt.
+faster-whisper
+kokoro
+fastapi
+uvicorn
+python-multipart
+soundfile
+numpy
+nvidia-cublas-cu12
+nvidia-cudnn-cu12

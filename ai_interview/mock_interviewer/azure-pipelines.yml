@@ -1,0 +1,33 @@
+trigger:
+  branches:
+    include:
+      - main
+  paths:
+    include:
+      - mock_interviewer/*
+
+pool:
+  vmImage: "ubuntu-latest"
+
+variables:
+  webAppName: "ai-interview12-gzhabve2cqf5ggdh" # App Service name (resource group: rg-joshith)
+  azureSubscription: "azure-mock-interviewer" # name of the ADO service connection
+
+steps:
+  - task: ArchiveFiles@2
+    displayName: "Zip mock_interviewer/ as deploy package"
+    inputs:
+      rootFolderOrFile: "$(Build.SourcesDirectory)/mock_interviewer"
+      includeRootFolder: false
+      archiveType: zip
+      archiveFile: "$(Build.ArtifactStagingDirectory)/app.zip"
+      replaceExistingArchive: true
+
+  - task: AzureWebApp@1
+    displayName: "Deploy to Azure App Service"
+    inputs:
+      azureSubscription: "$(azureSubscription)"
+      appType: webAppLinux
+      appName: "$(webAppName)"
+      package: "$(Build.ArtifactStagingDirectory)/app.zip"
+      startUpCommand: "python -m streamlit run app.py --server.port 8000 --server.address 0.0.0.0 --server.headless true"

@@ -1,0 +1,203 @@
+"""AI interview flow, one step per HTTP request: prepare -> (answer -> evaluate)* -> summarize.
+
+The original Streamlit app held one long-running coroutine per interview and fed it
+answers through queues. Over HTTP each step is instead a background job that reads
+and writes the interview's state in the database, so a session survives server
+restarts and many candidates can interview at once.
+
+The agents need CrewAI, which is imported only when a step actually runs; tests
+replace the four `_run_*` functions below.
+"""
+import asyncio
+import secrets
+from collections import Counter
+from datetime import datetime, timezone
+
+from ..db import SessionLocal
+from ..models import AuditLog, InterviewSession, InterviewTurn
+from .candidate_context import plan_competencies
+
+DIFFICULTIES = ("easy", "medium", "hard")
+BUSY = ("preparing", "evaluating", "summarizing")
+MAX_ANSWER_CHARS = 8000
+
+OVERALL_UNAVAILABLE = {
+    "headline": "Summary unavailable",
+    "overall_verdict": "The overall summary could not be generated for this interview.",
+    "key_strengths": [],
+    "key_areas_to_improve": [],
+    "recommendation": "Use the per-question feedback below.",
+    "average_score": None,
+    "readiness": None,
+}
+
+
+def new_token() -> str:
+    return secrets.token_urlsafe(24)
+
+
+async def _run_preparation(company, role, difficulty, posting, context=None, competency="") -> dict:
+    from .agents import preparation
+    return await preparation.run(company, role, difficulty, posting,
+                                 candidate_context=context, competency=competency)
+
+
+async def _run_followup(question, company, role, difficulty, notes, posting, context=None, competency="") -> dict:
+    from .agents import followup
+    return await followup.run(question, company, role, difficulty, notes, posting,
+                              candidate_context=context, competency=competency)
+
+
+async def _run_evaluation(question, answer, reference, difficulty, notes) -> dict:
+    from .agents import evaluation
+    return await evaluation.run(question, answer, reference, difficulty, notes)
+
+
+async def _run_overall(company, role, difficulty, transcript) -> dict:
+    from .agents import overall_evaluation
+    return await overall_evaluation.run(company, role, difficulty, transcript)
+
+
+def _now():
+    return datetime.now(timezone.utc)
+
+
+def _fail(db, s: InterviewSession, step: str, exc: Exception) -> None:
+    s.status, s.error_step, s.error_message = "error", step, str(exc)[:2000]
+    db.add(AuditLog(actor=f"interview:{s.id}", action=f"interview_error:{step}",
+                    application_id=s.application_id, detail=str(exc)[:500]))
+    db.commit()
+
+
+def _current_turn(s: InterviewSession) -> InterviewTurn | None:
+    return s.turns[-1] if s.turns else None
+
+
+def job_posting(s: InterviewSession) -> dict:
+    """The ATS job record, as the only source of role requirements for question writing."""
+    j = s.job
+    if j is None:
+        raise RuntimeError("Interview has no ATS job; create it from a job posting.")
+    return {
+        "title": j.title, "location": j.location, "description": j.description,
+        "required_skills": list(j.required_skills or []), "nice_skills": list(j.nice_skills or []),
+        "min_years": j.min_years, "education_level": j.education_level,
+    }
+
+
+def _competency_for(s: InterviewSession, number: int) -> str:
+    """Code, not the model, decides what question `number` tests (see plan_competencies)."""
+    plan = plan_competencies(s.job, s.max_questions)
+    return plan[(number - 1) % len(plan)] if plan else ""
+
+
+def _question_args(s: InterviewSession, number: int) -> dict:
+    """Extra inputs for the question-writing agents only. Grading never receives these."""
+    return {"context": s.candidate_context or None, "competency": _competency_for(s, number)}
+
+
+def answered(s: InterviewSession) -> list[InterviewTurn]:
+    return [t for t in s.turns if t.answer is not None]
+
+
+async def prepare(session_id: int) -> None:
+    with SessionLocal() as db:
+        s = db.get(InterviewSession, session_id)
+        try:
+            prep = await _run_preparation(s.company, s.role, s.difficulty, job_posting(s), **_question_args(s, 1))
+        except Exception as exc:
+            _fail(db, s, "prepare", exc)
+            return
+        s.research_notes = prep.get("research_notes", "")
+        turn = InterviewTurn(number=1, competency=_competency_for(s, 1),
+                             question=prep["question"], reference_answer=prep["correct_answer"])
+        s.turns.append(turn)
+        s.status, s.error_step, s.error_message = "awaiting_answer", "", ""
+        db.commit()
+        turn_id = turn.id
+    await prefetch_next(session_id, turn_id)
+
+
+async def prefetch_next(session_id: int, turn_id: int) -> None:
+    """Write the follow-up question while the candidate is still answering.
+
+    Best effort: if it fails or isn't done in time, evaluate() generates it itself.
+    """
+    with SessionLocal() as db:
+        s, turn = db.get(InterviewSession, session_id), db.get(InterviewTurn, turn_id)
+        if turn.number >= s.max_questions or turn.next_question:
+            return
+        args = (turn.question, s.company, s.role, s.difficulty, s.research_notes, job_posting(s))
+        kwargs = _question_args(s, turn.number + 1)
+    try:
+        nxt = await _run_followup(*args, **kwargs)
+    except Exception:
+        return
+    with SessionLocal() as db:
+        turn = db.get(InterviewTurn, turn_id)
+        if turn and not turn.next_question:
+            turn.next_question = nxt
+            db.commit()
+
+
+async def evaluate(session_id: int) -> None:
+    with SessionLocal() as db:
+        s = db.get(InterviewSession, session_id)
+        turn = _current_turn(s)
+        more = turn.number < s.max_questions
+        evaluation = _run_evaluation(turn.question, turn.answer, turn.reference_answer, s.difficulty, s.research_notes)
+        try:
+            if more and not turn.next_question:
+                feedback, nxt = await asyncio.gather(
+                    evaluation, _run_followup(turn.question, s.company, s.role, s.difficulty, s.research_notes,
+                                              job_posting(s), **_question_args(s, turn.number + 1)))
+            else:
+                feedback, nxt = await evaluation, turn.next_question
+        except Exception as exc:
+            _fail(db, s, "evaluate", exc)
+            return
+        db.refresh(turn)  # prefetch_next may have written next_question meanwhile
+        turn.feedback = feedback
+        if not more:
+            s.status = "summarizing"
+            db.commit()
+        else:
+            nxt = turn.next_question or nxt
+            new = InterviewTurn(number=turn.number + 1, competency=_competency_for(s, turn.number + 1),
+                                question=nxt["question"], reference_answer=nxt["correct_answer"])
+            s.turns.append(new)
+            s.status, s.error_step, s.error_message = "awaiting_answer", "", ""
+            db.commit()
+            new_id = new.id
+    if more:
+        await prefetch_next(session_id, new_id)
+    else:
+        await summarize(session_id)
+
+
+async def summarize(session_id: int) -> None:
+    with SessionLocal() as db:
+        s = db.get(InterviewSession, session_id)
+        done = [t for t in answered(s) if t.feedback]
+        overall = None
+        if done:
+            transcript = [{"question": t.question, "answer": t.answer, **{k: t.feedback[k] for k in
+                           ("verdict", "score", "strengths", "gaps", "suggestion")}} for t in done]
+            try:
+                overall = await _run_overall(s.company, s.role, s.difficulty, transcript)
+            except Exception:
+                # The per-question feedback still stands; don't turn a finished interview into an error.
+                overall = dict(OVERALL_UNAVAILABLE)
+            overall.setdefault("question_count", len(done))
+            overall.setdefault("verdict_counts", dict(Counter(t.feedback["verdict"] for t in done)))
+            if overall.get("average_score") is None:
+                overall["average_score"] = round(sum(t.feedback["score"] for t in done) / len(done))
+        s.overall = overall
+        s.status, s.error_step, s.error_message = "completed", "", ""
+        s.completed_at = _now()
+        db.add(AuditLog(actor=f"interview:{s.id}", action="interview_completed",
+                        application_id=s.application_id, detail=f"{len(done)} answered"))
+        db.commit()
+
+
+STEPS = {"prepare": prepare, "evaluate": evaluate, "summarize": summarize}

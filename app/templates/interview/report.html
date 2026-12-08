@@ -1,0 +1,116 @@
+{% extends "app.html" %}{% from "interview/_macros.html" import status_chip, verdict_chip, band, points, spark %}
+{% block title %}Interview · {{ s.application.candidate.name if s.application else s.role }}{% endblock %}
+{% block head %}{% if busy %}<noscript><meta http-equiv="refresh" content="5"></noscript>{% endif %}{% endblock %}
+{% block content %}
+{% set o = s.overall %}
+<div class="head rise">
+  <div style="display:flex;gap:18px;align-items:center">
+    {% if s.application %}{% set p = s.application.candidate.name.split() %}
+    <span class="avatar" style="width:56px;height:56px;border-radius:16px;font-size:16px">{{ p[0][:1]|upper }}{{ p[-1][:1]|upper if p|length > 1 }}</span>{% endif %}
+    <div><span class="eyebrow">{% if s.application %}<a href="/recruiter/applications/{{ s.application_id }}" style="color:inherit">&larr; Application</a>{% else %}<a href="/recruiter/interviews" style="color:inherit">&larr; AI interviews</a>{% endif %}</span>
+    <h1>{{ s.application.candidate.name if s.application else "AI interview" }}</h1>
+    <p class="mut" style="margin-top:6px;font-size:14px">{{ s.role }} · {{ s.company }} · {{ s.difficulty|title }}</p></div>
+  </div>
+  {{ status_chip(s) }}
+</div>
+
+<div class="split">
+  <div>
+    {% if s.status == "completed" and o %}
+    <div class="card rise" style="--i:1">
+      <span class="eyebrow">Interview report</span>
+      <h2 style="font-size:22px;font-weight:500;letter-spacing:-.02em;margin:14px 0 0">{{ o.headline }}</h2>
+      <div class="aireview">
+        <div class="hd">{{ spark() }}<span>Overall assessment</span></div>
+        <p>{{ o.overall_verdict }}</p>
+      </div>
+      <div class="iv-cols">
+        {{ points("Key strengths", o.key_strengths, "ok") }}
+        {{ points("Areas to probe", o.key_areas_to_improve, "warn") }}
+      </div>
+      <div class="notice" style="margin-top:18px"><span class="eyebrow" style="display:block;margin-bottom:8px">Recommendation</span>{{ o.recommendation }}</div>
+    </div>
+    {% elif s.status == "completed" %}
+    <div class="card rise" style="--i:1"><div class="empty"><b>No answers</b>The candidate finished without answering a question.</div></div>
+    {% endif %}
+
+    {% for t in s.turns %}
+    {% set f = t.feedback %}
+    <article class="card iv-turn rise" style="--i:{{ loop.index + 1 }}">
+      <div class="iv-turn-top">
+        <span class="eyebrow">Question {{ t.number }}</span>
+        {% if f %}<span style="display:flex;gap:10px;align-items:center">{{ verdict_chip(f.verdict) }}<b class="score">{{ f.score }}</b></span>
+        {% elif t.answer is none %}<span class="chip new">{{ "Waiting for answer" if s.status == "awaiting_answer" and loop.last else "Not answered" }}</span>
+        {% else %}<span class="chip review">Evaluating</span>{% endif %}
+      </div>
+      {% if t.competency %}<span class="chip plain" style="margin-top:10px">{{ t.competency }}</span>{% endif %}
+      <p class="iv-turn-q">{{ t.question }}</p>
+      {% if t.answer is not none %}
+      <div class="iv-answer"><span class="eyebrow">Candidate's answer</span><p>{{ t.answer }}</p></div>
+      {% endif %}
+      {% if f %}
+      <div class="meter {{ band(f.score) }}" style="--v:{{ f.score }};margin-top:18px"><span class="fill"></span></div>
+      <p class="iv-headline">{{ f.headline }}</p>
+      {% if f.criteria %}
+      <ul class="iv-criteria">{% for c in f.criteria %}<li class="{{ 'met' if c.met else 'miss' }}">{{ c.criterion }}</li>{% endfor %}</ul>
+      {% endif %}
+      <div class="iv-cols">
+        {{ points("Strengths", f.strengths, "ok") }}
+        {{ points("Gaps", f.gaps, "warn") }}
+      </div>
+      {% endif %}
+      {% if t.reference_answer %}
+      <details class="iv-ref"><summary>Reference answer</summary><p>{{ t.reference_answer }}</p></details>
+      {% endif %}
+    </article>
+    {% endfor %}
+    {% if not s.turns and s.status != "completed" %}
+    <div class="card rise" style="--i:1"><div class="empty"><b>{{ "Waiting for the candidate" if s.status == "ready" else "Preparing questions" }}</b>
+      {{ "Send the link to the candidate. Their answers appear here as they go." if s.status == "ready" else "The first question is being prepared." }}</div></div>
+    {% endif %}
+  </div>
+
+  <aside class="stick rise" style="--i:2">
+    {% if o and o.average_score is not none %}
+    <div class="card">
+      <span class="eyebrow">Average score</span>
+      <div class="bigscore" style="margin:14px 0 18px"><b>{{ o.average_score }}</b><span>/ 100</span></div>
+      <div class="meter lg {{ band(o.average_score) }}" style="--v:{{ o.average_score }}"><span class="fill"></span></div>
+      {% if o.readiness %}<div style="margin-top:16px"><span class="chip {{ band(o.average_score) }}">{{ o.readiness }}</span></div>{% endif %}
+      {% set vc = o.verdict_counts or {} %}
+      <div class="part"><div class="top"><span>Correct</span><b>{{ vc.get("correct", 0) }}</b></div></div>
+      <div class="part"><div class="top"><span>Partially correct</span><b>{{ vc.get("partially_correct", 0) }}</b></div></div>
+      <div class="part"><div class="top"><span>Incorrect</span><b>{{ vc.get("incorrect", 0) }}</b></div></div>
+    </div>
+    {% endif %}
+
+    {% if s.personalised and s.candidate_context %}
+    {% set ctx = s.candidate_context %}
+    <details class="card iv-ctx">
+      <summary>Resume context given to the AI</summary>
+      <p class="mut" style="font-size:13px;margin-top:12px">Names and contact details were removed before this was used. The questions drew on these lines only.</p>
+      {% if ctx.skills_matched %}<p style="font-size:13.5px;margin-top:12px"><span class="eyebrow">Matched skills</span><br>{{ ctx.skills_matched|join(", ") }}</p>{% endif %}
+      {% if ctx.skills_missing %}<p style="font-size:13.5px;margin-top:10px"><span class="eyebrow">Not found on resume</span><br>{{ ctx.skills_missing|join(", ") }}</p>{% endif %}
+      {% for e in ctx.evidence %}<p class="iv-ctx-line">{{ e }}</p>{% else %}<p class="mut" style="font-size:13.5px">No job-relevant lines were found.</p>{% endfor %}
+    </details>
+    {% endif %}
+    <div class="card">
+      <h2>Candidate link</h2>
+      <p class="mut" style="font-size:13.5px;margin-bottom:12px">Anyone with this link can take the interview. Send it only to the candidate.</p>
+      <div class="iv-link"><input id="iv-link" value="{{ link }}" readonly aria-label="Interview link">
+        <button type="button" class="btn sm" onclick="navigator.clipboard.writeText(document.getElementById('iv-link').value).then(()=>{this.textContent='Copied'})">Copy</button></div>
+      <dl class="iv-facts">
+        <dt>Questions</dt><dd class="mono">{{ s.turns|selectattr("answer")|list|length }} / {{ s.max_questions }} answered</dd>
+        <dt>Created</dt><dd class="mono">{{ s.created_at.strftime("%d %b %Y, %H:%M") }}{% if s.created_by %} · {{ s.created_by }}{% endif %}</dd>
+        {% if s.started_at %}<dt>Started</dt><dd class="mono">{{ s.started_at.strftime("%d %b %Y, %H:%M") }}</dd>{% endif %}
+        {% if s.consented_at %}<dt>Agreed</dt><dd class="mono">{{ s.consented_at.strftime("%d %b %Y, %H:%M") }}</dd>{% endif %}
+        {% if s.completed_at %}<dt>Completed</dt><dd class="mono">{{ s.completed_at.strftime("%d %b %Y, %H:%M") }}</dd>{% endif %}
+      </dl>
+      {% if s.consent_notice %}<details class="iv-ctx" style="margin-top:14px"><summary>Notice the candidate agreed to</summary>
+        <p class="mut" style="font-size:13px;margin-top:8px">{{ s.consent_notice }}</p></details>{% endif %}
+      {% if s.status == "error" %}<div class="notice err" style="margin-top:14px">Stopped at the {{ s.error_step }} step: {{ s.error_message[:300] }}</div>{% endif %}
+    </div>
+  </aside>
+</div>
+{% if busy or s.status == "awaiting_answer" %}{% include "interview/_poll.html" %}{% endif %}
+{% endblock %}

@@ -1,0 +1,23 @@
+{% macro status_chip(s) -%}
+{% set m = {"ready":("new","Not started"),"preparing":("review","Preparing"),"awaiting_answer":("review","In progress"),
+            "evaluating":("review","In progress"),"summarizing":("review","Writing report"),
+            "completed":("shortlist","Completed"),"error":("reject","Needs attention")} %}
+{% set c = m.get(s.status, ("new", s.status)) %}<span class="chip {{ c[0] }}">{{ c[1] }}</span>
+{%- endmacro %}
+
+{% macro verdict_chip(v) -%}
+{% set m = {"correct":("shortlist","Correct"),"partially_correct":("review","Partially correct"),"incorrect":("reject","Incorrect")} %}
+{% set c = m.get(v, ("new", v)) %}<span class="chip {{ c[0] }}">{{ c[1] }}</span>
+{%- endmacro %}
+
+{% macro band(score) -%}{{ "shortlist" if score >= 75 else ("review" if score >= 40 else "reject") }}{%- endmacro %}
+
+{% macro points(title, items, cls) -%}
+<div class="iv-points {{ cls }}"><span class="eyebrow">{{ title }}</span>
+  {% if items %}<ul>{% for i in items %}<li>{{ i }}</li>{% endfor %}</ul>{% else %}<p class="dim">None noted.</p>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro spark() -%}
+<svg class="spark" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2c1 6 4 9 10 10-6 1-9 4-10 10-1-6-4-9-10-10 6-1 9-4 10-10z"/></svg>
+{%- endmacro %}

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <title>{% block title %}Careers{% endblock %} · {{ company }}</title>
-{% include "_head.html" %}
+{% include "_head.html" %}{% block head %}{% endblock %}
 </head><body>
 <header class="pub-top"><div class="in">
   <a class="brand" href="/" aria-label="{{ company }} careers"><img src="/brand/logo.svg" alt="{{ company }}" height="28"></a>

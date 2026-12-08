@@ -1,0 +1,15 @@
+<script>
+// Reload only when the interview moves to a new step, so the page doesn't flash while waiting.
+(() => {
+  const url = "/interview/{{ s.token }}/status", seen = "{{ s.status }}:{{ s.turns|length }}";
+  const tick = async () => {
+    try {
+      const r = await fetch(url, { cache: "no-store" });
+      const j = r.ok ? await r.json() : null;
+      if (j && `${j.status}:${j.turns}` !== seen) { location.reload(); return; }
+    } catch {}
+    setTimeout(tick, 2000);
+  };
+  setTimeout(tick, 2000);
+})();
+</script>

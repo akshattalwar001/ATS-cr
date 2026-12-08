@@ -30,6 +30,9 @@ pytest tests/test_scoring.py                      # single file
 pytest tests/test_app.py::test_name_here           # single test
 pytest tests/test_email_intake.py                  # offline, no mailbox needed
 
+# Optional voice for AI interviews (separate process, needs a CUDA GPU; serves 127.0.0.1:8001)
+python ai_interview/mock_interviewer/model_server.py
+
 # Email intake (Microsoft Graph, pulls resumes from a hiring mailbox)
 python -m app.email_intake poll     # app-only auth by default (GRAPH_AUTH_MODE=app)
 python -m app.email_intake login    # one-time device-code sign-in, only if GRAPH_AUTH_MODE=delegated
@@ -58,7 +61,16 @@ There is no build/lint step configured — this is a plain Python/Jinja2 app, no
 - Status outcomes per message: `ingested`, `no_resume`, `no_job_match`, `duplicate`, `already_seen`, `error`.
 - `GRAPH_MAILBOX_TYPE` picks the Graph API shape: `"mailbox"` (default) reads via `/users/{mailbox}/mailFolders/...`; `"group"` is for when `INTAKE_MAILBOX` is actually a Microsoft 365 Group (its inbox lives on a different shard — Graph rejects `/users/` URIs against it with `ErrorGroupIsUsedInNonGroupURI`) and reads via `/groups/{id}/threads?$expand=posts` instead, needing the delegated `Group.Read.All` permission rather than `Mail.Read(.Shared)`. Group posts have no read/unread flag in Graph, so `mark_read()` is a no-op in this mode — idempotency relies entirely on the `source_message_id` dedup already described above. Post ids in group mode are a composite `"{thread_id}:{post_id}"` string, since groups have no flat message-id lookup like a real mailbox does.
 
-**Data model** (`app/models.py`, SQLAlchemy 2.0 declarative): `Recruiter`, `Job` (scoring config lives here: thresholds, required/nice/knockout skill lists as JSON columns, `use_llm`), `Candidate`, `Application` (holds both `auto_status` — the machine suggestion — and `status` — the human-confirmed decision, kept deliberately separate so automation never silently overrides a person), `AuditLog` (append-only trail for every scoring run, decision, resume view, deletion).
+**AI interviews** (`app/interview/`) — a recruiter creates an interview (optionally linked to an application) and sends the candidate its private link `/interview/{token}`; the candidate answers questions there, and the recruiter reads per-question feedback plus an overall report at `/recruiter/interviews/{id}`. Ported from the standalone Streamlit app whose docs/specs remain in `ai_interview/`.
+- `routes.py` — candidate routes (`/interview/{token}/begin|answer|finish|retry|status|question.wav|transcribe`) and recruiter routes (`/recruiter/interviews*`). Candidates never see scores, verdicts or reference answers.
+- `engine.py` — one step per request, run as a `BackgroundTask` that persists everything to `InterviewSession`/`InterviewTurn`: `prepare` -> (`evaluate`)* -> `summarize`. `prefetch_next` writes the follow-up question onto the current turn while the candidate is still answering; `evaluate` uses it if ready, else generates it alongside the evaluation. Any agent failure sets `status="error"` with `error_step` so `/retry` re-runs just that step; an overall-summary failure still completes the interview.
+- `agents/` — four CrewAI single-agent crews (Preparation, Follow-up, Evaluation, Overall Evaluation) on Groq by default (`INTERVIEW_LLM_PROVIDER=claude` for Anthropic). Score and verdict are computed in Python from the evaluator's checklist, not asked of the model. Research notes from Preparation are stored per session and passed to later agents as text. CrewAI is imported lazily so tests can stub `engine._run_*`.
+- Questions come only from the ATS job posting (title, description, required/nice skills) and, when personalised, the candidate's masked resume snippets. No web lookups. `voice.py` — HTTP client for the optional speech server; voice controls only appear when its `/health` answers.
+- Pages poll `/interview/{token}/status` and reload only when the step changes.
+
+`app/web.py` holds what every router shares: `templates`, `current_user`/`NeedLogin`, `audit()`.
+
+**Data model** (`app/models.py`, SQLAlchemy 2.0 declarative): `Recruiter`, `Job` (scoring config lives here: thresholds, required/nice/knockout skill lists as JSON columns, `use_llm`), `Candidate`, `InterviewSession`/`InterviewTurn` (AI interview state, cascade-deleted with their application), `Application` (holds both `auto_status` — the machine suggestion — and `status` — the human-confirmed decision, kept deliberately separate so automation never silently overrides a person), `AuditLog` (append-only trail for every scoring run, decision, resume view, deletion).
 
 `app/db.py` loads `.env` itself (no `python-dotenv` dependency) before reading `DATABASE_URL`; existing real env vars always win over `.env`. Supports SQLite (default) or Postgres (`postgres://`/`postgresql://` URLs are rewritten to the `psycopg` driver).
 

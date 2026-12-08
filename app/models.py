@@ -67,6 +67,56 @@ class Application(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     job: Mapped[Job] = relationship(back_populates="applications")
     candidate: Mapped[Candidate] = relationship(back_populates="applications")
+    interviews: Mapped[list["InterviewSession"]] = relationship(back_populates="application", cascade="all, delete-orphan")
+
+
+class InterviewSession(Base):
+    """One AI interview. The token in the candidate's link is the only way in for now."""
+    __tablename__ = "interview_sessions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    token: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    application_id: Mapped[int | None] = mapped_column(ForeignKey("applications.id"), nullable=True)
+    # The ATS job whose posting defines the questions. Every interview has one.
+    job_id: Mapped[int | None] = mapped_column(ForeignKey("jobs.id"), nullable=True)
+    company: Mapped[str] = mapped_column(String(200))
+    role: Mapped[str] = mapped_column(String(200))
+    difficulty: Mapped[str] = mapped_column(String(10), default="medium")  # easy, medium, hard
+    max_questions: Mapped[int] = mapped_column(Integer, default=5)
+    # ready, preparing, awaiting_answer, evaluating, summarizing, completed, error
+    status: Mapped[str] = mapped_column(String(20), default="ready")
+    error_step: Mapped[str] = mapped_column(String(20), default="")  # step to re-run on retry
+    error_message: Mapped[str] = mapped_column(Text, default="")
+    research_notes: Mapped[str] = mapped_column(Text, default="")
+    overall: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    created_by: Mapped[str] = mapped_column(String(255), default="")
+    # Resume evidence the questions may draw on (masked, job-relevant snippets only).
+    candidate_context: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    personalised: Mapped[bool] = mapped_column(Boolean, default=False)
+    # The exact notice the candidate agreed to before starting, and when they agreed.
+    consent_notice: Mapped[str] = mapped_column(Text, default="")
+    consented_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    application: Mapped[Application | None] = relationship(back_populates="interviews")
+    job: Mapped[Job | None] = relationship()
+    turns: Mapped[list["InterviewTurn"]] = relationship(back_populates="session", cascade="all, delete-orphan",
+                                                        order_by="InterviewTurn.number")
+
+
+class InterviewTurn(Base):
+    __tablename__ = "interview_turns"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    session_id: Mapped[int] = mapped_column(ForeignKey("interview_sessions.id"))
+    number: Mapped[int] = mapped_column(Integer)
+    competency: Mapped[str] = mapped_column(String(200), default="")  # what this question tests
+    question: Mapped[str] = mapped_column(Text)
+    reference_answer: Mapped[str] = mapped_column(Text, default="")
+    answer: Mapped[str | None] = mapped_column(Text, nullable=True)
+    feedback: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # Follow-up question generated while the candidate is still answering this one.
+    next_question: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    session: Mapped[InterviewSession] = relationship(back_populates="turns")
 
 
 class AuditLog(Base):

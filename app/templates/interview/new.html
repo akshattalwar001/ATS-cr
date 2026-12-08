@@ -1,0 +1,41 @@
+{% extends "app.html" %}{% block title %}New AI interview{% endblock %}
+{% block content %}
+<div class="head rise">
+  <div><span class="eyebrow"><a href="{{ '/recruiter/applications/%d' % a.id if a else '/recruiter/interviews' }}" style="color:inherit">&larr; {{ a.candidate.name if a else "AI interviews" }}</a></span>
+  <h1>Set up AI interview</h1></div>
+</div>
+
+<form class="card rise" style="--i:1;max-width:640px" method="post" action="/recruiter/interviews">
+  <input type="hidden" name="application_id" value="{{ a.id if a else 0 }}">
+  {% if a %}
+  <div class="who" style="margin-bottom:6px">{% set p = a.candidate.name.split() %}
+    <span class="avatar">{{ p[0][:1]|upper }}{{ p[-1][:1]|upper if p|length > 1 }}</span>
+    <span><span class="n">{{ a.candidate.name }}</span><small>{{ a.job.title }}{% if a.score is not none %} · ATS score {{ '%g'|format(a.score) }}{% endif %}</small></span>
+  </div>
+  {% endif %}
+  {% if not a %}
+  <label class="f" style="margin-top:0"><span>Job posting</span>
+    <select name="job_id" required>
+      <option value="">Choose a job</option>
+      {% for j in jobs %}<option value="{{ j.id }}">{{ j.title }}{{ "" if j.is_open else " (closed)" }}</option>{% endfor %}
+    </select>
+    <small>Questions come only from this posting. Edit it in the job form if the requirements change.</small></label>
+  {% endif %}
+  <div class="row">
+    <label class="f"><span>Company</span><input name="company" value="{{ default_company }}" required></label>
+    <label class="f"><span>Role title <em style="font-style:normal;color:var(--dim)">(optional)</em></span><input name="role" value="{{ a.job.title if a else '' }}" placeholder="Defaults to the job title"></label>
+  </div>
+  <div class="row">
+    <label class="f"><span>Difficulty</span><select name="difficulty">
+      {% for d in difficulties %}<option value="{{ d }}" {{ "selected" if d == "medium" }}>{{ d|title }}</option>{% endfor %}</select></label>
+    <label class="f"><span>Questions</span><input type="number" name="max_questions" value="5" min="1" max="15" required>
+      <small>The interview ends after this many answers.</small></label>
+  </div>
+  {% if a and a.resume_text %}
+  <label class="check" style="margin-top:22px"><input type="checkbox" name="personalise" checked>
+    <span><b>Personalise questions from the resume.</b> Names and contact details are removed first, and only job-relevant lines are used. Questions are framed around projects the candidate describes, and recruiters can see exactly what was used in the report.</span></label>
+  {% endif %}
+  <p class="dim" style="margin-top:20px;font-size:13px">You'll get a private link to send the candidate. Their answers, the interviewer's feedback and a summary report appear on the interview page.</p>
+  <p style="margin-top:22px"><button class="btn primary">Create interview</button></p>
+</form>
+{% endblock %}

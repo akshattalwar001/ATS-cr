@@ -27,6 +27,9 @@ env/
 # Uploaded resumes (candidate PII)
 uploads/
 
+# AI interview scratch notes
+.research_notes/
+
 # Logs
 *.log
 

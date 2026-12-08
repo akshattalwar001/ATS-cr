@@ -12,3 +12,6 @@ psycopg[binary]
 pytest
 httpx
 msal
+# AI interview agents (app/interview)
+crewai>=1.15.0
+litellm

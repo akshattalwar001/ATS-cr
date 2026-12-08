@@ -7,7 +7,6 @@ from pathlib import Path
 
 from fastapi import FastAPI, Depends, Request, Form, UploadFile, File, BackgroundTasks, HTTPException
 from fastapi.responses import RedirectResponse, HTMLResponse, FileResponse, Response
-from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -16,10 +15,11 @@ from starlette.middleware.sessions import SessionMiddleware
 from . import brand
 from .db import Base, engine, get_db
 from .models import Recruiter, Job, Candidate, Application, AuditLog
+from .web import BASE, NeedLogin, audit, current_user, templates
+from .interview.routes import router as interview_router
 from .pipeline import process_application
 from .llm import llm_available
 
-BASE = Path(__file__).parent
 UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", "uploads"))
 UPLOAD_DIR.mkdir(exist_ok=True)
 ALLOWED_EXT = {".pdf", ".docx", ".txt"}
@@ -51,8 +51,6 @@ def brand_favicon_recruiter():
     return Response(brand.favicon(True), media_type="image/svg+xml", headers=SVG_HEADERS)
 
 
-templates = Jinja2Templates(directory=str(BASE / "templates"))
-templates.env.globals["company"] = os.getenv("COMPANY_NAME", "Cloud Reboot")
 Base.metadata.create_all(engine)
 
 
@@ -60,7 +58,13 @@ def _ensure_schema():
     """Add columns introduced after a DB was first created. No-op on fresh DBs."""
     from sqlalchemy import text
     for ddl in ["ALTER TABLE applications ADD COLUMN ai_review TEXT DEFAULT ''",
-                "ALTER TABLE applications ADD COLUMN source_message_id VARCHAR(255) DEFAULT ''"]:
+                "ALTER TABLE applications ADD COLUMN source_message_id VARCHAR(255) DEFAULT ''",
+                "ALTER TABLE interview_sessions ADD COLUMN candidate_context JSON",
+                "ALTER TABLE interview_sessions ADD COLUMN personalised BOOLEAN DEFAULT 0",
+                "ALTER TABLE interview_turns ADD COLUMN competency VARCHAR(200) DEFAULT ''",
+                "ALTER TABLE interview_sessions ADD COLUMN job_id INTEGER REFERENCES jobs(id)",
+                "ALTER TABLE interview_sessions ADD COLUMN consent_notice TEXT DEFAULT ''",
+                "ALTER TABLE interview_sessions ADD COLUMN consented_at TIMESTAMP"]:
         try:
             with engine.begin() as conn:
                 conn.execute(text(ddl))
@@ -96,24 +100,12 @@ def check_pw(pw: str, stored: str) -> bool:
 _bootstrap_recruiter()
 
 
-class NeedLogin(Exception):
-    pass
-
-
 @app.exception_handler(NeedLogin)
 def _need_login(request, exc):
     return RedirectResponse("/recruiter/login", status_code=303)
 
 
-def current_user(request: Request) -> str:
-    u = request.session.get("user")
-    if not u:
-        raise NeedLogin()
-    return u
-
-
-def audit(db, actor, action, app_id=None, detail=""):
-    db.add(AuditLog(actor=actor, action=action, application_id=app_id, detail=detail))
+app.include_router(interview_router)
 
 
 def csv_list(s: str) -> list[str]:

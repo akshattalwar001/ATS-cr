@@ -52,6 +52,17 @@
         <button class="btn ghost" name="status" value="new">Reset</button>
       </div>
     </form>
+    <div class="card">
+      <h2 style="display:flex;justify-content:space-between;align-items:center">AI interview
+        <a class="btn sm" href="/recruiter/interviews/new?application_id={{ a.id }}">Set up</a></h2>
+      {% for s in a.interviews|sort(attribute="id", reverse=true) %}
+      <a class="iv-mini" href="/recruiter/interviews/{{ s.id }}">
+        <span>{{ s.role }} · {{ s.difficulty|title }}<small class="dim mono">{{ s.created_at.strftime("%d %b %Y") }}</small></span>
+        {% if s.overall and s.overall.average_score is not none %}<b class="score">{{ s.overall.average_score }}</b>
+        {% else %}<span class="chip {{ 'new' if s.status == 'ready' else ('reject' if s.status == 'error' else 'review') }}">{{ {"ready":"Not started","error":"Needs attention","completed":"Completed"}.get(s.status, "In progress") }}</span>{% endif %}
+      </a>
+      {% else %}<p class="mut" style="font-size:13.5px">No interview yet. Set one up to get a link for this candidate.</p>{% endfor %}
+    </div>
     <form class="danger" method="post" action="/recruiter/candidates/{{ a.candidate_id }}/delete" onsubmit="return confirm('Permanently delete this candidate and all their data?')">
       <button>Delete this candidate's data</button>
     </form>

@@ -1,0 +1,150 @@
+{% extends "base.html" %}{% block title %}Interview · {{ s.role }}{% endblock %}
+{% block head %}{% if busy %}<noscript><meta http-equiv="refresh" content="4"></noscript>{% endif %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+{% set n = turn.number if turn else 0 %}
+<div class="wrap iv">
+  <header class="iv-head">
+    <div class="eyebrow rise">AI interview · {{ s.company }}</div>
+    <h1 class="rise" style="--i:1">{{ s.role }}</h1>
+    <div class="iv-meta rise" style="--i:2">
+      <span class="chip plain">{{ s.difficulty|title }}</span>
+      <span class="chip plain">Up to {{ s.max_questions }} question{{ "" if s.max_questions == 1 else "s" }}</span>
+      {% if n and s.status != "completed" %}<span class="chip plain mono">Question {{ n }} of {{ s.max_questions }}</span>{% endif %}
+    </div>
+    {% if s.status not in ("ready",) %}
+    <div class="iv-steps rise" style="--i:3" aria-hidden="true">
+      {% for i in range(1, s.max_questions + 1) %}
+      <span class="{{ 'done' if i < n or s.status == 'completed' or (i == n and s.status in ('evaluating','summarizing')) else ('on' if i == n else '') }}"></span>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </header>
+
+  {% if s.status == "ready" %}
+  <section class="card rise" style="--i:3">
+    <h2 style="font-size:20px;margin-bottom:6px">Before you start</h2>
+    <p class="mut">This is a written interview led by an AI interviewer. It takes about {{ s.max_questions * 4 }} minutes.</p>
+    <ol class="iv-how">
+      <li><span><b>One question at a time.</b> Each question builds on the last. You can type your answer{{ " or record it" if voice }}.</span></li>
+      <li><span><b>Take your time.</b> There is no timer. Answer in your own words, as you would to a person.</span></li>
+      <li><span><b>A person decides.</b> The hiring team reads your answers and the interviewer's notes. You won't see scores.</span></li>
+    </ol>
+    <form method="post" action="/interview/{{ s.token }}/begin" style="margin-top:24px">
+      <label class="check"><input type="checkbox" name="agree" required>
+        <span><b>How your information is used.</b> {{ notice }}</span></label>
+      <button class="btn primary iv-cta" style="margin-top:18px">I agree, begin interview</button>
+    </form>
+  </section>
+
+  {% elif s.status in ("preparing", "evaluating", "summarizing") %}
+  <section class="card rise iv-wait" style="--i:3" role="status" aria-live="polite">
+    <span class="iv-pulse" aria-hidden="true"></span>
+    <div>
+      <b>{{ {"preparing":"Preparing your first question","evaluating":"Reading your answer","summarizing":"Wrapping up your interview"}[s.status] }}</b>
+      <p class="mut">{{ {"preparing":"The interviewer is reading up on the role. This can take up to a minute.",
+                        "evaluating":"Your next question will appear here in a moment.",
+                        "summarizing":"Saving your answers for the hiring team."}[s.status] }}</p>
+    </div>
+  </section>
+
+  {% elif s.status == "awaiting_answer" %}
+  <section class="card iv-q rise" style="--i:3">
+    <div class="iv-q-top"><span class="eyebrow">Question {{ n }}</span>
+      {% if voice %}<button type="button" class="btn sm ghost" id="listen" data-src="/interview/{{ s.token }}/question.wav">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>Listen</button>{% endif %}
+    </div>
+    <p class="iv-q-text">{{ turn.question }}</p>
+  </section>
+
+  <form class="card rise" style="--i:4" method="post" action="/interview/{{ s.token }}/answer" id="answer-form">
+    <label class="f" style="margin-top:0"><span>Your answer</span>
+      <textarea name="answer" id="answer" rows="8" maxlength="{{ max_chars }}" required placeholder="Type your answer here"></textarea></label>
+    {% if voice %}
+    <div class="iv-rec">
+      <button type="button" class="btn sm" id="rec" aria-pressed="false"><span class="iv-rec-dot" aria-hidden="true"></span><span id="rec-label">Record answer</span></button>
+      <small class="dim" id="rec-note">Speak your answer and it is written out above, so you can check it before sending.</small>
+    </div>
+    {% endif %}
+    <div class="iv-acts">
+      <button class="btn primary">{{ "Submit answer" if n < s.max_questions else "Submit final answer" }}</button>
+      <button class="btn ghost" formaction="/interview/{{ s.token }}/finish" formnovalidate
+              onclick="return confirm('Finish the interview now? This question will be left unanswered.')">Finish interview</button>
+    </div>
+  </form>
+
+  {% elif s.status == "completed" %}
+  <section class="card rise iv-done" style="--i:3">
+    <span class="iv-check" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>
+    <h2 style="font-size:22px">Thank you. Your interview is complete.</h2>
+    <p class="mut">The {{ s.company }} hiring team will review your answers and contact you by email. You can close this page.</p>
+  </section>
+
+  {% elif s.status == "error" %}
+  <section class="card rise" style="--i:3">
+    <div class="notice err">Something went wrong on our side. Your answers so far are saved.</div>
+    <form method="post" action="/interview/{{ s.token }}/retry" style="margin-top:16px"><button class="btn primary">Try again</button></form>
+  </section>
+  {% endif %}
+
+  {% set past = s.turns|selectattr("answer")|list %}
+  {% if past and s.status != "completed" %}
+  <details class="iv-past rise" style="--i:5">
+    <summary>Your earlier answers <span class="dim mono">{{ past|length }}</span></summary>
+    {% for t in past %}
+    <div class="iv-past-item"><span class="eyebrow">Question {{ t.number }}</span><p class="iv-past-q">{{ t.question }}</p><p class="mut">{{ t.answer }}</p></div>
+    {% endfor %}
+  </details>
+  {% endif %}
+</div>
+
+{% if busy %}{% include "interview/_poll.html" %}{% endif %}
+{% if s.status == "awaiting_answer" and voice %}
+<script>
+(() => {
+  const listen = document.getElementById("listen");
+  listen?.addEventListener("click", () => {
+    const a = new Audio(listen.dataset.src);
+    listen.disabled = true;
+    a.onended = a.onerror = () => { listen.disabled = false; };
+    a.play().catch(() => { listen.disabled = false; listen.hidden = true; });
+  });
+
+  const rec = document.getElementById("rec"), label = document.getElementById("rec-label"),
+        note = document.getElementById("rec-note"), box = document.getElementById("answer");
+  if (!rec) return;
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) { rec.parentElement.hidden = true; return; }
+  let mr = null, chunks = [];
+  rec.addEventListener("click", async () => {
+    if (mr && mr.state === "recording") { mr.stop(); return; }
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch { note.textContent = "Microphone access was blocked. You can still type your answer."; return; }
+    chunks = [];
+    mr = new MediaRecorder(stream);
+    mr.ondataavailable = e => e.data.size && chunks.push(e.data);
+    mr.onstop = async () => {
+      stream.getTracks().forEach(t => t.stop());
+      rec.classList.remove("on"); rec.setAttribute("aria-pressed", "false");
+      rec.disabled = true; label.textContent = "Writing out…";
+      const type = mr.mimeType || "audio/webm";
+      const body = new FormData();
+      body.append("audio", new Blob(chunks, { type }), "answer." + (type.includes("ogg") ? "ogg" : "webm"));
+      try {
+        const r = await fetch("/interview/{{ s.token }}/transcribe", { method: "POST", body });
+        const j = await r.json();
+        if (!r.ok || j.error) throw new Error(j.error || "failed");
+        box.value = (box.value.trim() ? box.value.trim() + " " : "") + j.text;
+        note.textContent = "Check the text above, edit anything that's off, then submit.";
+      } catch (e) {
+        note.textContent = e.message && e.message !== "failed" ? e.message : "We couldn't write out that recording. Please try again or type your answer.";
+      }
+      rec.disabled = false; label.textContent = "Record answer";
+    };
+    mr.start();
+    rec.classList.add("on"); rec.setAttribute("aria-pressed", "true");
+    label.textContent = "Stop recording"; note.textContent = "Recording…";
+  });
+})();
+</script>
+{% endif %}
+{% endblock %}

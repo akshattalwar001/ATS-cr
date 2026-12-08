@@ -1,0 +1,7 @@
+.env
+__pycache__/
+*.pyc
+.venv/
+venv/
+.research_notes/
+mock_interviewer/.playwright-mcp/
