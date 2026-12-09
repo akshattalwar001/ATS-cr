@@ -216,6 +216,21 @@ def dashboard(request: Request, q: str = "", db: Session = Depends(get_db), user
                                        "llm_ok": llm_available(), "q": query, "results": results})
 
 
+def _run_seed():
+    # Imported lazily: seed.py imports this module, so a top-level import would be circular.
+    import seed
+    seed.main()
+
+
+@app.post("/recruiter/seed-demo")
+def seed_demo(bg: BackgroundTasks, user: str = Depends(current_user), confirm: str = Form("")):
+    """Reset the database to the demo data from seed.py. Wipes everything, so it needs explicit confirmation."""
+    if confirm != "RESET":
+        raise HTTPException(400, "Type RESET to confirm")
+    bg.add_task(_run_seed)
+    return RedirectResponse("/recruiter?seeding=1", status_code=303)
+
+
 @app.get("/recruiter/jobs/new", response_class=HTMLResponse)
 def job_new(request: Request, user: str = Depends(current_user)):
     return templates.TemplateResponse(request, "job_form.html", {"job": None, "llm_ok": llm_available()})
