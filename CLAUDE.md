@@ -1,89 +1,176 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+Guidance for Claude Code (claude.ai/code) when working in this repository.
 
-## What this is
+## Overview
 
-A small FastAPI-based ATS (Applicant Tracking System): a public careers page where candidates apply to jobs, and a private recruiter area for reviewing/scoring/deciding on candidates. Resumes are scored deterministically against job requirements, optionally refined by an LLM, and given a final AI-written narrative review.
+A small FastAPI applicant tracking system (ATS) with server-rendered Jinja2 pages:
+
+- **Careers site (public):** candidates browse open jobs and apply with a resume.
+- **Recruiter workspace (`/recruiter`, login required):** recruiters create jobs, pull resumes from the hiring mailbox, review scored candidates, decide, and run AI interviews.
+
+Resumes are scored by fixed, explainable rules against the job the recruiter defined. An optional AI second opinion and an AI-written review sit on top. A person makes every decision.
+
+## Hiring workflow
+
+This is how the product is used end to end. Each step names the code that implements it.
+
+1. **Recruiter creates a job** at `/recruiter/jobs/new` (`POST /recruiter/jobs/save`). The job holds everything scoring needs: title, description, required, nice-to-have and knockout skills, minimum years, education level, shortlist and reject thresholds, and the `use_llm` toggle. Only jobs with `is_open` set receive applications.
+2. **Resumes arrive in one of two ways.** Both feed the same pipeline (`pipeline.process_application`):
+   - **Careers form:** the candidate applies directly to a job (`POST /jobs/{id}/apply`; consent required; deduplicated by candidate and job).
+   - **Hiring mailbox:** the recruiter clicks **Fetch email resumes** on the dashboard (`POST /recruiter/fetch-email`), or runs `python -m app.email_intake poll`. Each email is filed under one of the recruiter's **open jobs** by `match_job`, which compares the words of the email **subject** with each job **title**:
+     - Generic words are ignored ("job", "role", "application", "resume", "cv", "senior", "junior" and similar).
+     - The job sharing the most words wins, and one shared word is enough.
+     - With no shared word the email is `no_job_match` and stays unread for a person.
+     - The resume text is not used to choose the job.
+     - The dashboard shows a one-line tally of the result (new, duplicate, no job match, no resume).
+3. **Scoring** runs in the background against that job's settings and stores a machine suggestion (`auto_status`: shortlist, review or reject).
+4. **Recruiter decides** on the candidate page `/recruiter/applications/{id}` (`POST .../decide`), which sets the human `status`.
+5. **AI interview (optional):** on a candidate's page the recruiter clicks **Set up** to create an interview, then **Send invitation** (on the candidate page or the interview report). The candidate gets a private link `/interview/{token}`, agrees to a notice, and answers questions. The recruiter reads the report at `/recruiter/interviews/{id}`.
+6. **Audit:** every scoring run, decision, resume view, fetch, invitation and deletion is written to `AuditLog`, shown at `/recruiter/audit`.
 
 ## Commands
 
-```bash
+```powershell
 # Setup
 python -m venv .venv
-.venv\Scripts\Activate.ps1          # Windows; `source .venv/bin/activate` on Mac/Linux
+.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-copy .env.example .env              # then edit .env
+copy .env.example .env               # then fill in keys
 
-# Run
-uvicorn app.main:app --reload       # http://127.0.0.1:8000, recruiter area at /recruiter
+# Run (http://127.0.0.1:8000, recruiter area at /recruiter)
+uvicorn app.main:app --reload
 
-# Demo data (3 jobs, ~45 candidates, recruiter@example.com / recruiter123)
+# Demo data: 3 jobs, about 45 candidates, login recruiter@example.com / recruiter123.
+# Wipes the database. Also available as "Reset to demo data" on the dashboard (type RESET to confirm).
 python seed.py
 
-# Create a recruiter login interactively
+# Create a recruiter login
 python create_recruiter.py you@yourcompany.com
 
-# Tests
+# Tests (offline: LLMs, Graph and mail are stubbed, no keys needed)
 pytest
-pytest tests/test_scoring.py                      # single file
-pytest tests/test_app.py::test_name_here           # single test
-pytest tests/test_email_intake.py                  # offline, no mailbox needed
-pytest tests/test_interview.py tests/test_candidate_context.py tests/test_invite.py   # AI interviews; agents and mail are stubbed, no API keys needed
+pytest tests/test_scoring.py
+pytest tests/test_app.py::test_name_here
 
-# Optional voice for AI interviews (separate process, needs a CUDA GPU; serves 127.0.0.1:8001)
+# Email intake from the command line (same as the dashboard button)
+python -m app.email_intake poll
+python -m app.email_intake login                          # one-time device-code sign-in, delegated mode only
+python -m app.email_intake send-test you@yourcompany.com  # one test email, needs Mail.Send
+
+# Optional voice for AI interviews: separate process, needs a CUDA GPU, serves 127.0.0.1:8001
 python ai_interview/mock_interviewer/model_server.py
-
-# Email intake (Microsoft Graph, pulls resumes from a hiring mailbox)
-python -m app.email_intake poll     # app-only auth by default (GRAPH_AUTH_MODE=app)
-python -m app.email_intake login    # one-time device-code sign-in, only if GRAPH_AUTH_MODE=delegated
-python -m app.email_intake send-test you@yourcompany.com   # sends one test email (delegated mode, needs Mail.Send)
 ```
 
-There is no build/lint step configured — this is a plain Python/Jinja2 app, no frontend bundler.
+There is no build or lint step and no frontend bundler. After changing `app/static/style.css`, bump the `?v=` number in `app/templates/_head.html`, or browsers keep the old stylesheet.
+
+## Configuration
+
+`app/db.py` loads `.env` itself (no `python-dotenv`); real environment variables win over `.env`. `.env.example` documents every setting.
+
+| Setting | Purpose |
+|---|---|
+| `DATABASE_URL` | SQLite by default (`ats.db`); `postgres://` URLs are rewritten to the `psycopg` driver |
+| `GROQ_API_KEY`, `ATS_GROQ_MODEL` | AI resume review, and the interview agents by default |
+| `ANTHROPIC_API_KEY` | Optional LLM score per job (`use_llm`); interview agents when `INTERVIEW_LLM_PROVIDER=claude` |
+| `GRAPH_*`, `INTAKE_MAILBOX` | Microsoft Graph mailbox access for intake and invitations |
+| `INVITE_SEND` | `1` sends invitations through Graph; otherwise they are written to `outbox/` |
+| `PUBLIC_BASE_URL` | Base of the interview link in invitation emails |
+| `MODEL_SERVER_URL` | Speech server for interview voice (default `http://127.0.0.1:8001`) |
 
 ## Architecture
 
-**Request flow (synchronous parts) lives in `app/main.py`** — all FastAPI routes, session-cookie auth (`SessionMiddleware` + `current_user` dependency raising `NeedLogin`), password hashing (PBKDF2, hand-rolled, not a library), and the public/recruiter route split:
-- Public: `/`, `/jobs/{id}`, `/jobs/{id}/apply` (file upload, consent required, dedupes by candidate+job)
-- Recruiter: `/recruiter/*` — dashboard, job CRUD, candidate list/filter views, decisions, audit log
+```
+app/
+  main.py            Public and recruiter routes, login, job CRUD, fetch-email, seed-demo, startup migrations
+  web.py             Shared: templates, current_user / NeedLogin, audit()
+  models.py          SQLAlchemy 2.0 models
+  db.py              Engine, session, .env loading
+  parser.py          Text extraction, resume signals, mask_identity()
+  scoring.py         rule_score(), decide()
+  llm.py             Optional Anthropic second-opinion score
+  review.py          Groq narrative review
+  pipeline.py        process_application(): the one entry point for scoring
+  email_intake.py    match_job(), ingest_message(), poll_mailbox(), CLI
+  graph_client.py    All live Microsoft Graph / MSAL calls
+  interview/         AI interviews (see below)
+  templates/, static/
+ai_interview/        Docs, ADRs and the voice server from the original standalone app
+tests/
+```
 
-**Scoring pipeline is decoupled from the web layer** so it can be triggered from both an HTTP upload and the email-intake CLI:
+### Scoring pipeline
 
-1. `app/parser.py` — extracts raw text from PDF/DOCX/TXT (`extract_text`), then `parse_resume()` pulls structured signals (skills via `SKILL_ALIASES`, years of experience via date-range/"N years" regex heuristics, education level). `mask_identity()` strips name/email/phone/demographic fields **before** scoring — this masked text is what both the rule scorer and any LLM ever see.
-2. `app/scoring.py` — `rule_score()` is a fully deterministic, explainable 0-100 score (weighted: required skills 55, nice-to-have 15, experience 20, education 10) plus a knockout check (missing knockout keywords route to "review", never silent auto-reject). `decide()` maps score + knockout to a machine suggestion (`shortlist` / `review` / `reject`) using the job's configurable thresholds.
-3. `app/llm.py` — optional second opinion via Anthropic (`ANTHROPIC_API_KEY`, per-job `use_llm` toggle); averaged into the rule score. Fails silently (returns `None`) if unconfigured or on any error — scoring must never hard-fail because of an LLM outage.
-4. `app/review.py` — final narrative review via Groq (`GROQ_API_KEY`), independent of the Anthropic toggle. Also fails silently (returns `""`). Retries on 429/5xx honoring `Retry-After`.
-5. `app/pipeline.py` — `process_application(app_id)` orchestrates the above end-to-end and is the single entry point used by both the web upload path (as a FastAPI `BackgroundTask`) and email intake. Opens its own DB session since it may run outside a request context. Treats near-empty extracted text (`MIN_WORDS`) as "needs manual review," not a low score.
+Kept separate from the web layer so the careers form and email intake share it. `process_application(app_id)` runs as a background task and opens its own DB session.
 
-**Email intake** (`app/email_intake.py` + `app/graph_client.py`) pulls resumes from a hiring mailbox via Microsoft Graph and funnels them through the same `process_application` pipeline:
-- `graph_client.py` isolates all live Graph/MSAL calls (two auth modes: app-only client-credentials by default, or delegated device-code as a fallback) and normalizes Graph's message shape into plain dicts.
-- `email_intake.py`'s `ingest_message()` takes those plain dicts + already-downloaded attachments, so it's unit-testable without any network/Graph dependency (see `tests/test_email_intake.py`). `poll_mailbox()` is the only function that touches `graph_client`.
-- Job matching is by word-overlap between email subject and open job titles (`match_job`); no confident match leaves the email unread for a human. Emailing a resume is treated as implied consent.
-- Status outcomes per message: `ingested`, `no_resume`, `no_job_match`, `duplicate`, `already_seen`, `error`.
-- `GRAPH_MAILBOX_TYPE` picks the Graph API shape: `"mailbox"` (default) reads via `/users/{mailbox}/mailFolders/...`; `"group"` is for when `INTAKE_MAILBOX` is actually a Microsoft 365 Group (its inbox lives on a different shard — Graph rejects `/users/` URIs against it with `ErrorGroupIsUsedInNonGroupURI`) and reads via `/groups/{id}/threads?$expand=posts` instead, needing the delegated `Group.Read.All` permission rather than `Mail.Read(.Shared)`. Group posts have no read/unread flag in Graph, so `mark_read()` is a no-op in this mode — idempotency relies entirely on the `source_message_id` dedup already described above. Post ids in group mode are a composite `"{thread_id}:{post_id}"` string, since groups have no flat message-id lookup like a real mailbox does.
+1. `parser.extract_text` reads PDF, DOCX or TXT. `parse_resume` finds skills (`SKILL_ALIASES`), years of experience and education. `mask_identity` removes name, email, phone and demographic details. Only masked text reaches scoring and any AI.
+2. `scoring.rule_score` gives a deterministic 0–100 score: required skills 55, nice-to-have 15, experience 20, education 10. A missed knockout keyword routes to review. `decide` maps the score to shortlist, review or reject using the job's thresholds.
+3. `llm.llm_score` (Anthropic, per-job `use_llm`) is averaged in when available; it returns `None` on any failure.
+4. `review.generate_review` (Groq) writes the narrative; it returns `""` on any failure and retries 429/5xx, honouring `Retry-After`.
+5. Near-empty extracted text (`MIN_WORDS`) goes to review, not a low score.
 
-**AI interviews** (`app/interview/`) — a recruiter creates an interview from an ATS job (taken from the linked application, or chosen with `job_id`; an interview without a job is rejected with 400) and sends the candidate its private link `/interview/{token}`; the candidate answers questions there, and the recruiter reads per-question feedback plus an overall report at `/recruiter/interviews/{id}`. Ported from the standalone Streamlit app whose docs/specs remain in `ai_interview/`.
-- `routes.py` — candidate routes (`/interview/{token}/begin|answer|finish|retry|status|question.wav|transcribe`; `begin` only starts the interview when the `agree` checkbox is posted) and recruiter routes (`/recruiter/interviews*`). Candidates never see scores, verdicts or reference answers.
-- `engine.py` — one step per request, run as a `BackgroundTask` that persists everything to `InterviewSession`/`InterviewTurn`: `prepare` -> (`evaluate`)* -> `summarize`. `prefetch_next` writes the follow-up question onto the current turn while the candidate is still answering; `evaluate` uses it if ready, else generates it alongside the evaluation. Any agent failure sets `status="error"` with `error_step` so `/retry` re-runs just that step; an overall-summary failure still completes the interview.
-- `agents/` — four CrewAI single-agent crews (Preparation, Follow-up, Evaluation, Overall Evaluation) on Groq by default (`INTERVIEW_LLM_PROVIDER=claude` for Anthropic). Score and verdict are computed in Python from the evaluator's checklist, not asked of the model. Research notes from Preparation are stored per session and passed to later agents as text. CrewAI is imported lazily so tests can stub `engine._run_*`.
-- Questions come only from the ATS job posting (title, description, required/nice skills) and, when personalised, the candidate's masked resume snippets. No web lookups (Tavily and `research.py` were removed). The posting decides WHAT is tested; the resume decides the scenario. `engine.job_posting(s)` builds the posting dict passed to Preparation and Follow-up; Evaluation and Overall never receive the posting or resume context, so grading stays resume-blind. Keep it that way.
-- `candidate_context.py` — `build_context(application)` returns up to 6 snippets of at most 300 characters, built from `mask_identity()`-masked text with sensitive sections (hobbies, volunteering, languages and similar) dropped and bare skills lines skipped; `{}` for a missing or near-empty resume. `plan_competencies(job, n)` assigns each question a required or nice-to-have skill in a fixed order. The context and a `personalised` flag are stored on `InterviewSession`; each `InterviewTurn` stores its `competency`. `agents/_shared.py` has `job_posting_block` and `personalisation_block`, used only by the two question-writing agents.
-- `notice.py` — `notice_text(personalised)` is the notice the candidate must agree to before the first question. The exact text shown and the agreement time are stored on the interview (`consent_notice`, `consented_at`) and shown in the recruiter report. The wording is a draft pending review by a person responsible for data protection. `invite.py` — the "Send invitation" button on the report page (`POST /recruiter/interviews/{id}/invite`) emails the candidate their link plus the notice. It only works for a shortlisted candidate, before the interview starts, and never includes scores or resume text. Sending is off unless `INVITE_SEND=1`; otherwise the message is written to `outbox/` (git-ignored, holds candidate emails). Real sending uses `graph_client.send_mail`, which is delegated-mode only (`POST /me/sendMail`, needs `Mail.Send` in `GRAPH_SCOPES` and a fresh `login`). The link uses `PUBLIC_BASE_URL`. Result is stored on the interview (`invited_at`, `invited_to`, `invite_mode`). `voice.py` — HTTP client for the optional speech server; voice controls only appear when its `/health` answers.
-- Pages poll `/interview/{token}/status` and reload only when the step changes.
+### Email intake
 
-`app/web.py` holds what every router shares: `templates`, `current_user`/`NeedLogin`, `audit()`.
+- `graph_client.py` holds every live Graph call. It supports app-only auth (default) or delegated device-code auth, and returns plain dicts.
+- `ingest_message()` works on those dicts plus downloaded attachments, so it is unit-tested offline (`tests/test_email_intake.py`). `poll_mailbox()` is the only function that talks to Graph.
+- Outcomes per message: `ingested`, `no_resume`, `no_job_match`, `duplicate`, `already_seen`, `error`. Emailing a resume counts as implied consent.
+- `GRAPH_MAILBOX_TYPE=mailbox` (default) reads `/users/{mailbox}/mailFolders/...`. `group` is for a Microsoft 365 Group inbox:
+  - It reads `/groups/{id}/threads?$expand=posts` and needs delegated `Group.Read.All`.
+  - Posts have no read flag, so `mark_read()` does nothing and repeat fetches are prevented only by the `source_message_id` dedup.
+  - Post ids are `"{thread_id}:{post_id}"`.
+- The dashboard button calls `poll_mailbox()` in the request and redirects back with `?fetched=<summary>`.
 
-**Data model** (`app/models.py`, SQLAlchemy 2.0 declarative): `Recruiter`, `Job` (scoring config lives here: thresholds, required/nice/knockout skill lists as JSON columns, `use_llm`), `Candidate`, `InterviewSession`/`InterviewTurn` (AI interview state, including `job_id`, `candidate_context`, `personalised`, `consent_notice`, `consented_at` and per-turn `competency`; cascade-deleted with their application), `Application` (holds both `auto_status` — the machine suggestion — and `status` — the human-confirmed decision, kept deliberately separate so automation never silently overrides a person), `AuditLog` (append-only trail for every scoring run, decision, resume view, deletion).
+### AI interviews (`app/interview/`)
 
-`app/db.py` loads `.env` itself (no `python-dotenv` dependency) before reading `DATABASE_URL`; existing real env vars always win over `.env`. Supports SQLite (default) or Postgres (`postgres://`/`postgresql://` URLs are rewritten to the `psycopg` driver).
+- **Setup:** a recruiter creates an interview from a job, taken from the linked application or chosen with `job_id`. An interview without a job is rejected with 400.
+- **`routes.py`:**
+  - Candidate routes: `/interview/{token}` plus `begin`, `answer`, `finish`, `retry`, `status`, `question.wav` and `transcribe`. `begin` starts only when the `agree` box is posted.
+  - Recruiter routes: `/recruiter/interviews*`.
+  - Candidates never see scores, verdicts or reference answers.
+- **`engine.py`:** one background step per request (`prepare`, then `evaluate` per answer, then `summarize`), persisted to `InterviewSession` and `InterviewTurn`.
+  - `prefetch_next` writes the next question while the candidate is still answering.
+  - A failing step sets `status="error"` and `error_step`, and `/retry` re-runs only that step.
+  - If only the summary fails, the interview still completes.
+- **`agents/`:** four single-agent CrewAI crews, each with no tools, no memory and a typed output. They run on Groq by default (`INTERVIEW_LLM_PROVIDER=claude` switches to Anthropic). CrewAI is imported lazily so tests can stub `engine._run_*`.
+  - **Preparation:** question 1, its reference answer, and a posting-only summary (`research_notes`).
+  - **Follow-up:** each next question, from the previous question. It never sees answers.
+  - **Evaluation:** marks 3–6 criteria met or not met. Score and verdict are computed in Python.
+  - **Overall:** writes the report text. The tally, average and readiness band are computed in Python.
+- **Question sources:** only the job posting and, when personalised, masked resume snippets; there are no web lookups. The posting decides what is tested; the resume sets the scenario. Evaluation and Overall never receive the posting or any resume text.
+- **`candidate_context.py`:**
+  - `build_context` returns up to 6 masked snippets of at most 300 characters each. Sensitive sections and bare skills lines are dropped.
+  - `plan_competencies` assigns each question a skill in a fixed order.
+- **`notice.py`:** the notice the candidate must agree to. The text and the time of agreement are stored (`consent_notice`, `consented_at`). The wording is a draft pending data-protection review.
+- **`invite.py`:** emails the candidate their link and the notice.
+  - It works only for a shortlisted candidate with an email address, before the interview starts, and never includes scores or resume text.
+  - It is triggered from the candidate page or the report (`POST /recruiter/interviews/{id}/invite`; `next=application` returns to the candidate page).
+  - It sends through `graph_client.send_mail` (delegated, `Mail.Send`) when `INVITE_SEND=1`, and otherwise writes to `outbox/`.
+  - The result is stored as `invited_at`, `invited_to` and `invite_mode`.
+- **`voice.py`:** client for the optional speech server. Voice controls appear only when its `/health` answers.
+- **Status updates:** pages poll `/interview/{token}/status` and reload when the step changes.
 
-`app/main.py` runs a small in-place migration helper (`_ensure_schema`) on startup that adds columns to existing SQLite DBs via best-effort `ALTER TABLE` (swallows errors if the column already exists) — this is how schema changes are rolled out without a migrations framework.
+### Data model (`app/models.py`)
 
-## Key invariants to preserve
+- **`Recruiter`**
+- **`Job`:** all scoring configuration, with skill lists stored as JSON.
+- **`Candidate`**
+- **`Application`:** `auto_status` is the machine suggestion and `status` is the human decision, kept separate on purpose.
+- **`InterviewSession` / `InterviewTurn`:** interview state; deleted along with their application.
+- **`AuditLog`:** append-only.
 
-- Scoring and any LLM/AI calls must only ever see `mask_identity()`-masked text — never raw resume text with name/email/phone/demographics.
-- `llm_score()` and `generate_review()` must keep failing silently (return `None`/`""`) — an unconfigured or down third-party API must never block an application from being scored.
-- `auto_status` (machine) and `status` (human) stay separate fields; nothing should auto-promote an application to a human-decided state.
-- A knockout miss or near-empty extracted text routes to `review`, not `reject` — avoid false-negative auto-rejections.
-- `ats.db` and the `uploads/` folder contain real personal data and must stay out of version control.
+There is no migrations framework. `_ensure_schema` in `main.py` runs best-effort `ALTER TABLE ... ADD COLUMN` on startup, so add a line there for every new column.
+
+## Invariants
+
+- Scoring and every AI call see only `mask_identity()` text, never raw resumes.
+- `llm_score()` and `generate_review()` fail silently (`None` / `""`); a third-party outage must never block scoring.
+- `auto_status` and `status` stay separate; nothing automated sets a human decision.
+- A knockout miss or near-empty resume goes to review, never to reject.
+- Interview grading (Evaluation, Overall) stays resume-blind.
+- `ats.db`, `uploads/`, `outbox/`, `.env` and `.graph_token_cache.json` hold personal data or secrets and stay out of version control.
+
+## Conventions
+
+- Keep live network calls (Graph, LLMs, speech server) behind thin modules so tests can stub them; new tests must run offline.
+- Record user-visible actions with `audit()`.
+- Pages are server-rendered Jinja2 using the shared stylesheet; there is no client-side framework.
