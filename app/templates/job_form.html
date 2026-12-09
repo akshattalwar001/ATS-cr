@@ -36,7 +36,14 @@
   <label class="check"><input type="checkbox" name="use_llm" {{ "checked" if job and job.use_llm }}><span><b>Add Claude scoring</b> Averages with the rule score and costs tokens per resume.{{ "" if llm_ok else " No API key is set, so this has no effect yet." }}</span></label>
 </div>
 
-<div class="rise" style="--i:4;display:flex;gap:10px;margin-top:20px">
+<div class="card rise" style="--i:4">
+  <h2>AI interview</h2>
+  <label class="f" style="margin-top:0"><span>Interview difficulty</span><select name="interview_difficulty">
+    {% for d in difficulties %}<option value="{{ d }}" {{ "selected" if d == (job.interview_difficulty if job and job.interview_difficulty else "medium") }}>{{ d|title }}</option>{% endfor %}</select>
+    <small>Every AI interview for this job uses this level, so all candidates are held to the same bar. Interviews already created keep their level.</small></label>
+</div>
+
+<div class="rise" style="--i:5;display:flex;gap:10px;margin-top:20px">
   <button class="btn primary">Save job</button>
   <a class="btn ghost" href="{{ '/recruiter/jobs/' ~ job.id if job else '/recruiter' }}">Cancel</a>
 </div>

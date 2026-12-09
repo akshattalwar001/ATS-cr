@@ -18,6 +18,7 @@ from .db import Base, engine, get_db
 from .models import Recruiter, Job, Candidate, Application, AuditLog
 from .web import BASE, NeedLogin, audit, current_user, templates
 from .interview.routes import router as interview_router
+from .interview.engine import DIFFICULTIES
 from .pipeline import process_application
 from .email_intake import poll_mailbox
 from .llm import llm_available
@@ -60,6 +61,7 @@ def _ensure_schema():
     """Add columns introduced after a DB was first created. No-op on fresh DBs."""
     from sqlalchemy import text
     for ddl in ["ALTER TABLE applications ADD COLUMN ai_review TEXT DEFAULT ''",
+                "ALTER TABLE jobs ADD COLUMN interview_difficulty VARCHAR(10) DEFAULT 'medium'",
                 "ALTER TABLE applications ADD COLUMN source_message_id VARCHAR(255) DEFAULT ''",
                 "ALTER TABLE interview_sessions ADD COLUMN candidate_context JSON",
                 "ALTER TABLE interview_sessions ADD COLUMN personalised BOOLEAN DEFAULT 0",
@@ -257,7 +259,8 @@ def seed_demo(bg: BackgroundTasks, user: str = Depends(current_user), confirm: s
 
 @app.get("/recruiter/jobs/new", response_class=HTMLResponse)
 def job_new(request: Request, user: str = Depends(current_user)):
-    return templates.TemplateResponse(request, "job_form.html", {"job": None, "llm_ok": llm_available()})
+    return templates.TemplateResponse(request, "job_form.html", {"job": None, "llm_ok": llm_available(),
+                                                                 "difficulties": DIFFICULTIES})
 
 
 @app.get("/recruiter/jobs/{job_id}/edit", response_class=HTMLResponse)
@@ -265,7 +268,8 @@ def job_edit(job_id: int, request: Request, db: Session = Depends(get_db), user:
     job = db.get(Job, job_id)
     if not job:
         raise HTTPException(404)
-    return templates.TemplateResponse(request, "job_form.html", {"job": job, "llm_ok": llm_available()})
+    return templates.TemplateResponse(request, "job_form.html", {"job": job, "llm_ok": llm_available(),
+                                                                 "difficulties": DIFFICULTIES})
 
 
 @app.post("/recruiter/jobs/save")
@@ -274,7 +278,10 @@ def job_save(db: Session = Depends(get_db), user: str = Depends(current_user),
              location: str = Form(""), required_skills: str = Form(""), nice_skills: str = Form(""),
              min_years: float = Form(0), education_level: str = Form(""), knockouts: str = Form(""),
              shortlist_threshold: float = Form(70), reject_threshold: float = Form(35),
-             use_llm: str = Form(None), is_open: str = Form(None)):
+             use_llm: str = Form(None), is_open: str = Form(None),
+             interview_difficulty: str = Form("medium")):
+    if interview_difficulty not in DIFFICULTIES:
+        raise HTTPException(400, "Choose easy, medium or hard.")
     job = db.get(Job, job_id) if job_id else Job()
     job.title, job.description, job.location = title, description, location
     job.required_skills, job.nice_skills = csv_list(required_skills), csv_list(nice_skills)
@@ -282,6 +289,7 @@ def job_save(db: Session = Depends(get_db), user: str = Depends(current_user),
     job.knockouts = csv_list(knockouts)
     job.shortlist_threshold, job.reject_threshold = shortlist_threshold, reject_threshold
     job.use_llm, job.is_open = bool(use_llm), bool(is_open)
+    job.interview_difficulty = interview_difficulty
     db.add(job)
     audit(db, user, "job_saved", detail=title)
     db.commit()

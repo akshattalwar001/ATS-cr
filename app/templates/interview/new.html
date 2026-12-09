@@ -17,7 +17,7 @@
   <label class="f" style="margin-top:0"><span>Job posting</span>
     <select name="job_id" required>
       <option value="">Choose a job</option>
-      {% for j in jobs %}<option value="{{ j.id }}">{{ j.title }}{{ "" if j.is_open else " (closed)" }}</option>{% endfor %}
+      {% for j in jobs %}<option value="{{ j.id }}">{{ j.title }} · {{ (j.interview_difficulty or "medium")|title }}{{ "" if j.is_open else " (closed)" }}</option>{% endfor %}
     </select>
     <small>Questions come only from this posting. Edit it in the job form if the requirements change.</small></label>
   {% endif %}
@@ -26,8 +26,11 @@
     <label class="f"><span>Role title <em style="font-style:normal;color:var(--dim)">(optional)</em></span><input name="role" value="{{ a.job.title if a else '' }}" placeholder="Defaults to the job title"></label>
   </div>
   <div class="row">
-    <label class="f"><span>Difficulty</span><select name="difficulty">
-      {% for d in difficulties %}<option value="{{ d }}" {{ "selected" if d == "medium" }}>{{ d|title }}</option>{% endfor %}</select></label>
+    <div class="f"><span>Difficulty</span>
+      {% if a %}<p style="margin:10px 0 0"><b>{{ (a.job.interview_difficulty or "medium")|title }}</b></p>
+      <small>Set on the job, so every candidate for this role gets the same level. <a href="/recruiter/jobs/{{ a.job.id }}/edit">Change it on the job</a>.</small>
+      {% else %}<p style="margin:10px 0 0"><b>From the job</b></p>
+      <small>Each job sets its own level, shown beside it in the list above.</small>{% endif %}</div>
     <label class="f"><span>Questions</span><input type="number" name="max_questions" value="5" min="1" max="15" required>
       <small>The interview ends after this many answers.</small></label>
   </div>

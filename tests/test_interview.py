@@ -240,3 +240,37 @@ def test_voice_endpoints_degrade_when_server_down(agents, recruiter, monkeypatch
     assert c.get(f"/interview/{token}/question.wav").status_code == 503
     r = c.post(f"/interview/{token}/transcribe", files={"audio": ("a.webm", b"xx", "audio/webm")})
     assert r.status_code == 503 and "type your answer" in r.json()["error"]
+
+
+def _set_job_difficulty(level):
+    with SessionLocal() as db:
+        db.query(Job).filter_by(title=JOB_TITLE).one().interview_difficulty = level
+        db.commit()
+
+
+def test_difficulty_comes_from_the_job_not_the_form(recruiter):
+    _set_job_difficulty("hard")
+    try:
+        iid, _ = _create(recruiter, difficulty="easy")  # a posted level is ignored
+        with SessionLocal() as db:
+            assert db.get(InterviewSession, iid).difficulty == "hard"
+        page = recruiter.get("/recruiter/interviews/new").text
+        assert 'name="difficulty"' not in page and f"{JOB_TITLE} · Hard" in page
+    finally:
+        _set_job_difficulty("medium")
+
+
+def test_job_form_saves_interview_difficulty(recruiter):
+    base = {"job_id": _job_id(), "title": JOB_TITLE, "description": "Own our Postgres services.",
+            "required_skills": "postgres, indexing", "nice_skills": "redis", "min_years": 3, "is_open": "on"}
+    try:
+        assert recruiter.post("/recruiter/jobs/save", data={**base, "interview_difficulty": "easy"},
+                              follow_redirects=False).status_code == 303
+        with SessionLocal() as db:
+            assert db.get(Job, _job_id()).interview_difficulty == "easy"
+        assert 'value="easy" selected' in recruiter.get(f"/recruiter/jobs/{_job_id()}/edit").text
+        r = recruiter.post("/recruiter/jobs/save", data={**base, "interview_difficulty": "extreme"},
+                           follow_redirects=False)
+        assert r.status_code == 400
+    finally:
+        _set_job_difficulty("medium")

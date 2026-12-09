@@ -15,7 +15,7 @@ Resumes are scored by fixed, explainable rules against the job the recruiter def
 
 This is how the product is used end to end. Each step names the code that implements it.
 
-1. **Recruiter creates a job** at `/recruiter/jobs/new` (`POST /recruiter/jobs/save`). The job holds everything scoring needs: title, description, required, nice-to-have and knockout skills, minimum years, education level, shortlist and reject thresholds, and the `use_llm` toggle. Only jobs with `is_open` set receive applications.
+1. **Recruiter creates a job** at `/recruiter/jobs/new` (`POST /recruiter/jobs/save`). The job holds everything scoring needs: title, description, required, nice-to-have and knockout skills, minimum years, education level, shortlist and reject thresholds, the `use_llm` toggle, and the AI interview difficulty. Only jobs with `is_open` set receive applications.
 2. **Resumes arrive in one of two ways.** Both feed the same pipeline (`pipeline.process_application`):
    - **Careers form:** the candidate applies directly to a job (`POST /jobs/{id}/apply`; consent required; deduplicated by candidate and job).
    - **Hiring mailbox:** the recruiter clicks **Fetch email resumes** on the dashboard (`POST /recruiter/fetch-email`), or runs `python -m app.email_intake poll`. Each email is filed under one of the recruiter's **open jobs** by `match_job`, which compares the words of the email **subject** with each job **title**:
@@ -137,6 +137,7 @@ Kept separate from the web layer so the careers form and email intake share it. 
   - **Evaluation:** marks 3–6 criteria met or not met. Score and verdict are computed in Python.
   - **Overall:** writes the report text. The tally, average and readiness band are computed in Python.
 - **Question sources:** only the job posting and, when personalised, masked resume snippets; there are no web lookups. The posting decides what is tested; the resume sets the scenario. Evaluation and Overall never receive the posting or any resume text.
+- **Difficulty:** set per job (`Job.interview_difficulty`, default `medium`) and copied onto the interview when it is created. `interview_create` ignores any posted `difficulty`, so every candidate for a job gets the same tier. The tier's fixed `DIFFICULTY_RUBRIC` text goes to Preparation, Follow-up and Evaluation.
 - **`candidate_context.py`:**
   - `build_context` returns up to 6 masked snippets of at most 300 characters each. Sensitive sections and bare skills lines are dropped.
   - `plan_competencies` assigns each question a skill in a fixed order.
@@ -152,7 +153,7 @@ Kept separate from the web layer so the careers form and email intake share it. 
 ### Data model (`app/models.py`)
 
 - **`Recruiter`**
-- **`Job`:** all scoring configuration, with skill lists stored as JSON.
+- **`Job`:** all scoring configuration, with skill lists stored as JSON, plus `interview_difficulty` for AI interviews.
 - **`Candidate`**
 - **`Application`:** `auto_status` is the machine suggestion and `status` is the human decision, kept separate on purpose.
 - **`InterviewSession` / `InterviewTurn`:** interview state; deleted along with their application.
@@ -167,6 +168,7 @@ There is no migrations framework. `_ensure_schema` in `main.py` runs best-effort
 - `auto_status` and `status` stay separate; nothing automated sets a human decision.
 - A knockout miss or near-empty resume goes to review, never to reject.
 - Interview grading (Evaluation, Overall) stays resume-blind.
+- Interview difficulty comes from the job, not the interview form, so candidates for one job share a tier.
 - `ats.db`, `uploads/`, `outbox/`, `.env` and `.graph_token_cache.json` hold personal data or secrets and stay out of version control.
 
 ## Conventions

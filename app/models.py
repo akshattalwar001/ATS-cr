@@ -30,6 +30,8 @@ class Job(Base):
     shortlist_threshold: Mapped[float] = mapped_column(Float, default=70)
     reject_threshold: Mapped[float] = mapped_column(Float, default=35)
     use_llm: Mapped[bool] = mapped_column(Boolean, default=False)
+    # One AI-interview difficulty per job, so every candidate for the role is held to the same bar.
+    interview_difficulty: Mapped[str] = mapped_column(String(10), default="medium")  # easy, medium, hard
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     applications: Mapped[list["Application"]] = relationship(back_populates="job", cascade="all, delete-orphan")
 

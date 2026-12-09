@@ -125,7 +125,7 @@ A recruiter can set up a written AI interview, send the candidate a private link
 
 1. Open a candidate and click **Set up** in the AI interview card, or go to **AI interviews** in the top menu and choose **New interview**.
 2. Pick the ATS job (it is filled in for you when you start from a candidate). Every interview needs a job, because the questions come from that job's posting.
-3. Choose the company name, difficulty, and number of questions. If the candidate has a resume, **Personalise questions from the resume** is ticked by default.
+3. Choose the company name and number of questions. Difficulty (easy, medium or hard) is set on the job, under **AI interview** in the job form, so every candidate for a role gets the same level. If the candidate has a resume, **Personalise questions from the resume** is ticked by default.
 4. Shortlist the candidate, then click **Send invitation** on the interview page. The candidate gets an email with their private link and the notice about how their information is used. You can also copy the link and send it yourself.
 5. The candidate opens the link, reads a short notice about how their information is used, ticks the agreement box, and answers one question at a time. They never see scores or feedback.
 6. Read the per-question feedback and the overall report on the interview page.

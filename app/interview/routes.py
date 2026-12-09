@@ -145,9 +145,8 @@ def interview_new(request: Request, application_id: int = 0, db: Session = Depen
 def interview_create(db: Session = Depends(get_db), user: str = Depends(current_user),
                      application_id: int = Form(0), job_id: int = Form(0),
                      company: str = Form(...), role: str = Form(""),
-                     difficulty: str = Form("medium"), max_questions: int = Form(5),
-                     personalise: str = Form(None)):
-    if difficulty not in engine.DIFFICULTIES or not company.strip():
+                     max_questions: int = Form(5), personalise: str = Form(None)):
+    if not company.strip():
         raise HTTPException(400)
     a = db.get(Application, application_id) if application_id else None
     if application_id and not a:
@@ -156,6 +155,8 @@ def interview_create(db: Session = Depends(get_db), user: str = Depends(current_
     job = a.job if a else (db.get(Job, job_id) if job_id else None)
     if job is None:
         raise HTTPException(400, "Choose the ATS job this interview is for.")
+    # Difficulty comes from the job, never the form, so every candidate for a role gets the same bar.
+    difficulty = job.interview_difficulty if job.interview_difficulty in engine.DIFFICULTIES else "medium"
     # Built once, here, and stored: the candidate's page and every later step read the same snapshot.
     context = build_context(a) if (a and personalise) else {}
     s = InterviewSession(token=engine.new_token(), application_id=a.id if a else None,
@@ -166,7 +167,7 @@ def interview_create(db: Session = Depends(get_db), user: str = Depends(current_
     db.add(s)
     db.flush()
     audit(db, user, "interview_created", s.application_id,
-          f"interview={s.id} role={s.role} personalised={str(bool(context)).lower()}")
+          f"interview={s.id} role={s.role} difficulty={difficulty} personalised={str(bool(context)).lower()}")
     db.commit()
     return RedirectResponse(f"/recruiter/interviews/{s.id}", status_code=303)
 
