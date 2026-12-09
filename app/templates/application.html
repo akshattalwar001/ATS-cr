@@ -55,12 +55,26 @@
     <div class="card">
       <h2 style="display:flex;justify-content:space-between;align-items:center">AI interview
         <a class="btn sm" href="/recruiter/interviews/new?application_id={{ a.id }}">Set up</a></h2>
+      {% set invite_msg = request.query_params.get("invite", "") %}
+      {% if invite_msg == "sent" %}<div class="notice" style="margin-bottom:12px">Invitation sent to {{ a.candidate.email }}.</div>
+      {% elif invite_msg == "dry_run" %}<div class="notice" style="margin-bottom:12px">Invitation recorded for {{ a.candidate.email }}, but sending is off, so the email was saved to the outbox folder and not delivered.</div>
+      {% elif invite_msg == "failed" %}<div class="notice err" style="margin-bottom:12px">The invitation could not be sent. Nothing was recorded. Check the mail settings and try again.</div>{% endif %}
       {% for s in a.interviews|sort(attribute="id", reverse=true) %}
       <a class="iv-mini" href="/recruiter/interviews/{{ s.id }}">
         <span>{{ s.role }} · {{ s.difficulty|title }}<small class="dim mono">{{ s.created_at.strftime("%d %b %Y") }}</small></span>
         {% if s.overall and s.overall.average_score is not none %}<b class="score">{{ s.overall.average_score }}</b>
         {% else %}<span class="chip {{ 'new' if s.status == 'ready' else ('reject' if s.status == 'error' else 'review') }}">{{ {"ready":"Not started","error":"Needs attention","completed":"Completed"}.get(s.status, "In progress") }}</span>{% endif %}
       </a>
+      {% if s.invited_at %}
+      <p class="mut" style="font-size:13.5px;margin:6px 0 12px">{{ "Invitation emailed" if s.invite_mode == "sent" else "Invitation saved to outbox (not sent)" }} to {{ s.invited_to }} on {{ s.invited_at.strftime("%d %b %Y, %H:%M") }}.</p>
+      {% elif s.status == "ready" and a.status == "shortlisted" and a.candidate.email %}
+      <form method="post" action="/recruiter/interviews/{{ s.id }}/invite" style="margin:6px 0 12px">
+        <input type="hidden" name="next" value="application">
+        <button class="btn primary sm">Send invitation</button>
+      </form>
+      {% elif s.status == "ready" and a.status != "shortlisted" %}
+      <p class="mut" style="font-size:13.5px;margin:6px 0 12px">Shortlist the candidate to send an invitation.</p>
+      {% endif %}
       {% else %}<p class="mut" style="font-size:13.5px">No interview yet. Set one up to get a link for this candidate.</p>{% endfor %}
     </div>
     <form class="danger" method="post" action="/recruiter/candidates/{{ a.candidate_id }}/delete" onsubmit="return confirm('Permanently delete this candidate and all their data?')">

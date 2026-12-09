@@ -190,7 +190,7 @@ def interview_report(interview_id: int, request: Request, db: Session = Depends(
 
 @router.post("/recruiter/interviews/{interview_id}/invite")
 def interview_invite(interview_id: int, request: Request, db: Session = Depends(get_db),
-                     user: str = Depends(current_user)):
+                     user: str = Depends(current_user), next: str = Form("")):
     s = db.get(InterviewSession, interview_id)
     if not s:
         raise HTTPException(404)
@@ -203,7 +203,9 @@ def interview_invite(interview_id: int, request: Request, db: Session = Depends(
         raise HTTPException(400, "This interview has already started.")
     link = f"{invite.base_url(str(request.base_url))}/interview/{s.token}"
     subject, body = invite.build_invitation(s, link)
-    back = f"/recruiter/interviews/{s.id}"
+    # Come back to the candidate page when the button was pressed there (own pages only).
+    back = (f"/recruiter/applications/{a.id}" if next == "application"
+            else f"/recruiter/interviews/{s.id}")
     try:
         mode = invite.deliver(a.candidate.email, subject, body, s.id)
     except Exception:
