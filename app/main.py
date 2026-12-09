@@ -3,6 +3,7 @@ import hmac
 import os
 import secrets
 import uuid
+from collections import Counter
 from pathlib import Path
 
 from fastapi import FastAPI, Depends, Request, Form, UploadFile, File, BackgroundTasks, HTTPException
@@ -18,6 +19,7 @@ from .models import Recruiter, Job, Candidate, Application, AuditLog
 from .web import BASE, NeedLogin, audit, current_user, templates
 from .interview.routes import router as interview_router
 from .pipeline import process_application
+from .email_intake import poll_mailbox
 from .llm import llm_available
 
 UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", "uploads"))
@@ -187,8 +189,29 @@ def logout(request: Request):
 
 
 # ---------- recruiter tool ----------
+@app.post("/recruiter/fetch-email")
+def fetch_email(db: Session = Depends(get_db), user: str = Depends(current_user)):
+    """Pull new resumes from the hiring mailbox (same as `python -m app.email_intake poll`)."""
+    from urllib.parse import quote
+    try:
+        results = poll_mailbox()
+    except Exception as e:
+        audit(db, user, "email_fetch_failed", detail=str(e)[:500])
+        db.commit()
+        return RedirectResponse(f"/recruiter?fetched={quote('Could not reach the mailbox: ' + str(e))}",
+                                status_code=303)
+    counts = Counter(r.get("status", "error") for r in results)
+    labels = {"ingested": "new", "duplicate": "duplicate", "already_seen": "already seen",
+              "no_resume": "no resume", "no_job_match": "no job match", "error": "error"}
+    parts = [f"{n} {labels.get(s, s)}" for s, n in counts.most_common()]
+    msg = f"Fetched {len(results)} message(s): " + ", ".join(parts) if results else "No new messages in the mailbox."
+    audit(db, user, "email_fetched", detail=f"{len(results)} messages: {dict(counts)}")
+    db.commit()
+    return RedirectResponse(f"/recruiter?fetched={quote(msg)}", status_code=303)
+
+
 @app.get("/recruiter", response_class=HTMLResponse)
-def dashboard(request: Request, q: str = "", db: Session = Depends(get_db), user: str = Depends(current_user)):
+def dashboard(request: Request, q: str = "", fetched: str = "", db: Session = Depends(get_db), user: str = Depends(current_user)):
     jobs = db.scalars(select(Job).order_by(Job.id)).all()
     stats = {}
     for j in jobs:
@@ -213,7 +236,8 @@ def dashboard(request: Request, q: str = "", db: Session = Depends(get_db), user
                          key=lambda a: (a.score is None, -(a.score or 0)))
     return templates.TemplateResponse(request, "dashboard.html",
                                       {"jobs": jobs, "stats": stats, "user": user,
-                                       "llm_ok": llm_available(), "q": query, "results": results})
+                                       "llm_ok": llm_available(), "q": query, "results": results,
+                                       "fetched": fetched})
 
 
 @app.get("/recruiter/jobs/new", response_class=HTMLResponse)
