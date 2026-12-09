@@ -64,7 +64,10 @@ def _ensure_schema():
                 "ALTER TABLE interview_turns ADD COLUMN competency VARCHAR(200) DEFAULT ''",
                 "ALTER TABLE interview_sessions ADD COLUMN job_id INTEGER REFERENCES jobs(id)",
                 "ALTER TABLE interview_sessions ADD COLUMN consent_notice TEXT DEFAULT ''",
-                "ALTER TABLE interview_sessions ADD COLUMN consented_at TIMESTAMP"]:
+                "ALTER TABLE interview_sessions ADD COLUMN consented_at TIMESTAMP",
+                "ALTER TABLE interview_sessions ADD COLUMN invited_at TIMESTAMP",
+                "ALTER TABLE interview_sessions ADD COLUMN invited_to VARCHAR(255) DEFAULT ''",
+                "ALTER TABLE interview_sessions ADD COLUMN invite_mode VARCHAR(10) DEFAULT ''"]:
         try:
             with engine.begin() as conn:
                 conn.execute(text(ddl))

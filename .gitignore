@@ -48,3 +48,6 @@ htmlcov/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Dry-run interview invitation emails (contain candidate email addresses)
+outbox/

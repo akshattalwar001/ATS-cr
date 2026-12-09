@@ -157,11 +157,19 @@ def _cli() -> None:
     if cmd == "login":
         from . import graph_client as gc
         gc.bootstrap_login()
+    elif cmd == "send-test":
+        if len(sys.argv) < 3:
+            print("usage: python -m app.email_intake send-test you@yourcompany.com")
+            return
+        from . import graph_client as gc
+        gc.send_mail(sys.argv[2], "ATS test email",
+                     "This is a test message from the ATS email setup. No action is needed.")
+        print("Sent test email to", sys.argv[2])
     elif cmd == "poll":
         for r in poll_mailbox():
             print(r)
     else:
-        print("usage: python -m app.email_intake [login|poll]")
+        print("usage: python -m app.email_intake [login|poll|send-test <address>]")
 
 
 if __name__ == "__main__":

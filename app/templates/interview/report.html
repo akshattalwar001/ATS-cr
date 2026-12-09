@@ -95,6 +95,24 @@
     </details>
     {% endif %}
     <div class="card">
+      <h2>Invitation</h2>
+      {% if invite_msg == "sent" %}<div class="notice" style="margin-bottom:12px">Invitation emailed to the candidate.</div>
+      {% elif invite_msg == "dry_run" %}<div class="notice" style="margin-bottom:12px">Sending is off, so the email was saved to the outbox folder instead of being sent.</div>
+      {% elif invite_msg == "failed" %}<div class="notice err" style="margin-bottom:12px">The email could not be sent. Nothing was recorded. Check the mail settings and try again.</div>{% endif %}
+      {% if s.invited_at %}
+      <p class="mut" style="font-size:13.5px">{{ "Emailed" if s.invite_mode == "sent" else "Saved to outbox (not sent)" }} to {{ s.invited_to }} on {{ s.invited_at.strftime("%d %b %Y, %H:%M") }}.</p>
+      {% elif can_invite %}
+      <p class="mut" style="font-size:13.5px;margin-bottom:12px">Emails the candidate the private link and the notice about how their information is used.{% if not sending %} Sending is off, so the email will be saved to the outbox folder instead.{% endif %}</p>
+      <form method="post" action="/recruiter/interviews/{{ s.id }}/invite"><button class="btn primary">Send invitation</button></form>
+      {% elif not s.application %}
+      <p class="mut" style="font-size:13.5px">Link this interview to a candidate to email an invitation.</p>
+      {% elif s.application.status != "shortlisted" %}
+      <p class="mut" style="font-size:13.5px">Shortlist the candidate to send an invitation.</p>
+      {% else %}
+      <p class="mut" style="font-size:13.5px">An invitation can only be sent before the interview starts.</p>
+      {% endif %}
+    </div>
+    <div class="card">
       <h2>Candidate link</h2>
       <p class="mut" style="font-size:13.5px;margin-bottom:12px">Anyone with this link can take the interview. Send it only to the candidate.</p>
       <div class="iv-link"><input id="iv-link" value="{{ link }}" readonly aria-label="Interview link">

@@ -1,6 +1,6 @@
-cl# ATS (Applicant Tracking System)
+# ATS (Applicant Tracking System)
 
-A small hiring app built with FastAPI. It has a public careers page where people apply to jobs, and a private recruiter area where you review candidates. Each resume is scored automatically against the job, and an AI writes a short review of every candidate.
+A small hiring app built with FastAPI. It has a public careers page where people apply to jobs, and a private recruiter area where you review candidates. Each resume is scored automatically against the job, and an AI writes a short review of every candidate. Recruiters can also set up a written AI interview for a candidate.
 
 ## What you need first
 
@@ -117,6 +117,59 @@ To stop the server, press `Ctrl + C` in the terminal.
 3. As people apply, their resumes are scored and sorted for you.
 4. Click any candidate to see their score, a breakdown of how it was calculated, and the AI review.
 5. Decide to shortlist, hold, or reject each person. Your decision is saved and logged.
+6. Optionally set up an AI interview for a candidate. See the next section.
+
+## AI interviews
+
+A recruiter can set up a written AI interview, send the candidate a private link, and read a report afterwards.
+
+1. Open a candidate and click **Set up** in the AI interview card, or go to **AI interviews** in the top menu and choose **New interview**.
+2. Pick the ATS job (it is filled in for you when you start from a candidate). Every interview needs a job, because the questions come from that job's posting.
+3. Choose the company name, difficulty, and number of questions. If the candidate has a resume, **Personalise questions from the resume** is ticked by default.
+4. Shortlist the candidate, then click **Send invitation** on the interview page. The candidate gets an email with their private link and the notice about how their information is used. You can also copy the link and send it yourself.
+5. The candidate opens the link, reads a short notice about how their information is used, ticks the agreement box, and answers one question at a time. They never see scores or feedback.
+6. Read the per-question feedback and the overall report on the interview page.
+
+How the questions are made:
+
+- **What is tested** comes from the job posting: its title, description, and required and nice-to-have skills. Each question is assigned one skill from the posting in a fixed order, so every candidate for a job is asked about the same skills.
+- **The scenario** comes from the candidate's resume when personalisation is on. The question is framed around a project or decision they describe.
+- **No web research.** The interview uses only data from the ATS. Nothing is looked up online.
+- **Privacy.** Name, email and phone number are removed first, and sections such as hobbies, volunteering and languages are dropped. At most six short job-relevant lines reach the question-writing AI. Grading never sees the resume. The report shows exactly which lines were used.
+- **Agreement.** The interview cannot start until the candidate ticks the agreement box. The notice text and the time they agreed are saved and shown in the report. The notice wording in `app/interview/notice.py` is a draft: have the person responsible for data protection review it before real candidates use it.
+- **Scoring.** The AI marks a checklist of points for each answer, and the score and verdict are worked out by the app from that checklist. A person makes every hiring decision.
+
+Voice is optional. To let candidates hear questions and dictate answers, run the speech server in a second terminal (it needs an NVIDIA GPU):
+
+```
+python ai_interview/mock_interviewer/model_server.py
+```
+
+The voice buttons appear on the interview page only when that server is running.
+
+The AI interview uses `GROQ_API_KEY` by default.
+
+### Invitation emails
+
+**Send invitation** only works for a shortlisted candidate whose interview has not started, and it sends one email to the address on their application. Sending is **off by default**: the email is saved as a text file in the `outbox` folder so you can read exactly what would be sent. The outbox is kept out of version control because it contains candidate email addresses.
+
+To send real email:
+
+1. Ask your IT admin to add the delegated Microsoft Graph permission `Mail.Send` to the app registration.
+2. In `.env`, set `GRAPH_AUTH_MODE=delegated` and add `Mail.Send` to `GRAPH_SCOPES`.
+3. Sign in once as the account the emails should come from (it will be the sender):
+
+```
+python -m app.email_intake login
+```
+
+4. Set `INVITE_SEND=1` and `PUBLIC_BASE_URL` (the address candidates use to reach this app) in `.env`.
+
+To check that sending works without involving a candidate, send yourself a test message:
+
+```
+python -m app.email_intake send-test you@yourcompany.com
+```
 
 ## Settings you can change
 
@@ -130,6 +183,12 @@ All of these go in your `.env` file. They are all optional.
 - `DATABASE_URL`: where data is stored. Defaults to a local file called `ats.db`.
 - `UPLOAD_DIR`: the folder where uploaded resumes are saved. Defaults to `uploads`.
 - `ADMIN_EMAIL` and `ADMIN_PASSWORD`: if you set both, a recruiter login is created automatically when the app starts.
+- `INTERVIEW_LLM_PROVIDER`: which AI runs the interviews, `groq` (default) or `claude` (uses `ANTHROPIC_API_KEY`).
+- `LLM_MODEL_PREPARATION`, `LLM_MODEL_FOLLOWUP`, `LLM_MODEL_EVALUATION`: optional model overrides for the interview steps.
+- `MODEL_SERVER_URL`: where the optional speech server runs. Defaults to `http://127.0.0.1:8001`.
+- `INVITE_SEND`: set to `1` to really email interview invitations. Without it they are saved to the `outbox` folder.
+- `PUBLIC_BASE_URL`: the address candidates use to reach this app, used in the emailed link.
+- `OUTBOX_DIR`: where dry-run invitations are saved. Defaults to `outbox`.
 - `GRAPH_AUTH_MODE`, `GRAPH_TENANT_ID`, `GRAPH_CLIENT_ID`, `GRAPH_CLIENT_SECRET`, `INTAKE_MAILBOX`: turn on email intake from a hiring mailbox. See the "Email intake" section below.
 
 ## Email intake (resumes sent to a mailbox)
@@ -210,6 +269,12 @@ To check that everything still works after a change:
 
 ```
 pytest
+```
+
+The AI interview tests stub out the AI, so they run offline and need no API keys:
+
+```
+pytest tests/test_interview.py tests/test_candidate_context.py tests/test_invite.py
 ```
 
 The email intake tests run fully offline (no mailbox needed):

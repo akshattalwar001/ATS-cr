@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..models import Application, InterviewSession, Job
 from ..web import audit, current_user, templates
-from . import engine, voice
+from . import engine, invite, voice
 from .candidate_context import build_context
 from .notice import notice_text
 
@@ -178,5 +178,39 @@ def interview_report(interview_id: int, request: Request, db: Session = Depends(
     if not s:
         raise HTTPException(404)
     link = str(request.url_for("interview_room", token=s.token))
-    return templates.TemplateResponse(request, "interview/report.html",
-                                      {"s": s, "link": link, "busy": s.status in engine.BUSY})
+    a = s.application
+    return templates.TemplateResponse(request, "interview/report.html", {
+        "s": s, "link": link, "busy": s.status in engine.BUSY,
+        "invite_msg": request.query_params.get("invite", ""),
+        "can_invite": bool(a and a.candidate and a.candidate.email and a.status == "shortlisted"
+                           and s.status == "ready"),
+        "sending": invite.sending_enabled(),
+    })
+
+
+@router.post("/recruiter/interviews/{interview_id}/invite")
+def interview_invite(interview_id: int, request: Request, db: Session = Depends(get_db),
+                     user: str = Depends(current_user)):
+    s = db.get(InterviewSession, interview_id)
+    if not s:
+        raise HTTPException(404)
+    a = s.application
+    if not (a and a.candidate and a.candidate.email):
+        raise HTTPException(400, "This interview is not linked to a candidate with an email address.")
+    if a.status != "shortlisted":
+        raise HTTPException(400, "Shortlist the candidate before inviting them.")
+    if s.status != "ready":
+        raise HTTPException(400, "This interview has already started.")
+    link = f"{invite.base_url(str(request.base_url))}/interview/{s.token}"
+    subject, body = invite.build_invitation(s, link)
+    back = f"/recruiter/interviews/{s.id}"
+    try:
+        mode = invite.deliver(a.candidate.email, subject, body, s.id)
+    except Exception:
+        audit(db, user, "interview_invite_failed", s.application_id, f"interview={s.id}")
+        db.commit()
+        return RedirectResponse(f"{back}?invite=failed", status_code=303)
+    s.invited_at, s.invited_to, s.invite_mode = engine._now(), a.candidate.email, mode
+    audit(db, user, "interview_invited", s.application_id, f"interview={s.id} mode={mode}")
+    db.commit()
+    return RedirectResponse(f"{back}?invite={mode}", status_code=303)

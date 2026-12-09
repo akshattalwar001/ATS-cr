@@ -95,6 +95,10 @@ class InterviewSession(Base):
     # The exact notice the candidate agreed to before starting, and when they agreed.
     consent_notice: Mapped[str] = mapped_column(Text, default="")
     consented_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Invitation email: when it went out (or was written to the outbox), to whom, and how.
+    invited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    invited_to: Mapped[str] = mapped_column(String(255), default="")
+    invite_mode: Mapped[str] = mapped_column(String(10), default="")  # "sent" or "dry_run"
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

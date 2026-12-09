@@ -199,6 +199,30 @@ def download_attachments(message_id: str) -> list[dict]:
     return out
 
 
+def send_mail(to: str, subject: str, body: str) -> None:
+    """Send a plain-text email as the signed-in user (delegated mode, needs the Mail.Send scope).
+
+    Raises on any failure; callers decide what to show. Only delegated mode is supported:
+    sending as another mailbox in app-only mode would need a tenant-wide Mail.Send permission.
+    """
+    if auth_mode() == "app":
+        raise RuntimeError("Sending mail needs GRAPH_AUTH_MODE=delegated (signed-in sender).")
+    payload = {
+        "message": {
+            "subject": subject,
+            "body": {"contentType": "Text", "content": body},
+            "toRecipients": [{"emailAddress": {"address": to}}],
+        },
+        "saveToSentItems": True,
+    }
+    with httpx.Client(timeout=30) as c:
+        r = c.post(f"{GRAPH}/me/sendMail", headers=_headers(), json=payload)
+        if r.status_code == 403:
+            raise RuntimeError("Graph refused the send (403): the app registration or the cached sign-in "
+                               "lacks Mail.Send. Add it to GRAPH_SCOPES in .env and run 'login' again.")
+        r.raise_for_status()
+
+
 def mark_read(message_id: str) -> bool:
     """Best-effort mark-as-read. Returns False if we lack Mail.ReadWrite."""
     if mailbox_type() == "group":
