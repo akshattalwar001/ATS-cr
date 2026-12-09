@@ -49,9 +49,9 @@ p{margin:0}
 .chip.reject,.chip.rejected{color:var(--bad);border-color:rgba(239,138,138,.3)}
 .chip.new,.chip.pending{color:var(--mut)}
 .chip.plain::before{display:none}
-label.f{display:block;margin-top:18px}
-label.f>span{display:block;font:500 13px var(--sans);color:var(--mut);margin-bottom:7px}
-label.f>small{display:block;color:var(--dim);font-size:12px;margin-top:6px}
+label.f,div.f{display:block;margin-top:18px}
+label.f>span,div.f>span{display:block;font:500 13px var(--sans);color:var(--mut);margin-bottom:7px}
+label.f>small,div.f>small{display:block;color:var(--dim);font-size:12px;margin-top:6px}
 input[type=text],input[type=email],input[type=password],input[type=number],input:not([type]),textarea,select{
   width:100%;background:var(--s1);color:var(--tx);border:1px solid var(--line2);border-radius:10px;padding:11px 13px;font:inherit;
   transition:border-color .2s,background .2s,box-shadow .2s}
