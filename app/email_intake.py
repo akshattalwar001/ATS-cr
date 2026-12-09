@@ -34,8 +34,13 @@ _STOPWORDS = {"the", "a", "an", "and", "or", "of", "for", "to", "in", "at", "on"
               "senior", "junior", "lead", "staff", "i", "ii", "iii"}
 
 
+# Word forms that name the same role, folded to one so "Internship" matches an "Intern" job.
+_SAME_WORD = {"internship": "intern", "internships": "intern", "interns": "intern"}
+
+
 def _words(text: str) -> set[str]:
-    return {w for w in _WORD_RE.findall((text or "").lower()) if w not in _STOPWORDS}
+    words = (_SAME_WORD.get(w, w) for w in _WORD_RE.findall((text or "").lower()))
+    return {w for w in words if w not in _STOPWORDS}
 
 
 def pick_resume_attachment(attachments: list[dict]) -> dict | None:

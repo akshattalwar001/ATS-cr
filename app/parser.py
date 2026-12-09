@@ -23,6 +23,25 @@ SKILL_ALIASES = {
     "figma": ["figma"],
     "ux": ["ux", "user experience", "usability"],
     "machine learning": ["machine learning", "ml", "deep learning"],
+    # AI engineering
+    "llm": ["llm", "llms", "large language model", "large language models", "gpt", "claude",
+            "openai", "anthropic", "gemini", "llama"],
+    "rag": ["rag", "retrieval augmented generation", "retrieval-augmented generation",
+            "vector database", "vector db", "embeddings", "pinecone", "faiss", "chromadb"],
+    "prompt engineering": ["prompt engineering", "prompt design", "prompting"],
+    "agents": ["agentic", "ai agents", "ai agent", "langgraph", "crewai", "autogen", "multi-agent"],
+    "langchain": ["langchain", "llamaindex", "llama index"],
+    # Web
+    "rest api": ["rest api", "rest apis", "restful", "fastapi", "flask", "django", "express"],
+    # Cloud and DevOps
+    "cloud": ["aws", "amazon web services", "azure", "gcp", "google cloud"],
+    "azure": ["azure"],
+    "gcp": ["gcp", "google cloud"],
+    "ci/cd": ["ci/cd", "ci cd", "continuous integration", "github actions", "jenkins",
+              "gitlab ci", "azure devops"],
+    "terraform": ["terraform", "infrastructure as code", "iac"],
+    "monitoring": ["monitoring", "prometheus", "grafana", "cloudwatch", "datadog", "observability"],
+    "testing": ["testing", "pytest", "unit tests", "unit testing", "jest"],
 }
 
 EDU_RANK = {"": 0, "highschool": 1, "bachelor": 2, "master": 3, "phd": 4}
