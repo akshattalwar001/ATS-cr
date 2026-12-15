@@ -40,14 +40,15 @@ def plausibility_notes(masked: str, job_title: str) -> list[Finding]:
             f'"reason": "<one sentence>"}}]}} with at most {MAX_NOTES} notes, or {{"notes": []}}.'
         )
         body = {"model": model, "messages": [{"role": "user", "content": prompt}],
-                "max_tokens": 500, "temperature": 0.2}
+                "max_tokens": 1500, "temperature": 0.2, "reasoning_effort": "low"}
         headers = {"Authorization": f"Bearer {os.environ['GROQ_API_KEY']}"}
         for attempt in range(3):
             resp = httpx.post(GROQ_URL, headers=headers, json=body, timeout=20)
             if resp.status_code == 429 or resp.status_code >= 500:
-                if attempt == 2:
+                wait = float(resp.headers.get("retry-after", 0)) or min(2 ** attempt, 6)
+                if attempt == 2 or wait > 15:  # a daily quota will not clear by waiting; do not stall scoring
                     raise PlausibilityUnavailable("rate limited")
-                time.sleep(float(resp.headers.get("retry-after", 0)) or min(2 ** attempt, 6))
+                time.sleep(wait)
                 continue
             resp.raise_for_status()
             content = resp.json()["choices"][0]["message"]["content"]

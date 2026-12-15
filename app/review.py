@@ -52,6 +52,8 @@ def generate_review(masked_text: str, job, score: float, breakdown: dict, explan
                 if attempt == 4:
                     return ""
                 wait = float(resp.headers.get("retry-after", 0)) or min(2 ** attempt, 10)
+                if wait > 30:  # a daily quota, not a blip: waiting would stall the whole request
+                    return ""
                 time.sleep(wait)
                 continue
             resp.raise_for_status()
