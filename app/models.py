@@ -32,6 +32,8 @@ class Job(Base):
     use_llm: Mapped[bool] = mapped_column(Boolean, default=False)
     # One AI-interview difficulty per job, so every candidate for the role is held to the same bar.
     interview_difficulty: Mapped[str] = mapped_column(String(10), default="medium")  # easy, medium, hard
+    # Automatic shortlisting (app/shortlisting.py): on by default, switch off per job.
+    auto_shortlist: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     applications: Mapped[list["Application"]] = relationship(back_populates="job", cascade="all, delete-orphan")
 
@@ -70,8 +72,14 @@ class Application(Base):
     job: Mapped[Job] = relationship(back_populates="applications")
     candidate: Mapped[Candidate] = relationship(back_populates="applications")
     interviews: Mapped[list["InterviewSession"]] = relationship(back_populates="application", cascade="all, delete-orphan")
+    # Automatic shortlisting (app/shortlisting.py).
+    shortlist_state: Mapped[str] = mapped_column(String(12), default="")  # "", auto, confirmed, overturned, withdrawn
+    auto_shortlisted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    shortlist_reviewed_by: Mapped[str] = mapped_column(String(255), default="")
+    shortlist_reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    shortlist_locked: Mapped[bool] = mapped_column(Boolean, default=False)  # a recruiter overturned: never auto-shortlist again
     # Resume integrity screening (app/screening). decision_source says who set `status`.
-    decision_source: Mapped[str] = mapped_column(String(20), default="")  # "", recruiter, screening
+    decision_source: Mapped[str] = mapped_column(String(20), default="")  # "", recruiter, screening, shortlist
     rejection_state: Mapped[str] = mapped_column(String(30), default="")  # "", awaiting_confirmation, confirmed, overturned
     auto_rejected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     rejection_reviewed_by: Mapped[str] = mapped_column(String(255), default="")

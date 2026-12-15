@@ -54,7 +54,7 @@ def _job_id():
         return db.scalar(select(Job.id).where(Job.title == JOB_TITLE))
 
 
-def make_app(text=None, *, email=None, name="Pat Example", phone="", ext=".txt", path=None, run=True, **fields):
+def make_app(text=None, *, email=None, name="Pat Example", phone="", ext=".txt", path=None, run=True, job_id=None, **fields):
     """Create a candidate and application directly, then score and screen it."""
     email = email or f"{uuid.uuid4().hex[:8]}@example.com"
     if path is None:
@@ -67,7 +67,7 @@ def make_app(text=None, *, email=None, name="Pat Example", phone="", ext=".txt",
         cand = Candidate(name=name, email=email, phone=phone, consent=True)
         db.add(cand)
         db.flush()
-        a = Application(job_id=_job_id(), candidate_id=cand.id, resume_path=str(path), **fields)
+        a = Application(job_id=job_id or _job_id(), candidate_id=cand.id, resume_path=str(path), **fields)
         db.add(a)
         db.commit()
         aid = a.id

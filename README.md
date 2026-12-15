@@ -184,6 +184,15 @@ If any one of these is found, the application is **rejected automatically**. Not
 
 An AI plausibility review may add notes about claims worth asking about. These are prompts for a person and never reject anyone. Documents with almost no readable text are never rejected automatically.
 
+## Automatic shortlisting and the Shortlisted tab
+
+When a resume is scored at or above the job's shortlist threshold, no required knockout is missed, it has enough text, and resume screening found nothing to verify, the system shortlists the candidate for you. Nothing is emailed to the candidate.
+
+- The **Shortlisted** tab (left menu) lists everyone shortlisted across all jobs, marked **System** or **Person**. Filter by job, or show only system shortlists you have not confirmed yet.
+- Open an automatic shortlist to **Confirm** it (the system will then never change it) or **Overturn** it (set it to undecided, on hold or rejected; the system will not shortlist that candidate again).
+- Turn it off per job with the **Shortlist automatically** box on the job form.
+- If a re-score shows a system shortlist no longer qualifies (for example you raised the threshold), it goes back to undecided unless you confirmed it. Candidates scored before this feature are shortlisted when you click **Re-score all** on their job.
+
 ## Settings you can change
 
 All of these go in your `.env` file. They are all optional.

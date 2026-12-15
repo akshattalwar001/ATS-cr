@@ -62,7 +62,8 @@
   <div class="stat rise" style="--i:1"><span class="eyebrow">Applicants</span><b>{{ stats.values()|sum(attribute='total') }}</b></div>
   <div class="stat rise" style="--i:2"><span class="eyebrow">Need your review</span><b style="color:var(--warn)">{{ stats.values()|sum(attribute='to_review') }}</b></div>
   <div class="stat rise" style="--i:3"><span class="eyebrow">Reject queue</span><b style="color:var(--bad)">{{ stats.values()|sum(attribute='reject_queue') }}</b></div>
-  <div class="stat rise" style="--i:4"><span class="eyebrow">Open roles</span><b>{{ jobs|selectattr('is_open')|list|length }}</b></div>
+  <a class="stat rise" style="--i:4;display:block" href="/recruiter/shortlisted"><span class="eyebrow">Shortlisted</span><b style="color:var(--ok)">{{ shortlisted_total }}</b>{% if shortlisted_unconfirmed %}<small class="mut">{{ shortlisted_unconfirmed }} by the system, not confirmed</small>{% endif %}</a>
+  <div class="stat rise" style="--i:5"><span class="eyebrow">Open roles</span><b>{{ jobs|selectattr('is_open')|list|length }}</b></div>
 </div>
 
 <div class="card rise" style="--i:5;padding:0">

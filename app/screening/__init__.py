@@ -29,6 +29,9 @@ def apply_rejection_rule(db, app: Application, factual_kinds: list, word_count: 
         return False
     if app.decision_source == "screening" and app.rejection_state in ("awaiting_confirmation", "confirmed"):
         return True  # already rejected by an earlier run
+    if app.shortlist_state == "auto":  # rejection wins over an unconfirmed automatic shortlist
+        app.shortlist_state = "withdrawn"
+        _audit(db, "shortlist_withdrawn", app.id, "rejected by integrity screening")
     app.status = "rejected"
     app.auto_status = "reject"
     app.decision_source = "screening"

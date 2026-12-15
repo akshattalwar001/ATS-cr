@@ -123,11 +123,15 @@ def main():
         ("Career Break", "screen3@example.com", "+1 555 0303 0003", "gap between roles (not flagged)",
          ["Software Engineer, Acme  Jan 2015 - Dec 2017", "Senior Software Engineer, Beta  Jan 2021 - Present"]),
     ]
+    demo += [
+        ("Strong Clean", "screen4@example.com", "+1 555 0304 0004", "strong and clean: shortlisted by the system",
+         ["Senior Software Engineer, Acme  Jan 2016 - Present"]),
+    ]
     for name, email, phone, note, roles in demo:
         body = "\n".join([name, f"{email} | {phone}", "", "SUMMARY",
                          "Backend engineer building services in python and sql with docker and git. " * 3,
                          "", "EXPERIENCE", *roles, "", "EDUCATION", "B.Sc. in Computer Science", "",
-                         "SKILLS", "python, sql, git, docker"])
+                         "SKILLS", "python, sql, git, docker", "", "Authorization: I hold a valid work permit."])
         path = write_file(body, "txt", f"screen-{email.split('@')[0]}")
         cand = Candidate(name=name, email=email, phone=phone, consent=True)
         db.add(cand)

@@ -9,7 +9,7 @@ A small FastAPI applicant tracking system (ATS) with server-rendered Jinja2 page
 - **Careers site (public):** candidates browse open jobs and apply with a resume.
 - **Recruiter workspace (`/recruiter`, login required):** recruiters create jobs, pull resumes from the hiring mailbox, review scored candidates, decide, and run AI interviews.
 
-Resumes are scored by fixed, explainable rules against the job the recruiter defined. An optional AI second opinion and an AI-written review sit on top. Recruiters make decisions, except that resume integrity screening may reject a candidate automatically; a recruiter can overturn that.
+Resumes are scored by fixed, explainable rules against the job the recruiter defined. An optional AI second opinion and an AI-written review sit on top. Recruiters make decisions, except that resume integrity screening may reject a candidate automatically and automatic shortlisting may shortlist a clear-cut candidate; a recruiter can overturn either.
 
 ## Hiring workflow
 
@@ -24,7 +24,7 @@ This is how the product is used end to end. Each step names the code that implem
      - With no shared word the email is `no_job_match` and stays unread for a person.
      - The resume text is not used to choose the job.
      - The dashboard shows a one-line tally of the result (new, duplicate, no job match, no resume).
-3. **Scoring** runs in the background against that job's settings and stores a machine suggestion (`auto_status`: shortlist, review or reject). **Integrity screening** runs right after it (see below). One factual finding rejects the application automatically.
+3. **Scoring** runs in the background against that job's settings and stores a machine suggestion (`auto_status`: shortlist, review or reject). **Integrity screening** runs right after it (see below). One factual finding rejects the application automatically. **Automatic shortlisting** then runs: a clean application at or above the job's shortlist threshold is shortlisted by the system.
 4. **Recruiter decides** on the candidate page `/recruiter/applications/{id}` (`POST .../decide`), which sets the human `status`.
 5. **AI interview (optional):** on a candidate's page the recruiter clicks **Set up** to create an interview, then **Send invitation** (on the candidate page or the interview report). The candidate gets a private link `/interview/{token}`, agrees to a notice, and answers questions. The recruiter reads the report at `/recruiter/interviews/{id}`.
 6. **Audit:** every scoring run, screening run, decision, rejection notice, finding check, resume view, fetch, invitation and deletion is written to `AuditLog`, shown at `/recruiter/audit`.
@@ -94,6 +94,7 @@ app/
   email_intake.py    match_job(), ingest_message(), poll_mailbox(), CLI
   mailer.py          deliver(): the one way candidate emails are sent or written to outbox/
   screening/         Resume integrity screening (see below)
+  shortlisting.py    Automatic shortlisting: qualifies(), apply(), confirm(), overturn()
   graph_client.py    All live Microsoft Graph / MSAL calls
   interview/         AI interviews (see below)
   templates/, static/
@@ -133,6 +134,17 @@ Runs inside `pipeline.process_application` after scoring, in a savepoint, so a f
 - **Recruiter review:** the candidate page shows an automated-rejection banner and an "Items to verify" panel. `POST .../screening/confirm` emails the candidate the notice (through `mailer.deliver`; it names automated screening and how to ask for review, and never findings or scores). `.../resend-notice` retries a failed send. `.../screening/overturn` sets a status of new, hold or shortlisted and locks screening. `POST /recruiter/findings/{id}/check` marks an item checked. `/recruiter/screening` lists rejections awaiting confirmation.
 - Findings are deleted with their application. Candidates never see findings.
 
+### Automatic shortlisting (`app/shortlisting.py`)
+
+Runs in `pipeline.process_application` after screening, in a savepoint, so a failure audits `shortlist_error` and never blocks scoring.
+
+- **Rule:** shortlist when `auto_status == "shortlist"` (the existing `decide()` result: score at or above the job's shortlist threshold, no knockout missed), the text has at least `MIN_WORDS` words, the application has no `ScreeningFinding` of any kind (factual or AI note), `Job.auto_shortlist` is on, and no person has decided it or overturned it. Rejection wins because screening runs first and a rejected application is no longer `new`.
+- **State:** `decision_source="shortlist"` and `Application.shortlist_state` of `auto`, `confirmed`, `overturned` or `withdrawn`. Audited as `auto_shortlisted` (score and threshold), `shortlist_confirmed`, `shortlist_overturned`, `shortlist_withdrawn`.
+- **Recruiter:** the candidate page shows a banner with Confirm and Overturn (`POST .../shortlist/confirm` and `.../shortlist/overturn`; the main decide form does the same). Confirming sets `decided_by_human`, so the system never touches it again. Overturning sets `shortlist_locked`, so it is never shortlisted again.
+- **Withdrawal:** an unconfirmed automatic shortlist that stops qualifying on a re-score (higher threshold, new finding, setting off) returns to undecided. Applications scored before this feature are shortlisted only when their job is next re-scored.
+- **Tab:** `/recruiter/shortlisted` lists every shortlisted application with a source label and job and "system, not yet confirmed" filters; the dashboard shows the count.
+- **Never emails or invites the candidate.** Interview invitations stay manual.
+
 ### AI interviews (`app/interview/`)
 
 - **Setup:** a recruiter creates an interview from a job, taken from the linked application or chosen with `job_id`. An interview without a job is rejected with 400.
@@ -168,7 +180,7 @@ Runs inside `pipeline.process_application` after scoring, in a savepoint, so a f
 - **`Recruiter`**
 - **`Job`:** all scoring configuration, with skill lists stored as JSON, plus `interview_difficulty` for AI interviews.
 - **`Candidate`**
-- **`Application`:** `auto_status` is the machine suggestion and `status` is the decision, kept separate on purpose. `status` is set by a recruiter, or by integrity screening when it rejects automatically (recorded as automated, overturnable by a recruiter).
+- **`Application`:** `auto_status` is the machine suggestion and `status` is the decision, kept separate on purpose. `status` is set by a recruiter, by integrity screening when it rejects automatically, or by automatic shortlisting when it shortlists (each recorded as automated, overturnable by a recruiter).
 - **`InterviewSession` / `InterviewTurn`:** interview state; deleted along with their application.
 - **`AuditLog`:** append-only.
 
@@ -178,7 +190,7 @@ There is no migrations framework. `_ensure_schema` in `main.py` runs best-effort
 
 - Scoring and every AI call see only `mask_identity()` text, never raw resumes.
 - `llm_score()` and `generate_review()` fail silently (`None` / `""`); a third-party outage must never block scoring.
-- `auto_status` and `status` stay separate. The only automated process allowed to set `status` is resume integrity screening, and only to `rejected`, from factual findings (never from an AI plausibility note alone). Every automated rejection is marked as automated, audited, shown to the recruiter with its findings, and can be overturned by a recruiter.
+- `auto_status` and `status` stay separate. Only two automated processes may set `status`: resume integrity screening, only to `rejected`, from factual findings (never from an AI plausibility note alone); and automatic shortlisting, only to `shortlisted`, when the score is at or above the job's shortlist threshold with no missed knockout, no near-empty text and no integrity finding of any kind, and the job's setting is on. Integrity rejection wins. Every automated decision is marked as automated, audited, shown to the recruiter, and can be overturned by a recruiter, after which the system never makes it again. A person's decision or a confirmed automated decision is never changed by the system. An automatic shortlist never emails or invites the candidate.
 - A knockout miss or near-empty resume goes to review, never to reject, except that integrity screening's hidden-text finding still rejects a near-empty resume.
 - Interview grading (Evaluation, Overall) stays resume-blind.
 - Interview difficulty comes from the job, not the interview form, so candidates for one job share a tier.

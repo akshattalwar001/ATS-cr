@@ -23,7 +23,7 @@ from .interview.engine import DIFFICULTIES
 from .pipeline import process_application
 from .email_intake import poll_mailbox
 from .llm import llm_available
-from . import mailer
+from . import mailer, shortlisting
 from .screening.base import KIND_LABELS
 from .screening.notice import build_rejection_notice
 
@@ -64,7 +64,13 @@ Base.metadata.create_all(engine)
 def _ensure_schema():
     """Add columns introduced after a DB was first created. No-op on fresh DBs."""
     from sqlalchemy import text
-    for ddl in ["ALTER TABLE applications ADD COLUMN ai_review TEXT DEFAULT ''",
+    for ddl in ["ALTER TABLE jobs ADD COLUMN auto_shortlist BOOLEAN DEFAULT 1",
+                "ALTER TABLE applications ADD COLUMN shortlist_state VARCHAR(12) DEFAULT ''",
+                "ALTER TABLE applications ADD COLUMN auto_shortlisted_at TIMESTAMP",
+                "ALTER TABLE applications ADD COLUMN shortlist_reviewed_by VARCHAR(255) DEFAULT ''",
+                "ALTER TABLE applications ADD COLUMN shortlist_reviewed_at TIMESTAMP",
+                "ALTER TABLE applications ADD COLUMN shortlist_locked BOOLEAN DEFAULT 0",
+                "ALTER TABLE applications ADD COLUMN ai_review TEXT DEFAULT ''",
                 "ALTER TABLE jobs ADD COLUMN interview_difficulty VARCHAR(10) DEFAULT 'medium'",
                 "ALTER TABLE applications ADD COLUMN source_message_id VARCHAR(255) DEFAULT ''",
                 "ALTER TABLE interview_sessions ADD COLUMN candidate_context JSON",
@@ -258,7 +264,11 @@ def dashboard(request: Request, q: str = "", fetched: str = "", db: Session = De
                                        "llm_ok": llm_available(), "q": query, "results": results,
                                        "fetched": fetched,
                                        "awaiting": db.scalar(select(func.count()).select_from(Application).where(
-                                           Application.rejection_state == "awaiting_confirmation"))})
+                                           Application.rejection_state == "awaiting_confirmation")),
+                                       "shortlisted_total": db.scalar(select(func.count()).select_from(Application).where(
+                                           Application.status == "shortlisted")),
+                                       "shortlisted_unconfirmed": db.scalar(select(func.count()).select_from(Application).where(
+                                           Application.shortlist_state == "auto", Application.status == "shortlisted"))})
 
 
 def _run_seed():
@@ -298,7 +308,7 @@ def job_save(db: Session = Depends(get_db), user: str = Depends(current_user),
              min_years: float = Form(0), education_level: str = Form(""), knockouts: str = Form(""),
              shortlist_threshold: float = Form(70), reject_threshold: float = Form(35),
              use_llm: str = Form(None), is_open: str = Form(None),
-             interview_difficulty: str = Form("medium")):
+             interview_difficulty: str = Form("medium"), auto_shortlist: str = Form(None)):
     if interview_difficulty not in DIFFICULTIES:
         raise HTTPException(400, "Choose easy, medium or hard.")
     job = db.get(Job, job_id) if job_id else Job()
@@ -308,6 +318,7 @@ def job_save(db: Session = Depends(get_db), user: str = Depends(current_user),
     job.knockouts = csv_list(knockouts)
     job.shortlist_threshold, job.reject_threshold = shortlist_threshold, reject_threshold
     job.use_llm, job.is_open = bool(use_llm), bool(is_open)
+    job.auto_shortlist = bool(auto_shortlist)
     job.interview_difficulty = interview_difficulty
     db.add(job)
     audit(db, user, "job_saved", detail=title)
@@ -366,6 +377,62 @@ def application_detail(app_id: int, request: Request, db: Session = Depends(get_
         "notice": request.query_params.get("notice", "")})
 
 
+def _source_label(a: Application) -> str:
+    if a.shortlist_state == "auto":
+        return "System, not confirmed"
+    if a.shortlist_state == "confirmed":
+        return "Person, confirmed"
+    return "Person"
+
+
+@app.get("/recruiter/shortlisted", response_class=HTMLResponse)
+def shortlisted_tab(request: Request, job: int = 0, source: str = "", db: Session = Depends(get_db),
+                    user: str = Depends(current_user)):
+    q = select(Application).where(Application.status == "shortlisted")
+    if job:
+        q = q.where(Application.job_id == job)
+    if source == "system":
+        q = q.where(Application.shortlist_state == "auto")
+    rows = []
+    for a in db.scalars(q).all():
+        when = a.auto_shortlisted_at if a.shortlist_state == "auto" else (a.shortlist_reviewed_at or a.created_at)
+        rows.append({"a": a, "source": _source_label(a), "when": when or a.created_at})
+    rows.sort(key=lambda r: r["when"].replace(tzinfo=None) if r["when"] else datetime.min, reverse=True)
+    audit(db, user, "shortlisted_viewed", detail=f"count={len(rows)}")
+    db.commit()
+    return templates.TemplateResponse(request, "shortlisted.html", {
+        "rows": rows, "jobs": db.scalars(select(Job).order_by(Job.title)).all(), "job_id": job, "source": source})
+
+
+@app.post("/recruiter/applications/{app_id}/shortlist/confirm")
+def shortlist_confirm(app_id: int, db: Session = Depends(get_db), user: str = Depends(current_user)):
+    a = db.get(Application, app_id)
+    if not a:
+        raise HTTPException(404)
+    if a.shortlist_state != "auto":
+        raise HTTPException(409, "This application has no automatic shortlist to confirm.")
+    shortlisting.confirm(db, a, user)
+    db.commit()
+    return RedirectResponse(f"/recruiter/applications/{a.id}", status_code=303)
+
+
+@app.post("/recruiter/applications/{app_id}/shortlist/overturn")
+def shortlist_overturn(app_id: int, db: Session = Depends(get_db), user: str = Depends(current_user),
+                       status: str = Form("new"), note: str = Form("")):
+    if status not in shortlisting.OVERTURN_STATUSES:
+        raise HTTPException(400, "Choose undecided, on hold or rejected.")
+    a = db.get(Application, app_id)
+    if not a:
+        raise HTTPException(404)
+    if a.shortlist_state != "auto":
+        raise HTTPException(409, "This application has no automatic shortlist to overturn.")
+    shortlisting.overturn(db, a, user, status)
+    if note.strip():
+        a.notes = note.strip()
+    db.commit()
+    return RedirectResponse(f"/recruiter/applications/{a.id}", status_code=303)
+
+
 @app.get("/recruiter/applications/{app_id}/resume")
 def resume_file(app_id: int, download: int = 0, db: Session = Depends(get_db), user: str = Depends(current_user)):
     a = db.get(Application, app_id)
@@ -396,6 +463,12 @@ def decide_application(app_id: int, db: Session = Depends(get_db), user: str = D
             a.notes = notes
         db.commit()
         return RedirectResponse(f"/recruiter/jobs/{a.job_id}", status_code=303)
+    if a.shortlist_state == "auto":
+        # The main decision form also answers an automatic shortlist: shortlisting confirms it, anything else overturns it.
+        if status == "shortlisted":
+            shortlisting.confirm(db, a, user)
+        else:
+            shortlisting.overturn(db, a, user, status)
     a.status, a.decided_by_human = status, True
     a.decision_source = "recruiter"
     if a.rejection_state == "awaiting_confirmation" and status != "rejected":

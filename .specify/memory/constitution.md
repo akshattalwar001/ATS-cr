@@ -13,18 +13,30 @@
 Rationale: names, contact details and demographic details must not influence a machine score
 or an AI judgement.
 
-### II. Automated Rejection Only by Integrity Screening, Always Overturnable
+### II. Automated Decisions Are Limited, Rule-Based and Always Overturnable
 
 - `Application.auto_status` (machine suggestion) and `Application.status` (decision) MUST stay
   separate fields.
-- Only resume integrity screening may set `status` automatically, and only to `rejected`, based
-  on factual findings. An AI plausibility note alone MUST NOT reject or change a suggestion.
-- Every automated rejection MUST be marked as automated, recorded in the audit log, shown to
-  recruiters with the findings behind it, and reversible by a recruiter on the candidate page.
+- Exactly two automated processes may set `status`, each to one value only:
+  1. Resume integrity screening, only to `rejected`, based on factual findings. An AI
+     plausibility note alone MUST NOT reject or change a suggestion.
+  2. Automatic shortlisting, only to `shortlisted`, and only when the rule score is at or above
+     the job's shortlist threshold, no knockout keyword was missed, the resume has enough text
+     (`MIN_WORDS`), no integrity finding of any kind exists (factual or AI note), the job has
+     automatic shortlisting turned on, and no person has decided or overturned the application.
+     An AI score or AI note alone MUST NOT shortlist.
+- Integrity rejection wins over automatic shortlisting.
+- Every automated decision MUST be marked as automated, recorded in the audit log (a rejection
+  with the findings behind it, a shortlist with the score and threshold), and reversible by a
+  recruiter on the candidate page. A recruiter's overturn MUST stop the system from making that
+  decision again for that application.
+- The system MUST NOT change a decision a person made, or an automated decision a person
+  confirmed. An unconfirmed automated decision whose basis disappears on re-scoring MAY be
+  withdrawn, and the withdrawal MUST be audited.
 - No other automated process, background task, AI agent or intake job may set `status`.
 
-Rationale: the project owner chose to let screening decide clear-cut cases while keeping a
-person able to review and reverse every automated decision.
+Rationale: the project owner chose to let the system decide clear-cut cases in both directions
+while keeping a person able to review and reverse every automated decision.
 
 ### III. Explainable, Safe Scoring
 
@@ -84,8 +96,9 @@ Rationale: hiring decisions must be reviewable after the fact.
 - An AI interview MUST NOT begin until the candidate agrees to the notice; the notice text and
   the time of agreement are stored (`consent_notice`, `consented_at`). The notice wording is a
   draft pending data-protection review.
-- Interview invitations go only to shortlisted candidates with an email address, only before
-  the interview starts, and MUST NOT include scores or resume text. Real sending happens only
+- An automatic shortlist MUST NOT email, invite or otherwise notify the candidate. Interview
+  invitations stay a recruiter action, go only to shortlisted candidates with an email address,
+  only before the interview starts, and MUST NOT include scores or resume text. Real sending happens only
   when `INVITE_SEND=1`; otherwise invitations are written to `outbox/`.
 - Interview sessions and turns are deleted together with their application.
 
@@ -115,4 +128,4 @@ Rationale: hiring decisions must be reviewable after the fact.
 - Review: every change that touches scoring, AI calls, candidate data or interviews MUST be
   checked against Principles I to VI before merge.
 
-**Version**: 2.0.0 | **Ratified**: 2026-12-15 | **Last Amended**: 2026-12-15
+**Version**: 3.0.0 | **Ratified**: 2026-12-15 | **Last Amended**: 2026-12-15

@@ -4,6 +4,7 @@ from .parser import extract_text, mask_identity, EMAIL_RE, PHONE_RE
 from .scoring import rule_score, decide
 from .llm import llm_score
 from .review import generate_review
+from . import shortlisting
 from .screening import run_screening
 
 MIN_WORDS = 30  # below this the extraction almost certainly failed; don't auto-reject
@@ -66,6 +67,14 @@ def process_application(app_id: int) -> None:
         except Exception as e:
             app.screening_status = "error"
             db.add(AuditLog(actor="system", action="screening_error", application_id=app.id,
+                            detail=str(e)[:300]))
+
+        # Automatic shortlisting (constitution II): runs after screening so a rejection always wins.
+        try:
+            with db.begin_nested():
+                shortlisting.apply(db, app, job, MIN_WORDS)
+        except Exception as e:
+            db.add(AuditLog(actor="system", action="shortlist_error", application_id=app.id,
                             detail=str(e)[:300]))
 
         app.ai_review = generate_review(masked, job, score, breakdown, app.explanation)

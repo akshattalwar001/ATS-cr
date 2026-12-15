@@ -11,6 +11,25 @@
   <span class="chip {{ a.status }}">{{ {"new":"Undecided","shortlisted":"Shortlisted","hold":"On hold","rejected":"Rejected"}[a.status] }}{{ " by a person" if a.decided_by_human }}</span>
 </div>
 
+{% if a.shortlist_state == "auto" %}
+<div class="notice ok rise" style="margin-bottom:22px">
+  <b>Shortlisted automatically.</b> The score of {{ '%g'|format(a.score) }} is at or above this job's shortlist threshold of {{ '%g'|format(a.job.shortlist_threshold) }}, no knockout was missed, and screening found nothing to verify.
+  {% if a.auto_shortlisted_at %}Shortlisted {{ a.auto_shortlisted_at.strftime("%d %b %Y, %H:%M") }}.{% endif %}
+  The candidate has not been told. Confirm it, or overturn it.
+  <div class="btns" style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+    <form method="post" action="/recruiter/applications/{{ a.id }}/shortlist/confirm"><button class="btn ok">Confirm shortlist</button></form>
+    <form method="post" action="/recruiter/applications/{{ a.id }}/shortlist/overturn" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+      <select name="status" aria-label="Status after overturning"><option value="new">Undecided</option><option value="hold">On hold</option><option value="rejected">Rejected</option></select>
+      <input name="note" placeholder="Reason (optional)" aria-label="Reason for overturning">
+      <button class="btn">Overturn</button>
+    </form>
+  </div>
+</div>
+{% elif a.shortlist_state == "confirmed" %}
+<div class="notice rise" style="margin-bottom:22px">The system shortlisted this candidate and {{ a.shortlist_reviewed_by }} confirmed it. The system will not change it.</div>
+{% elif a.shortlist_state == "overturned" %}
+<div class="notice rise" style="margin-bottom:22px">A recruiter overturned an automatic shortlist{% if a.shortlist_reviewed_by %} ({{ a.shortlist_reviewed_by }}){% endif %}. The system will not shortlist this application again.</div>
+{% endif %}
 {% if a.decision_source == "screening" %}
 <div class="notice err rise" style="margin-bottom:22px">
   <b>Rejected automatically by resume screening.</b>
