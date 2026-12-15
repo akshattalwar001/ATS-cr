@@ -6,15 +6,10 @@ exactly what would be sent. The invitation carries the same notice the candidate
 to on the interview page (see notice.py), and never includes scores or resume text.
 """
 import os
-import re
-from datetime import datetime, timezone
 from pathlib import Path
 
+from ..mailer import deliver as _deliver, outbox_dir, sending_enabled  # noqa: F401
 from .notice import notice_text
-
-
-def sending_enabled() -> bool:
-    return os.environ.get("INVITE_SEND", "").strip().lower() in ("1", "true", "yes")
 
 
 def base_url(request_base: str) -> str:
@@ -43,19 +38,9 @@ def build_invitation(s, link: str) -> tuple[str, str]:
 
 
 def _outbox_dir() -> Path:
-    return Path(os.environ.get("OUTBOX_DIR", "outbox"))
+    return outbox_dir()
 
 
 def deliver(to: str, subject: str, body: str, interview_id: int) -> str:
-    """Send the email, or write it to the outbox. Returns "sent" or "dry_run". Raises on send failure."""
-    if sending_enabled():
-        from .. import graph_client
-        graph_client.send_mail(to, subject, body)
-        return "sent"
-    folder = _outbox_dir()
-    folder.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
-    safe = re.sub(r"[^A-Za-z0-9._-]", "_", to)
-    (folder / f"{stamp}-interview{interview_id}-{safe}.txt").write_text(
-        f"To: {to}\nSubject: {subject}\n\n{body}", encoding="utf-8")
-    return "dry_run"
+    """Send the invitation, or write it to the outbox. Returns "sent" or "dry_run"."""
+    return _deliver(to, subject, body, f"interview{interview_id}")

@@ -1,0 +1,67 @@
+"""AI plausibility notes: claims whose scale looks out of line with the role described.
+
+Receives identity-masked text only. Without a key it returns no notes. On a failure it raises
+PlausibilityUnavailable, which run_screening catches: the other checks still finish and the
+page says the review was unavailable. Notes are never factual, so they can not reject anyone.
+"""
+import json
+import os
+import re
+import time
+
+from .base import Finding
+
+GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+MAX_NOTES = 3
+
+
+class PlausibilityUnavailable(Exception):
+    """The AI review could not run (network error, rate limit, bad reply)."""
+
+
+def available() -> bool:
+    return bool(os.getenv("GROQ_API_KEY"))
+
+
+def plausibility_notes(masked: str, job_title: str) -> list[Finding]:
+    if not available():
+        return []
+    try:
+        import httpx
+        model = os.getenv("ATS_GROQ_MODEL", "openai/gpt-oss-120b")
+        prompt = (
+            "You help a recruiter spot resume claims that may need a question. Look only for claims "
+            "whose scale looks out of line with the role and seniority described, for example an "
+            "entry-level individual contributor claiming sole ownership of company-wide results. "
+            "Ignore writing style and personal attributes. Do not judge whether the text was written "
+            "by AI.\n\n"
+            f"JOB APPLIED FOR: {job_title}\n\nRESUME (identity masked):\n{masked[:6000]}\n\n"
+            f'Reply with JSON only: {{"notes": [{{"quote": "<exact words from the resume>", '
+            f'"reason": "<one sentence>"}}]}} with at most {MAX_NOTES} notes, or {{"notes": []}}.'
+        )
+        body = {"model": model, "messages": [{"role": "user", "content": prompt}],
+                "max_tokens": 500, "temperature": 0.2}
+        headers = {"Authorization": f"Bearer {os.environ['GROQ_API_KEY']}"}
+        for attempt in range(3):
+            resp = httpx.post(GROQ_URL, headers=headers, json=body, timeout=20)
+            if resp.status_code == 429 or resp.status_code >= 500:
+                if attempt == 2:
+                    raise PlausibilityUnavailable("rate limited")
+                time.sleep(float(resp.headers.get("retry-after", 0)) or min(2 ** attempt, 6))
+                continue
+            resp.raise_for_status()
+            content = resp.json()["choices"][0]["message"]["content"]
+            data = json.loads(re.search(r"\{.*\}", content, re.S).group(0))
+            out = []
+            for n in (data.get("notes") or [])[:MAX_NOTES]:
+                quote, reason = str(n.get("quote", "")).strip()[:200], str(n.get("reason", "")).strip()[:200]
+                if quote and reason:
+                    out.append(Finding(kind="plausibility", factual=False,
+                                       summary=f"This claim may need a question: {reason}"[:300],
+                                       evidence={"quote": quote, "reason": reason}))
+            return out
+        raise PlausibilityUnavailable("no reply")
+    except PlausibilityUnavailable:
+        raise
+    except Exception as e:
+        raise PlausibilityUnavailable(str(e)) from e

@@ -171,6 +171,19 @@ To check that sending works without involving a candidate, send yourself a test 
 python -m app.email_intake send-test you@yourcompany.com
 ```
 
+## Resume integrity screening
+
+After a resume is scored, the app checks it for problems that can be shown as facts:
+
+- roles that overlap in time, or job titles that go backwards or jump too far;
+- more years of experience with a tool than the tool has existed, or more total years than the dates cover;
+- text hidden in the file (white, tiny or off-page) that a person cannot see;
+- work history copied from another person's application, or a phone number or email shared by different people.
+
+If any one of these is found, the application is **rejected automatically**. Nothing is emailed yet. The rejection appears on the dashboard under "automated rejections awaiting confirmation". A recruiter opens the candidate, reads the findings under "Items to verify", and then either **confirms** (the candidate is emailed a notice that says automated screening was used and how to ask for review) or **overturns** it (the application goes back to undecided, on hold or shortlisted, and screening will not reject it again).
+
+An AI plausibility review may add notes about claims worth asking about. These are prompts for a person and never reject anyone. Documents with almost no readable text are never rejected automatically.
+
 ## Settings you can change
 
 All of these go in your `.env` file. They are all optional.
@@ -186,7 +199,7 @@ All of these go in your `.env` file. They are all optional.
 - `INTERVIEW_LLM_PROVIDER`: which AI runs the interviews, `groq` (default) or `claude` (uses `ANTHROPIC_API_KEY`).
 - `LLM_MODEL_PREPARATION`, `LLM_MODEL_FOLLOWUP`, `LLM_MODEL_EVALUATION`: optional model overrides for the interview steps.
 - `MODEL_SERVER_URL`: where the optional speech server runs. Defaults to `http://127.0.0.1:8001`.
-- `INVITE_SEND`: set to `1` to really email interview invitations. Without it they are saved to the `outbox` folder.
+- `INVITE_SEND`: set to `1` to really email candidates (interview invitations and rejection notices). Without it they are saved to the `outbox` folder.
 - `PUBLIC_BASE_URL`: the address candidates use to reach this app, used in the emailed link.
 - `OUTBOX_DIR`: where dry-run invitations are saved. Defaults to `outbox`.
 - `GRAPH_AUTH_MODE`, `GRAPH_TENANT_ID`, `GRAPH_CLIENT_ID`, `GRAPH_CLIENT_SECRET`, `INTAKE_MAILBOX`: turn on email intake from a hiring mailbox. See the "Email intake" section below.

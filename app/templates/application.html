@@ -11,8 +11,71 @@
   <span class="chip {{ a.status }}">{{ {"new":"Undecided","shortlisted":"Shortlisted","hold":"On hold","rejected":"Rejected"}[a.status] }}{{ " by a person" if a.decided_by_human }}</span>
 </div>
 
+{% if a.decision_source == "screening" %}
+<div class="notice err rise" style="margin-bottom:22px">
+  <b>Rejected automatically by resume screening.</b>
+  {% if a.rejection_state == "awaiting_confirmation" %}
+  A factual finding below triggered this. It has taken effect, but the candidate has not been told. Confirm to send them the notice, or overturn it.
+  {% else %}
+  Confirmed by {{ a.rejection_reviewed_by }}{% if a.rejection_reviewed_at %} on {{ a.rejection_reviewed_at.strftime("%d %b %Y, %H:%M") }}{% endif %}.
+  Candidate notice:
+  {% if a.notice_mode == "sent" %}emailed{% elif a.notice_mode == "dry_run" %}saved to the outbox folder, not delivered (sending is off){% elif a.notice_mode == "failed" %}<b>not sent</b>{% else %}pending{% endif %}.
+  {% endif %}
+  {% if notice == "failed" %}<div style="margin-top:6px">The notice could not be sent. Check the mail settings and the candidate's email address, then resend it.</div>{% endif %}
+  <div class="btns" style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+    {% if a.rejection_state == "awaiting_confirmation" %}
+    <form method="post" action="/recruiter/applications/{{ a.id }}/screening/confirm"><button class="btn bad">Confirm rejection and notify candidate</button></form>
+    {% elif a.notice_mode == "failed" %}
+    <form method="post" action="/recruiter/applications/{{ a.id }}/screening/resend-notice"><button class="btn">Resend notice</button></form>
+    {% endif %}
+    <form method="post" action="/recruiter/applications/{{ a.id }}/screening/overturn" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+      <select name="status" aria-label="Status after overturning"><option value="new">Undecided</option><option value="hold">On hold</option><option value="shortlisted">Shortlisted</option></select>
+      <input name="note" placeholder="Reason (optional)" aria-label="Reason for overturning">
+      <button class="btn">Overturn</button>
+    </form>
+  </div>
+</div>
+{% elif a.rejection_state == "overturned" %}
+<div class="notice rise" style="margin-bottom:22px">A recruiter overturned an automated rejection{% if a.rejection_reviewed_by %} ({{ a.rejection_reviewed_by }}){% endif %}. Screening will not reject this application again.</div>
+{% endif %}
+
 <div class="split">
   <div>
+    <div class="card rise" style="--i:1" id="items-to-verify">
+      <h2>Items to verify</h2>
+      <p class="mut" style="font-size:13.5px;margin:-6px 0 8px">Prompts for a person to check. Each one is a fact about the file or the dates, not a judgement of the candidate.</p>
+      {% if a.screening_status == "partial" %}<div class="notice" style="margin:8px 0">The plausibility review was unavailable for this application. The other checks ran.</div>{% endif %}
+      {% if a.screening_status == "error" %}<div class="notice err" style="margin:8px 0">Screening could not run for this application. Scoring is unaffected.</div>{% endif %}
+      {% if a.screening_status == "skipped" %}<div class="notice" style="margin:8px 0">Very little text was extracted, so this application is never rejected automatically. It needs a person.</div>{% endif %}
+      {% for f in a.findings|sort(attribute="id") %}
+      <div style="border-top:1px solid var(--line);padding:14px 0">
+        <div style="display:flex;justify-content:space-between;gap:12px;align-items:center">
+          <span class="chip {{ 'new' if not f.factual else 'review' }}">{{ kind_labels[f.kind] }}</span>
+          <span class="mut" style="font-size:12.5px">{% if f.state == "checked" %}Checked by {{ f.checked_by }}{% else %}Open{% endif %}</span>
+        </div>
+        <p style="margin:10px 0 4px">{{ f.summary }}</p>
+        {% if f.kind == "hidden_text" %}<p class="mut mono" style="font-size:12.5px;word-break:break-word">Hidden words: {{ f.evidence.sample }}</p>
+        {% elif f.kind == "plausibility" %}<p class="mut" style="font-size:13.5px">&ldquo;{{ f.evidence.quote }}&rdquo;</p>
+        {% elif f.kind == "timeline" %}{% for r in f.evidence.roles %}<p class="mut mono" style="font-size:12.5px;margin:2px 0">{{ r.title or "Role" }} · {{ r.start }} – {{ r.end }}</p>{% endfor %}
+        {% elif f.kind == "skill_history" %}<p class="mut mono" style="font-size:12.5px">{% if f.evidence.type == "tool_age" %}Claimed {{ f.evidence.claimed_years }} years · first released {{ f.evidence.release_year }}{% else %}Stated {{ f.evidence.claimed_years }} years · dated roles cover about {{ '%g'|format(f.evidence.role_span_years) }}{% endif %}</p>{% endif %}
+        {% if f.related_application_id %}<p style="font-size:13.5px"><a href="/recruiter/applications/{{ f.related_application_id }}">Open application #{{ f.related_application_id }}</a></p>{% endif %}
+        {% if f.state == "checked" %}
+        {% if f.note %}<p class="mut" style="font-size:13.5px">Note: {{ f.note }}</p>{% endif %}
+        {% else %}
+        <form method="post" action="/recruiter/findings/{{ f.id }}/check" style="display:flex;gap:8px;margin-top:8px">
+          <input name="note" placeholder="Note (optional)" aria-label="Note for this item" style="flex:1">
+          <button class="btn sm">Mark checked</button>
+        </form>
+        {% endif %}
+      </div>
+      {% else %}
+      <p class="mut" style="font-size:14px">{% if a.screened_at %}Nothing needs verifying.{% else %}Screening has not run yet.{% endif %}</p>
+      {% endfor %}
+      {% if is_text %}<p class="mut" style="font-size:13px;border-top:1px solid var(--line);padding-top:12px">Document checks do not apply to plain-text resumes.</p>
+      {% elif a.doc_meta and (a.doc_meta.author or a.doc_meta.producer or a.doc_meta.creator or a.doc_meta.created) %}
+      <p class="mut mono" style="font-size:12.5px;border-top:1px solid var(--line);padding-top:12px">File details (information only):
+        {% for k, l in [("producer","made with"),("creator","creator"),("author","author"),("created","created")] %}{% if a.doc_meta[k] %} {{ l }}: {{ a.doc_meta[k] }};{% endif %}{% endfor %}</p>{% endif %}
+    </div>
     <div class="card rise" style="--i:1">
       <h2 style="display:flex;justify-content:space-between;align-items:center">Resume
         <a class="btn sm" href="/recruiter/applications/{{ a.id }}/resume?download=1">Download original</a></h2>

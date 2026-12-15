@@ -4,24 +4,28 @@ import os
 import secrets
 import uuid
 from collections import Counter
+from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import FastAPI, Depends, Request, Form, UploadFile, File, BackgroundTasks, HTTPException
 from fastapi.responses import RedirectResponse, HTMLResponse, FileResponse, Response
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import brand
 from .db import Base, engine, get_db
-from .models import Recruiter, Job, Candidate, Application, AuditLog
+from .models import Recruiter, Job, Candidate, Application, AuditLog, ScreeningFinding
 from .web import BASE, NeedLogin, audit, current_user, templates
 from .interview.routes import router as interview_router
 from .interview.engine import DIFFICULTIES
 from .pipeline import process_application
 from .email_intake import poll_mailbox
 from .llm import llm_available
+from . import mailer
+from .screening.base import KIND_LABELS
+from .screening.notice import build_rejection_notice
 
 UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", "uploads"))
 UPLOAD_DIR.mkdir(exist_ok=True)
@@ -71,6 +75,19 @@ def _ensure_schema():
                 "ALTER TABLE interview_sessions ADD COLUMN consented_at TIMESTAMP",
                 "ALTER TABLE interview_sessions ADD COLUMN invited_at TIMESTAMP",
                 "ALTER TABLE interview_sessions ADD COLUMN invited_to VARCHAR(255) DEFAULT ''",
+                "ALTER TABLE applications ADD COLUMN decision_source VARCHAR(20) DEFAULT ''",
+                "ALTER TABLE applications ADD COLUMN rejection_state VARCHAR(30) DEFAULT ''",
+                "ALTER TABLE applications ADD COLUMN auto_rejected_at TIMESTAMP",
+                "ALTER TABLE applications ADD COLUMN rejection_reviewed_by VARCHAR(255) DEFAULT ''",
+                "ALTER TABLE applications ADD COLUMN rejection_reviewed_at TIMESTAMP",
+                "ALTER TABLE applications ADD COLUMN screening_locked BOOLEAN DEFAULT 0",
+                "ALTER TABLE applications ADD COLUMN notice_sent_at TIMESTAMP",
+                "ALTER TABLE applications ADD COLUMN notice_mode VARCHAR(10) DEFAULT ''",
+                "ALTER TABLE applications ADD COLUMN screened_at TIMESTAMP",
+                "ALTER TABLE applications ADD COLUMN screening_status VARCHAR(20) DEFAULT ''",
+                "ALTER TABLE applications ADD COLUMN doc_meta JSON",
+                "ALTER TABLE applications ADD COLUMN shingles JSON",
+                "ALTER TABLE applications ADD COLUMN person_key VARCHAR(255) DEFAULT ''",
                 "ALTER TABLE interview_sessions ADD COLUMN invite_mode VARCHAR(10) DEFAULT ''"]:
         try:
             with engine.begin() as conn:
@@ -239,7 +256,9 @@ def dashboard(request: Request, q: str = "", fetched: str = "", db: Session = De
     return templates.TemplateResponse(request, "dashboard.html",
                                       {"jobs": jobs, "stats": stats, "user": user,
                                        "llm_ok": llm_available(), "q": query, "results": results,
-                                       "fetched": fetched})
+                                       "fetched": fetched,
+                                       "awaiting": db.scalar(select(func.count()).select_from(Application).where(
+                                           Application.rejection_state == "awaiting_confirmation"))})
 
 
 def _run_seed():
@@ -338,7 +357,13 @@ def application_detail(app_id: int, request: Request, db: Session = Depends(get_
     a = db.get(Application, app_id)
     if not a:
         raise HTTPException(404)
-    return templates.TemplateResponse(request, "application.html", {"a": a})
+    if a.findings or a.decision_source == "screening":
+        audit(db, user, "findings_viewed", a.id, f"count={len(a.findings)}")
+        db.commit()
+    return templates.TemplateResponse(request, "application.html", {
+        "a": a, "kind_labels": KIND_LABELS,
+        "is_text": a.resume_path.lower().endswith((".txt", ".md")),
+        "notice": request.query_params.get("notice", "")})
 
 
 @app.get("/recruiter/applications/{app_id}/resume")
@@ -365,12 +390,109 @@ def decide_application(app_id: int, db: Session = Depends(get_db), user: str = D
     a = db.get(Application, app_id)
     if not a:
         raise HTTPException(404)
+    if a.rejection_state == "awaiting_confirmation" and status == "rejected":
+        # Already rejected by screening: keep it awaiting confirmation (Confirm sends the notice).
+        if notes:
+            a.notes = notes
+        db.commit()
+        return RedirectResponse(f"/recruiter/jobs/{a.job_id}", status_code=303)
     a.status, a.decided_by_human = status, True
+    a.decision_source = "recruiter"
+    if a.rejection_state == "awaiting_confirmation" and status != "rejected":
+        # A recruiter picking anything but "rejected" overturns the automated rejection.
+        a.rejection_state, a.screening_locked = "overturned", True
+        a.rejection_reviewed_by, a.rejection_reviewed_at = user, datetime.now(timezone.utc)
+        audit(db, user, "screening_overturned", a.id, f"new_status={status}")
     if notes:
         a.notes = notes
     audit(db, user, f"decision:{status}", a.id, f"auto={a.auto_status} score={a.score}")
     db.commit()
     return RedirectResponse(f"/recruiter/jobs/{a.job_id}", status_code=303)
+
+
+# ---------- resume integrity screening: review of findings and automated rejections ----------
+def _deliver_rejection_notice(db, a: Application, user: str) -> str:
+    """Email the candidate (or write the dry-run file) and record the outcome."""
+    mode = "failed"
+    if a.candidate.email:
+        try:
+            subject, body = build_rejection_notice(a)
+            mode = mailer.deliver(a.candidate.email, subject, body, f"notice{a.id}")
+        except Exception:
+            mode = "failed"
+    a.notice_mode = mode
+    if mode != "failed":
+        a.notice_sent_at = datetime.now(timezone.utc)
+    audit(db, user, "rejection_notice", a.id, f"mode={mode}")
+    return mode
+
+
+@app.post("/recruiter/findings/{finding_id}/check")
+def finding_check(finding_id: int, db: Session = Depends(get_db), user: str = Depends(current_user),
+                  note: str = Form("")):
+    f = db.get(ScreeningFinding, finding_id)
+    if not f:
+        raise HTTPException(404)
+    f.state, f.note, f.checked_by, f.checked_at = "checked", note.strip(), user, datetime.now(timezone.utc)
+    audit(db, user, "finding_checked", f.application_id, f"kind={f.kind}")
+    db.commit()
+    return RedirectResponse(f"/recruiter/applications/{f.application_id}", status_code=303)
+
+
+@app.post("/recruiter/applications/{app_id}/screening/confirm")
+def screening_confirm(app_id: int, db: Session = Depends(get_db), user: str = Depends(current_user)):
+    a = db.get(Application, app_id)
+    if not a:
+        raise HTTPException(404)
+    if a.rejection_state != "awaiting_confirmation":
+        raise HTTPException(409, "This application has no automated rejection awaiting confirmation.")
+    a.rejection_state = "confirmed"
+    a.rejection_reviewed_by, a.rejection_reviewed_at = user, datetime.now(timezone.utc)
+    audit(db, user, "screening_confirmed", a.id)
+    mode = _deliver_rejection_notice(db, a, user)
+    db.commit()
+    return RedirectResponse(f"/recruiter/applications/{a.id}?notice={mode}", status_code=303)
+
+
+@app.post("/recruiter/applications/{app_id}/screening/resend-notice")
+def screening_resend_notice(app_id: int, db: Session = Depends(get_db), user: str = Depends(current_user)):
+    a = db.get(Application, app_id)
+    if not a:
+        raise HTTPException(404)
+    if a.rejection_state != "confirmed" or a.notice_mode != "failed":
+        raise HTTPException(409, "There is no failed notice to resend.")
+    mode = _deliver_rejection_notice(db, a, user)
+    db.commit()
+    return RedirectResponse(f"/recruiter/applications/{a.id}?notice={mode}", status_code=303)
+
+
+@app.post("/recruiter/applications/{app_id}/screening/overturn")
+def screening_overturn(app_id: int, db: Session = Depends(get_db), user: str = Depends(current_user),
+                       status: str = Form("new"), note: str = Form("")):
+    if status not in ("new", "hold", "shortlisted"):
+        raise HTTPException(400, "Choose undecided, on hold or shortlisted.")
+    a = db.get(Application, app_id)
+    if not a:
+        raise HTTPException(404)
+    if a.rejection_state not in ("awaiting_confirmation", "confirmed"):
+        raise HTTPException(409, "This application has no automated rejection to overturn.")
+    a.rejection_state, a.screening_locked = "overturned", True
+    a.rejection_reviewed_by, a.rejection_reviewed_at = user, datetime.now(timezone.utc)
+    a.status, a.decision_source, a.decided_by_human = status, "recruiter", True
+    if note.strip():
+        a.notes = note.strip()
+    audit(db, user, "screening_overturned", a.id, f"new_status={status}")
+    db.commit()
+    return RedirectResponse(f"/recruiter/applications/{a.id}", status_code=303)
+
+
+@app.get("/recruiter/screening", response_class=HTMLResponse)
+def screening_queue(request: Request, db: Session = Depends(get_db), user: str = Depends(current_user)):
+    rows = db.scalars(select(Application).where(Application.rejection_state == "awaiting_confirmation")
+                      .order_by(Application.auto_rejected_at.desc())).all()
+    audit(db, user, "screening_queue_viewed", detail=f"count={len(rows)}")
+    db.commit()
+    return templates.TemplateResponse(request, "screening_queue.html", {"rows": rows, "kind_labels": KIND_LABELS})
 
 
 @app.post("/recruiter/candidates/{cand_id}/delete")

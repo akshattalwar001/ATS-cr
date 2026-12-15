@@ -70,6 +70,45 @@ class Application(Base):
     job: Mapped[Job] = relationship(back_populates="applications")
     candidate: Mapped[Candidate] = relationship(back_populates="applications")
     interviews: Mapped[list["InterviewSession"]] = relationship(back_populates="application", cascade="all, delete-orphan")
+    # Resume integrity screening (app/screening). decision_source says who set `status`.
+    decision_source: Mapped[str] = mapped_column(String(20), default="")  # "", recruiter, screening
+    rejection_state: Mapped[str] = mapped_column(String(30), default="")  # "", awaiting_confirmation, confirmed, overturned
+    auto_rejected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    rejection_reviewed_by: Mapped[str] = mapped_column(String(255), default="")
+    rejection_reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    screening_locked: Mapped[bool] = mapped_column(Boolean, default=False)  # a recruiter overturned: never auto-reject again
+    notice_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    notice_mode: Mapped[str] = mapped_column(String(10), default="")  # sent, dry_run, failed
+    screened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    screening_status: Mapped[str] = mapped_column(String(20), default="")  # ok, partial, skipped, error
+    doc_meta: Mapped[dict] = mapped_column(JSON, default=dict)
+    shingles: Mapped[list] = mapped_column(JSON, default=list)
+    person_key: Mapped[str] = mapped_column(String(255), default="", index=True)
+    findings: Mapped[list["ScreeningFinding"]] = relationship(
+        back_populates="application", cascade="all, delete-orphan",
+        foreign_keys="ScreeningFinding.application_id")
+
+
+class ScreeningFinding(Base):
+    """One neutral item a recruiter should verify about an application."""
+    __tablename__ = "screening_findings"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    application_id: Mapped[int] = mapped_column(ForeignKey("applications.id"), index=True)
+    # timeline, skill_history, hidden_text, duplicate, shared_contact, plausibility
+    kind: Mapped[str] = mapped_column(String(20))
+    factual: Mapped[bool] = mapped_column(Boolean, default=True)  # False only for plausibility
+    summary: Mapped[str] = mapped_column(String(300))
+    evidence: Mapped[dict] = mapped_column(JSON, default=dict)
+    fingerprint: Mapped[str] = mapped_column(String(64), default="")
+    related_application_id: Mapped[int | None] = mapped_column(
+        ForeignKey("applications.id", ondelete="SET NULL"), nullable=True)
+    state: Mapped[str] = mapped_column(String(10), default="open")  # open, checked
+    note: Mapped[str] = mapped_column(Text, default="")
+    checked_by: Mapped[str] = mapped_column(String(255), default="")
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    application: Mapped[Application] = relationship(back_populates="findings", foreign_keys=[application_id])
+    related_application: Mapped[Application | None] = relationship(foreign_keys=[related_application_id])
 
 
 class InterviewSession(Base):

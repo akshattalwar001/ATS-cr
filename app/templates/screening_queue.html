@@ -1,0 +1,17 @@
+{% extends "app.html" %}{% block title %}Automated rejections{% endblock %}
+{% block content %}
+<div class="head rise">
+  <div><span class="eyebrow"><a href="/recruiter" style="color:inherit">&larr; Jobs</a></span><h1>Automated rejections awaiting confirmation</h1>
+  <p class="mut" style="margin-top:6px;font-size:14px">Resume screening rejected these applications. The rejection has taken effect, but the candidate is only told once you confirm it. You can overturn any of them.</p></div>
+</div>
+<div class="card rise" style="--i:1">
+  {% for a in rows %}
+  {% set facts = a.findings|selectattr("factual")|list %}
+  <a class="iv-mini" href="/recruiter/applications/{{ a.id }}">
+    <span>{{ a.candidate.name }} · {{ a.job.title }}
+      <small class="dim mono">{{ facts|map(attribute="kind")|unique|map("replace", "_", " ")|join(", ") }}{% if a.auto_rejected_at %} · {{ a.auto_rejected_at.strftime("%d %b %Y, %H:%M") }}{% endif %}</small></span>
+    <span class="chip reject">{{ facts|length }} finding{{ "s" if facts|length != 1 }}</span>
+  </a>
+  {% else %}<p class="mut">Nothing is waiting for confirmation.</p>{% endfor %}
+</div>
+{% endblock %}

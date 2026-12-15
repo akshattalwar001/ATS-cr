@@ -13,14 +13,18 @@
 Rationale: names, contact details and demographic details must not influence a machine score
 or an AI judgement.
 
-### II. People Make Every Decision
+### II. Automated Rejection Only by Integrity Screening, Always Overturnable
 
-- `Application.auto_status` (machine suggestion) and `Application.status` (human decision)
-  MUST stay separate fields.
-- No automated process, background task, AI agent or intake job may set `status`; only a
-  recruiter action (`POST /recruiter/applications/{id}/decide`) sets it.
+- `Application.auto_status` (machine suggestion) and `Application.status` (decision) MUST stay
+  separate fields.
+- Only resume integrity screening may set `status` automatically, and only to `rejected`, based
+  on factual findings. An AI plausibility note alone MUST NOT reject or change a suggestion.
+- Every automated rejection MUST be marked as automated, recorded in the audit log, shown to
+  recruiters with the findings behind it, and reversible by a recruiter on the candidate page.
+- No other automated process, background task, AI agent or intake job may set `status`.
 
-Rationale: the product's promise to candidates is that software sorts and people decide.
+Rationale: the project owner chose to let screening decide clear-cut cases while keeping a
+person able to review and reverse every automated decision.
 
 ### III. Explainable, Safe Scoring
 
@@ -29,7 +33,8 @@ Rationale: the product's promise to candidates is that software sorts and people
 - Every route into scoring (careers form, hiring mailbox) MUST go through
   `pipeline.process_application`.
 - A missed knockout keyword or near-empty extracted text (`MIN_WORDS`) MUST route to review,
-  never to reject.
+  never to reject. The one exception is integrity screening's hidden-text finding, which may
+  reject even a near-empty resume because the hidden text is the evidence.
 - An optional LLM score MAY be averaged in only when the job's `use_llm` is set.
 
 Rationale: a recruiter must be able to see why a candidate scored as they did, and an
@@ -110,4 +115,4 @@ Rationale: hiring decisions must be reviewable after the fact.
 - Review: every change that touches scoring, AI calls, candidate data or interviews MUST be
   checked against Principles I to VI before merge.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-15 | **Last Amended**: 2026-12-15
+**Version**: 2.0.0 | **Ratified**: 2026-12-15 | **Last Amended**: 2026-12-15

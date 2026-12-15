@@ -18,6 +18,10 @@
 {% if request.query_params.get("seeding") %}
 <div class="notice ok rise" style="margin-bottom:18px">Loading demo data. Scoring takes a minute or so; reload this page to see the jobs and candidates fill in. The login is now recruiter@example.com / recruiter123.</div>
 {% endif %}
+{% if awaiting %}
+<div class="notice err rise" style="margin-bottom:18px"><b>{{ awaiting }} automated rejection{{ "s" if awaiting != 1 }} awaiting confirmation.</b>
+  Resume screening rejected {{ "them" if awaiting != 1 else "it" }}; the candidate has not been told yet. <a href="/recruiter/screening">Review {{ "them" if awaiting != 1 else "it" }}</a></div>
+{% endif %}
 {% if fetched %}
 <div class="card rise" style="--i:1;margin-bottom:26px;padding:14px 18px">{{ fetched }}</div>
 {% endif %}

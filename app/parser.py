@@ -59,14 +59,10 @@ RANGE_RE = re.compile(r"((?:19|20)\d{2})\s*[-–to]+\s*((?:19|20)\d{2}|present|c
 
 def extract_text(path: str) -> str:
     ext = Path(path).suffix.lower()
-    if ext == ".pdf":
-        import pdfplumber
-        with pdfplumber.open(path) as pdf:
-            return "\n".join((p.extract_text() or "") for p in pdf.pages)
-    if ext == ".docx":
-        import docx
-        d = docx.Document(path)
-        return "\n".join(p.text for p in d.paragraphs)
+    if ext in (".pdf", ".docx"):
+        # Visible text only: hidden keywords (white, tiny or off-page text) must not raise a score.
+        from .screening import document
+        return document.visible_text(path)
     if ext in (".txt", ".md"):
         return Path(path).read_text(errors="ignore")
     raise ValueError(f"Unsupported resume type: {ext}")

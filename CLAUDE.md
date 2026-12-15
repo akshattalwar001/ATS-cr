@@ -9,7 +9,7 @@ A small FastAPI applicant tracking system (ATS) with server-rendered Jinja2 page
 - **Careers site (public):** candidates browse open jobs and apply with a resume.
 - **Recruiter workspace (`/recruiter`, login required):** recruiters create jobs, pull resumes from the hiring mailbox, review scored candidates, decide, and run AI interviews.
 
-Resumes are scored by fixed, explainable rules against the job the recruiter defined. An optional AI second opinion and an AI-written review sit on top. A person makes every decision.
+Resumes are scored by fixed, explainable rules against the job the recruiter defined. An optional AI second opinion and an AI-written review sit on top. Recruiters make decisions, except that resume integrity screening may reject a candidate automatically; a recruiter can overturn that.
 
 ## Hiring workflow
 
@@ -24,10 +24,10 @@ This is how the product is used end to end. Each step names the code that implem
      - With no shared word the email is `no_job_match` and stays unread for a person.
      - The resume text is not used to choose the job.
      - The dashboard shows a one-line tally of the result (new, duplicate, no job match, no resume).
-3. **Scoring** runs in the background against that job's settings and stores a machine suggestion (`auto_status`: shortlist, review or reject).
+3. **Scoring** runs in the background against that job's settings and stores a machine suggestion (`auto_status`: shortlist, review or reject). **Integrity screening** runs right after it (see below). One factual finding rejects the application automatically.
 4. **Recruiter decides** on the candidate page `/recruiter/applications/{id}` (`POST .../decide`), which sets the human `status`.
 5. **AI interview (optional):** on a candidate's page the recruiter clicks **Set up** to create an interview, then **Send invitation** (on the candidate page or the interview report). The candidate gets a private link `/interview/{token}`, agrees to a notice, and answers questions. The recruiter reads the report at `/recruiter/interviews/{id}`.
-6. **Audit:** every scoring run, decision, resume view, fetch, invitation and deletion is written to `AuditLog`, shown at `/recruiter/audit`.
+6. **Audit:** every scoring run, screening run, decision, rejection notice, finding check, resume view, fetch, invitation and deletion is written to `AuditLog`, shown at `/recruiter/audit`.
 
 ## Commands
 
@@ -74,7 +74,7 @@ There is no build or lint step and no frontend bundler. After changing `app/stat
 | `GROQ_API_KEY`, `ATS_GROQ_MODEL` | AI resume review, and the interview agents by default |
 | `ANTHROPIC_API_KEY` | Optional LLM score per job (`use_llm`); interview agents when `INTERVIEW_LLM_PROVIDER=claude` |
 | `GRAPH_*`, `INTAKE_MAILBOX` | Microsoft Graph mailbox access for intake and invitations |
-| `INVITE_SEND` | `1` sends invitations through Graph; otherwise they are written to `outbox/` |
+| `INVITE_SEND` | `1` sends every candidate email (interview invitations and rejection notices) through Graph; otherwise they are written to `outbox/` |
 | `PUBLIC_BASE_URL` | Base of the interview link in invitation emails |
 | `MODEL_SERVER_URL` | Speech server for interview voice (default `http://127.0.0.1:8001`) |
 
@@ -92,6 +92,8 @@ app/
   review.py          Groq narrative review
   pipeline.py        process_application(): the one entry point for scoring
   email_intake.py    match_job(), ingest_message(), poll_mailbox(), CLI
+  mailer.py          deliver(): the one way candidate emails are sent or written to outbox/
+  screening/         Resume integrity screening (see below)
   graph_client.py    All live Microsoft Graph / MSAL calls
   interview/         AI interviews (see below)
   templates/, static/
@@ -120,6 +122,17 @@ Kept separate from the web layer so the careers form and email intake share it. 
   - Post ids are `"{thread_id}:{post_id}"`.
 - The dashboard button calls `poll_mailbox()` in the request and redirects back with `?fetched=<summary>`.
 
+### Resume integrity screening (`app/screening/`)
+
+Runs inside `pipeline.process_application` after scoring, in a savepoint, so a failure sets `screening_status="error"` and never blocks the score.
+
+- **Factual checks** (any one rejects automatically): `timeline` (overlapping full-time roles, title regressions and jumps), `skill_history` (years claimed with a tool older than that, or total years above the dated span), `document` (hidden text in PDF/DOCX: white, tiny or off-page), `duplicates` (near-identical wording to another person's application, or a phone or email shared by different people).
+- **Plausibility notes** (`plausibility.py`, Groq, masked text only) are `factual=False`. They are prompts for a person and never reject. When Groq is down the run is `partial`.
+- `extract_text` returns only the visible text of a PDF or DOCX, so hidden keywords never reach scoring.
+- **Rejection rule** (`apply_rejection_rule` in `__init__.py`): skipped when a person already decided, when the application is `screening_locked` (a recruiter overturned it), or when the text is near-empty (unless the finding is hidden text). Otherwise it sets `status="rejected"`, `decision_source="screening"`, `rejection_state="awaiting_confirmation"` and audits `screening_rejected`. A duplicate or shared-contact match also rejects the other application (a mirror finding). A rescore that removes the basis withdraws an unconfirmed rejection.
+- **Recruiter review:** the candidate page shows an automated-rejection banner and an "Items to verify" panel. `POST .../screening/confirm` emails the candidate the notice (through `mailer.deliver`; it names automated screening and how to ask for review, and never findings or scores). `.../resend-notice` retries a failed send. `.../screening/overturn` sets a status of new, hold or shortlisted and locks screening. `POST /recruiter/findings/{id}/check` marks an item checked. `/recruiter/screening` lists rejections awaiting confirmation.
+- Findings are deleted with their application. Candidates never see findings.
+
 ### AI interviews (`app/interview/`)
 
 - **Setup:** a recruiter creates an interview from a job, taken from the linked application or chosen with `job_id`. An interview without a job is rejected with 400.
@@ -142,7 +155,7 @@ Kept separate from the web layer so the careers form and email intake share it. 
   - `build_context` returns up to 6 masked snippets of at most 300 characters each. Sensitive sections and bare skills lines are dropped.
   - `plan_competencies` assigns each question a skill in a fixed order.
 - **`notice.py`:** the notice the candidate must agree to. The text and the time of agreement are stored (`consent_notice`, `consented_at`). The wording is a draft pending data-protection review.
-- **`invite.py`:** emails the candidate their link and the notice.
+- **`invite.py`:** emails the candidate their link and the notice (sending goes through `app/mailer.py`).
   - It works only for a shortlisted candidate with an email address, before the interview starts, and never includes scores or resume text.
   - It is triggered from the candidate page or the report (`POST /recruiter/interviews/{id}/invite`; `next=application` returns to the candidate page).
   - It sends through `graph_client.send_mail` (delegated, `Mail.Send`) when `INVITE_SEND=1`, and otherwise writes to `outbox/`.
@@ -155,7 +168,7 @@ Kept separate from the web layer so the careers form and email intake share it. 
 - **`Recruiter`**
 - **`Job`:** all scoring configuration, with skill lists stored as JSON, plus `interview_difficulty` for AI interviews.
 - **`Candidate`**
-- **`Application`:** `auto_status` is the machine suggestion and `status` is the human decision, kept separate on purpose.
+- **`Application`:** `auto_status` is the machine suggestion and `status` is the decision, kept separate on purpose. `status` is set by a recruiter, or by integrity screening when it rejects automatically (recorded as automated, overturnable by a recruiter).
 - **`InterviewSession` / `InterviewTurn`:** interview state; deleted along with their application.
 - **`AuditLog`:** append-only.
 
@@ -165,8 +178,8 @@ There is no migrations framework. `_ensure_schema` in `main.py` runs best-effort
 
 - Scoring and every AI call see only `mask_identity()` text, never raw resumes.
 - `llm_score()` and `generate_review()` fail silently (`None` / `""`); a third-party outage must never block scoring.
-- `auto_status` and `status` stay separate; nothing automated sets a human decision.
-- A knockout miss or near-empty resume goes to review, never to reject.
+- `auto_status` and `status` stay separate. The only automated process allowed to set `status` is resume integrity screening, and only to `rejected`, from factual findings (never from an AI plausibility note alone). Every automated rejection is marked as automated, audited, shown to the recruiter with its findings, and can be overturned by a recruiter.
+- A knockout miss or near-empty resume goes to review, never to reject, except that integrity screening's hidden-text finding still rejects a near-empty resume.
 - Interview grading (Evaluation, Overall) stays resume-blind.
 - Interview difficulty comes from the job, not the interview form, so candidates for one job share a tier.
 - `ats.db`, `uploads/`, `outbox/`, `.env` and `.graph_token_cache.json` hold personal data or secrets and stay out of version control.

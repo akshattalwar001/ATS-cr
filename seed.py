@@ -113,6 +113,29 @@ def main():
             db.add(app)
             db.flush()
             ids.append(app.id)
+    # Demo cases for resume integrity screening (shown on the dashboard as automated rejections).
+    first_job = jobs[0]
+    demo = [
+        ("Overlap Demo", "screen1@example.com", "+1 555 0301 0001", "timeline overlap",
+         ["Senior Engineer, Acme  Jan 2020 - Present", "Lead Developer, Beta  Jun 2020 - Dec 2021"]),
+        ("Genuine Contractor", "screen2@example.com", "+1 555 0302 0002", "contractor with overlapping contracts (not flagged)",
+         ["Software Engineer, Acme  Jan 2019 - Mar 2022", "Contract Developer (contract), Beta  Jun 2020 - Dec 2020"]),
+        ("Career Break", "screen3@example.com", "+1 555 0303 0003", "gap between roles (not flagged)",
+         ["Software Engineer, Acme  Jan 2015 - Dec 2017", "Senior Software Engineer, Beta  Jan 2021 - Present"]),
+    ]
+    for name, email, phone, note, roles in demo:
+        body = "\n".join([name, f"{email} | {phone}", "", "SUMMARY",
+                         "Backend engineer building services in python and sql with docker and git. " * 3,
+                         "", "EXPERIENCE", *roles, "", "EDUCATION", "B.Sc. in Computer Science", "",
+                         "SKILLS", "python, sql, git, docker"])
+        path = write_file(body, "txt", f"screen-{email.split('@')[0]}")
+        cand = Candidate(name=name, email=email, phone=phone, consent=True)
+        db.add(cand)
+        db.flush()
+        app = Application(job_id=first_job.id, candidate_id=cand.id, resume_path=str(path), notes=f"Demo: {note}")
+        db.add(app)
+        db.flush()
+        ids.append(app.id)
     db.commit()
     db.close()
     for aid in ids:

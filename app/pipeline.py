@@ -4,6 +4,7 @@ from .parser import extract_text, mask_identity, EMAIL_RE, PHONE_RE
 from .scoring import rule_score, decide
 from .llm import llm_score
 from .review import generate_review
+from .screening import run_screening
 
 MIN_WORDS = 30  # below this the extraction almost certainly failed; don't auto-reject
 
@@ -57,6 +58,15 @@ def process_application(app_id: int) -> None:
             app.explanation += "Very little text extracted; needs manual review."
         else:
             app.auto_status = decide(score, res["knocked_out"], job)
+
+        # Integrity screening never blocks scoring: a failure is recorded and the score stands.
+        try:
+            with db.begin_nested():
+                run_screening(db, app, text, masked, MIN_WORDS)
+        except Exception as e:
+            app.screening_status = "error"
+            db.add(AuditLog(actor="system", action="screening_error", application_id=app.id,
+                            detail=str(e)[:300]))
 
         app.ai_review = generate_review(masked, job, score, breakdown, app.explanation)
         db.add(AuditLog(actor="system", action="scored", application_id=app.id,
