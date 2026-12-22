@@ -24,7 +24,8 @@ def setup_module():
 
 
 def _fake_mailbox(monkeypatch, messages, attachments):
-    monkeypatch.setattr(graph_client, "list_unread", lambda *a, **k: messages)
+    monkeypatch.setattr(graph_client, "iter_unread_pages",
+                        lambda n: iter([messages[i:i + 50] for i in range(0, min(len(messages), n), 50)]))
     monkeypatch.setattr(graph_client, "download_attachments", lambda mid: attachments.get(mid, []))
     monkeypatch.setattr(graph_client, "mark_read", lambda mid: None)
 
@@ -79,7 +80,7 @@ def test_fetch_starts_a_run_and_redirects_to_it(recruiter, monkeypatch):
     s = recruiter.get(f"/recruiter/runs/{rid}/status").json()
     assert s["status"] == "done" and s["tally"] == {} and s["retrieve"]["found"] == 0
     assert "run_started" in [x.action for x in _audits()]
-    assert "No new messages in the mailbox" in recruiter.get(f"/recruiter/runs/{rid}").text
+    assert "All open jobs, up to 10: no new applicants in the mailbox." in recruiter.get(f"/recruiter/runs/{rid}").text
 
 
 def _audits():
@@ -105,13 +106,13 @@ def test_run_processes_each_message_and_tallies(recruiter, monkeypatch):
     assert by["run-b"]["screening"] == "rejected" and by["run-b"]["decision"] == "rejected"
     tl = by["run-b"]["stages"]["timeline"]
     assert (tl["state"], tl["count"]) == ("flagged", 1)
-    assert by["run-c"]["outcome"] == "no_job_match" and "application_id" not in by["run-c"]
+    assert "run-c" not in by  # no job match: counted, not listed (specs/009 FR-010)
     assert by["run-d"]["outcome"] == "no_resume"
-    assert s["progress"]["steps_done"] == s["progress"]["steps_total"] and s["progress"]["resumes_total"] == 4
+    assert s["progress"]["steps_done"] == s["progress"]["steps_total"] and s["progress"]["resumes_total"] == 3
     # Counts and states only: no finding details in the status JSON.
     assert "overlap" not in str(s).lower() and "evidence" not in str(s)
     page = recruiter.get(f"/recruiter/runs/{rid}").text
-    assert "Fetched 4 message(s)" in page and "ATS scoring" in page and "Open" in page
+    assert "All open jobs, up to 10: 2 new, 1 no resume, 1 no job match." in page and "ATS scoring" in page and "Open" in page
     # The applications are linked to the run and the usual audit entries exist.
     with SessionLocal() as db:
         linked = db.scalars(select(Application).where(Application.processing_run_id == rid)).all()
@@ -122,7 +123,7 @@ def test_run_processes_each_message_and_tallies(recruiter, monkeypatch):
 def test_a_mailbox_failure_marks_the_run_failed_and_audits(recruiter, monkeypatch):
     def boom(*a, **k):
         raise RuntimeError("mailbox unreachable")
-    monkeypatch.setattr(graph_client, "list_unread", boom)
+    monkeypatch.setattr(graph_client, "iter_unread_pages", boom)
     r = recruiter.post("/recruiter/fetch-email", follow_redirects=False)
     rid = int(r.headers["location"].rsplit("/", 1)[1])
     s = recruiter.get(f"/recruiter/runs/{rid}/status").json()
@@ -213,3 +214,95 @@ def test_one_failed_attachment_download_does_not_stop_the_batch(recruiter, monke
     assert s["tally"] == {"ingested": 2, "error": 1}
     by = {i["message_id"]: i for i in s["items"]}
     assert by["dl-b"]["outcome"] == "error" and "503" in by["dl-b"]["reason"]
+
+
+# ---------- specs/009: fetch panel, validation, summary line and audit ----------
+from app.models import Job  # noqa: E402
+
+
+def _open_job(title, is_open=True):
+    with SessionLocal() as db:
+        j = Job(title=title, required_skills=["python"], min_years=1, is_open=is_open)
+        db.add(j)
+        db.commit()
+        return j.id
+
+
+def test_dashboard_shows_the_fetch_panel_with_open_jobs_only(recruiter):
+    _open_job("Panel Visible Geologist")
+    _open_job("Panel Closed Geologist", is_open=False)
+    page = recruiter.get("/recruiter").text
+    assert 'class="fetch-panel"' in page and "All open jobs" in page and 'name="limit"' in page
+    assert "Panel Visible Geologist" in page.split('class="fetch-panel"')[1].split("</details>")[0]
+    assert "Panel Closed Geologist" not in page.split('class="fetch-panel"')[1].split("</details>")[0]
+
+
+@pytest.mark.parametrize("form,code", [
+    ({"job": "999999", "limit": "10"}, "job_closed"), ({"job": "abc", "limit": "10"}, "job_closed"),
+    ({"job": "all", "limit": "0"}, "bad_limit"), ({"job": "all", "limit": "-1"}, "bad_limit"),
+    ({"job": "all", "limit": "101"}, "bad_limit"), ({"job": "all", "limit": "abc"}, "bad_limit"),
+])
+def test_bad_fetch_requests_are_refused_before_the_mailbox(recruiter, monkeypatch, form, code):
+    def boom(*a, **k):
+        raise AssertionError("mailbox must not be touched")
+    monkeypatch.setattr(graph_client, "iter_unread_pages", boom)
+    before = len([x for x in _audits() if x.action == "run_started"])
+    r = recruiter.post("/recruiter/fetch-email", data=form, follow_redirects=False)
+    assert r.headers["location"] == f"/recruiter?fetch_error={code}"
+    assert len([x for x in _audits() if x.action == "run_started"]) == before  # refused starts are not audited
+    page = recruiter.get(r.headers["location"]).text
+    assert '<details class="fetch-panel" open>' in page
+
+
+def test_a_closed_job_is_refused(recruiter, monkeypatch):
+    _fake_mailbox(monkeypatch, [], {})
+    jid = _open_job("Refused Closed Potter", is_open=False)
+    r = recruiter.post("/recruiter/fetch-email", data={"job": str(jid), "limit": "5"}, follow_redirects=False)
+    assert r.headers["location"] == "/recruiter?fetch_error=job_closed"
+    assert "That job is no longer open" in recruiter.get(r.headers["location"]).text
+
+
+def test_fetch_for_one_job_records_job_and_limit(recruiter, monkeypatch):
+    jid = _open_job("Recorded Kiln Operator")
+    msgs = [_msg("rk-1", "Recorded Kiln Operator", "rk1@example.com"),
+            _msg("rk-2", f"Application: {JOB_TITLE}", "rk2@example.com")]
+    _fake_mailbox(monkeypatch, msgs, {"rk-1": _att("rk1", CLEAN), "rk-2": _att("rk2", CLEAN)})
+    r = recruiter.post("/recruiter/fetch-email", data={"job": str(jid), "limit": "4"}, follow_redirects=False)
+    s = recruiter.get(r.headers["location"] + "/status").json()
+    assert s["retrieve"]["job_id"] == jid and s["retrieve"]["limit"] == 4
+    assert s["tally"] == {"ingested": 1, "other_job": 1}
+    assert [i["message_id"] for i in s["items"]] == ["rk-1"]
+    page = recruiter.get(r.headers["location"]).text
+    assert "Recorded Kiln Operator, up to 4: 1 new. Left unread: 1 for other jobs." in page
+    started = [x for x in _audits() if x.action == "run_started"][-1]
+    assert started.detail == f"mailbox job={jid} limit=4"
+    fetched = [x for x in _audits() if x.action == "email_fetched"][-1]
+    assert "other_job=1" in fetched.detail and "scanned=2" in fetched.detail and "ceiling_hit=False" in fetched.detail
+
+
+def _run(tally, **retrieve):
+    return ProcessingRun(status="done", tally=tally, retrieve={"job_title": "Kiln Operator", "limit": 10, **retrieve})
+
+
+def test_summary_line_wording():
+    assert runs.summary_line(_run({"ingested": 3, "duplicate": 1, "other_job": 4})) == \
+        "Kiln Operator, up to 10: 3 new, 1 duplicate. Left unread: 4 for other jobs."
+    assert runs.summary_line(_run({"ingested": 10, "left_at_limit": 2})) == \
+        "Kiln Operator, up to 10: 10 new. Left unread: 2 after reaching the limit."
+    assert runs.summary_line(_run({"no_job_match": 2}, ceiling_hit=True, scanned=500)) == \
+        "Kiln Operator, up to 10: 2 no job match. Stopped after checking 500 emails; fetch again for more."
+    assert runs.summary_line(_run({})) == "Kiln Operator, up to 10: no new applicants in the mailbox."
+    assert runs.summary_line(_run({"other_job": 3})) == "Kiln Operator, up to 10: 0 new. Left unread: 3 for other jobs."
+
+
+def test_close_match_is_shown_on_the_run_and_candidate_pages(recruiter, monkeypatch):
+    jid = _open_job("Lighthouse Cartographer")
+    _fake_mailbox(monkeypatch, [_msg("lc-1", "Lighthouse Cartographr", "lc1@example.com")],
+                  {"lc-1": _att("lc1", CLEAN)})
+    r = recruiter.post("/recruiter/fetch-email", data={"job": str(jid), "limit": "1"}, follow_redirects=False)
+    s = recruiter.get(r.headers["location"] + "/status").json()
+    item = s["items"][0]
+    assert item["match"] == "close"
+    assert "close match" in recruiter.get(r.headers["location"]).text
+    page = recruiter.get(f"/recruiter/applications/{item['application_id']}").text
+    assert "Matched by close subject" in page and "Lighthouse Cartographr" in page

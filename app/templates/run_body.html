@@ -10,6 +10,7 @@
         {% else %}Stopped updating{% endif %}</h2>
       <span class="mono mut">{{ pct }}%{% if pr.resumes_total %} · {{ pr.resumes_done }} of {{ pr.resumes_total }} messages{% endif %}</span>
     </div>
+    {% if run.retrieve.job_title %}<p class="mut run-scope" style="margin:6px 0 0;font-size:14px">For <b>{{ run.retrieve.job_title }}</b>{% if run.retrieve.limit %} · up to {{ run.retrieve.limit }} new applicant{{ "s" if run.retrieve.limit != 1 }}{% endif %}</p>{% endif %}
     <div class="meter lg" style="--v:{{ pct }};margin-top:14px" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ pct }}"><span class="fill"></span></div>
     {% if run.status == "failed" %}
     <div class="notice err" style="margin-top:14px">{{ summary }}</div>
@@ -19,7 +20,7 @@
     <div class="notice ok" style="margin-top:14px">{{ summary }}</div>
     {% else %}
     <p class="mut" style="margin:14px 0 0;font-size:14px">
-      {% if run.retrieve.state == "running" %}Checking the mailbox…{% else %}Found {{ run.retrieve.found }} unread message{{ "s" if run.retrieve.found != 1 }}.{% endif %}
+      Checking the mailbox{% if run.retrieve.found %}: {{ run.retrieve.found }} matching message{{ "s" if run.retrieve.found != 1 }} so far{% endif %}…
       Each resume is scored, then screened, one step at a time.</p>
     {% endif %}
   </div>
@@ -28,7 +29,7 @@
   <div class="card rise pl-row" style="--i:1;margin-top:14px">
     <div style="display:flex;justify-content:space-between;gap:12px;align-items:baseline;flex-wrap:wrap">
       <div>
-        <b>{{ it.subject or "(no subject)" }}</b>
+        <b>{{ it.subject or "(no subject)" }}</b>{% if it.match == "close" %}<span class="match-close" title="The subject is close to the job title but not exact. Check the job is right.">close match</span>{% endif %}
         {% if it.application_id %}<span class="mut" style="margin-left:8px">{{ it.candidate }}</span>{% endif %}
       </div>
       <span style="display:flex;gap:8px;align-items:center">
@@ -46,6 +47,6 @@
     {% elif it.reason %}<p class="mut" style="margin:8px 0 0;font-size:13.5px">{{ it.reason }}</p>{% endif %}
   </div>
   {% else %}
-  {% if run.status == "done" %}<p class="mut" style="margin-top:18px">No new messages in the mailbox.</p>{% endif %}
+  {% if run.status == "done" %}<p class="mut" style="margin-top:18px">No new applicants for this fetch.</p>{% endif %}
   {% endfor %}
 </div>

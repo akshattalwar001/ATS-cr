@@ -7,7 +7,8 @@
     <span class="avatar" style="width:56px;height:56px;border-radius:16px;font-size:16px">{{ p[0][:1]|upper }}{{ p[-1][:1]|upper if p|length > 1 }}</span>
     <div><span class="eyebrow"><a href="/recruiter/jobs/{{ a.job_id }}" style="color:inherit">&larr; {{ a.job.title }}</a></span>
     <h1>{{ a.candidate.name }}</h1>
-    <p class="mut" style="margin-top:6px;font-size:14px">{{ a.candidate.email }}{% if a.candidate.phone %} · {{ a.candidate.phone }}{% endif %}</p></div>
+    <p class="mut" style="margin-top:6px;font-size:14px">{{ a.candidate.email }}{% if a.candidate.phone %} · {{ a.candidate.phone }}{% endif %}</p>
+    {% if a.job_match == "close" %}<p class="match-note" style="margin-top:6px;font-size:13.5px"><span class="match-close" style="margin-left:0">close match</span> <span class="mut">Matched by close subject: &ldquo;{{ a.match_subject }}&rdquo;. Check this is the right job.</span></p>{% endif %}</div>
   </div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
     {% if a.score is not none %}<span class="chip {{ a.auto_status }}" title="ATS score and the machine suggestion">Score {{ '%g'|format(a.score) }} · suggested {{ a.auto_status }}</span>{% endif %}

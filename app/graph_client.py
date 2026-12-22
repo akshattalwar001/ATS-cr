@@ -228,6 +228,41 @@ def list_unread(top: int | None = None) -> list[dict]:
         return [normalize_message(m) for m in _get_pages(c, url, params, top)]
 
 
+PAGE_SIZE = 50
+
+
+def iter_unread_pages(max_items: int):
+    """Unread messages newest first, one page (list) at a time, at most `max_items` in all (specs/009).
+
+    Pages are fetched lazily, so a caller that stops early never reads the rest. Each page uses its own short-lived
+    client because the caller may spend minutes scoring resumes between pages. In group mode the posts are read
+    with ``_list_group_posts`` and handed out in pages, capped at `max_items` posts as well.
+    """
+    max_items = max(1, int(max_items))
+    if mailbox_type() == "group":
+        posts = _list_group_posts(max_items)[:max_items]
+        for i in range(0, len(posts), PAGE_SIZE):
+            yield posts[i:i + PAGE_SIZE]
+        return
+    url = f"{GRAPH}/users/{mailbox()}/mailFolders/inbox/messages"
+    params = {
+        "$filter": "isRead eq false",
+        "$orderby": "receivedDateTime desc",
+        "$select": "id,subject,from,receivedDateTime,hasAttachments",
+        "$top": str(min(max_items, PAGE_SIZE)),
+    }
+    read = 0
+    while url and read < max_items:
+        with httpx.Client(timeout=30) as c:
+            body = _get(c, url, headers=_headers(), params=params).json()
+        page = [normalize_message(m) for m in body.get("value", [])][:max_items - read]
+        read += len(page)
+        url = body.get("@odata.nextLink")
+        params = None  # the next link already carries the query
+        if page:
+            yield page
+
+
 def download_attachments(message_id: str) -> list[dict]:
     """Return file attachments as ``[{"name": str, "bytes": bytes}]``."""
     if mailbox_type() == "group":

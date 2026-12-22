@@ -21,27 +21,21 @@ from sqlalchemy import select
 from .db import SessionLocal
 from .models import Application, Candidate, Job, AuditLog
 from .parser import extract_text, EMAIL_RE
-from . import progress
+from . import job_match, progress
 from .pipeline import process_application
 
 ALLOWED_EXT = {".pdf", ".docx", ".txt"}  # mirrors app.main
 MAX_BYTES = 5 * 1024 * 1024
 UPLOAD_DIR = Path(__import__("os").getenv("UPLOAD_DIR", "uploads"))
 
-_WORD_RE = re.compile(r"[a-z0-9#+]+")
-# Title words too generic to identify a specific role on their own.
-_STOPWORDS = {"the", "a", "an", "and", "or", "of", "for", "to", "in", "at", "on",
-              "job", "role", "position", "application", "apply", "resume", "cv",
-              "senior", "junior", "lead", "staff", "i", "ii", "iii"}
-
-
-# Word forms that name the same role, folded to one so "Internship" matches an "Intern" job.
-_SAME_WORD = {"internship": "intern", "internships": "intern", "interns": "intern"}
+# Kept as aliases for older imports; the rules live in app/job_match.py (specs/009).
+_WORD_RE = job_match.WORD_RE
+_STOPWORDS = job_match.STOPWORDS
+_SAME_WORD = job_match.SAME_WORD
 
 
 def _words(text: str) -> set[str]:
-    words = (_SAME_WORD.get(w, w) for w in _WORD_RE.findall((text or "").lower()))
-    return {w for w in words if w not in _STOPWORDS}
+    return job_match.exact_words(text)
 
 
 def pick_resume_attachment(attachments: list[dict]) -> dict | None:
@@ -54,17 +48,19 @@ def pick_resume_attachment(attachments: list[dict]) -> dict | None:
     return None
 
 
+def _open_jobs(db) -> list[Job]:
+    return list(db.scalars(select(Job).where(Job.is_open == True).order_by(Job.id)).all())  # noqa: E712
+
+
+def match_job_detail(db, subject: str, jobs: list[Job] | None = None) -> "job_match.MatchResult | None":
+    """Best open job for the subject with how it matched (exact or close words), or None."""
+    return job_match.match(subject, _open_jobs(db) if jobs is None else jobs)
+
+
 def match_job(db, subject: str) -> Job | None:
-    """Best open-job match by subject/title word overlap. None if no clear match."""
-    subj = _words(subject)
-    if not subj:
-        return None
-    best, best_score = None, 0
-    for job in db.scalars(select(Job).where(Job.is_open == True)).all():  # noqa: E712
-        overlap = len(subj & _words(job.title))
-        if overlap > best_score:
-            best, best_score = job, overlap
-    return best if best_score > 0 else None
+    """Best open-job match by subject/title words (exact, then close). None if no word in common."""
+    m = match_job_detail(db, subject)
+    return m.job if m else None
 
 
 def _save_resume(att: dict) -> Path:
@@ -90,22 +86,27 @@ def _candidate_name(msg: dict, resume_path: Path) -> str:
     return (msg.get("from_email") or "Unknown").split("@")[0]
 
 
-def ingest_message(db, msg: dict, attachments: list[dict], run_id: int | None = None, on_created=None) -> dict:
+def ingest_message(db, msg: dict, attachments: list[dict], run_id: int | None = None, on_created=None,
+                   match=None) -> dict:
     """Create one Application from an email. Returns a result dict with a ``status``.
 
-    status: ingested | duplicate | already_seen | no_resume | no_job_match
+    status: ingested | duplicate | already_seen | no_resume | no_job_match. ``match`` is a precomputed
+    ``job_match.MatchResult`` (poll_mailbox matches before downloading); without it the subject is matched here.
+    The subject is checked before the resume, so an unmatched email stays unread for a person (specs/009 FR-009).
     """
     mid = msg.get("id", "")
     if mid and db.scalar(select(Application).where(Application.source_message_id == mid)):
         return {"status": "already_seen", "message_id": mid}
 
+    subject = msg.get("subject", "") or ""
+    match = match or match_job_detail(db, subject)
+    if not match:
+        return {"status": "no_job_match", "message_id": mid, "subject": subject}
+    job = match.job
+
     att = pick_resume_attachment(attachments)
     if not att:
-        return {"status": "no_resume", "message_id": mid}
-
-    job = match_job(db, msg.get("subject", ""))
-    if not job:
-        return {"status": "no_job_match", "message_id": mid, "subject": msg.get("subject", "")}
+        return {"status": "no_resume", "message_id": mid, "job_id": job.id, "match": match.kind}
 
     sender = (msg.get("from_email") or "").strip()
     path = _save_resume(att)
@@ -121,14 +122,16 @@ def ingest_message(db, msg: dict, attachments: list[dict], run_id: int | None = 
                                              Application.candidate_id == cand.id))
     if dup:
         path.unlink(missing_ok=True)
-        return {"status": "duplicate", "message_id": mid, "job_id": job.id, "candidate_id": cand.id}
+        return {"status": "duplicate", "message_id": mid, "job_id": job.id, "candidate_id": cand.id,
+                "match": match.kind}
 
     application = Application(job_id=job.id, candidate_id=cand.id,
-                             resume_path=str(path), source_message_id=mid, processing_run_id=run_id)
+                             resume_path=str(path), source_message_id=mid, processing_run_id=run_id,
+                             job_match=match.kind, match_subject=subject[:255])
     progress.init(application)
     db.add(application)
     db.add(AuditLog(actor="email-intake", action="ingested", application_id=None,
-                    detail=f"job={job.id} from={sender} subject={msg.get('subject', '')!r}"))
+                    detail=f"job={job.id} match={match.kind} from={sender} subject={subject!r}"))
     db.commit()
     if on_created:  # lets a fetch run show this application before its scoring starts; never blocks intake
         try:
@@ -136,17 +139,31 @@ def ingest_message(db, msg: dict, attachments: list[dict], run_id: int | None = 
         except Exception:
             pass
     process_application(application.id)
-    return {"status": "ingested", "message_id": mid, "job_id": job.id,
+    return {"status": "ingested", "message_id": mid, "job_id": job.id, "match": match.kind,
             "candidate_id": cand.id, "application_id": application.id}
 
 
-def poll_mailbox(mark_read: bool = True, run_id: int | None = None, on_retrieved=None, on_created=None,
-                 on_result=None) -> list[dict]:
-    """Fetch unread mail from the hiring mailbox and ingest each. Live Graph calls.
+WEB_SCAN_LIMIT = 500  # how far back one dashboard fetch reads (specs/009 FR-008a)
+MARK_READ_STATUSES = {"ingested", "duplicate", "already_seen", "no_resume"}
 
-    The optional callbacks let a fetch run report progress (see app/runs.py): ``on_retrieved(messages)`` once the
-    unread list is known, ``on_created(msg, application_id)`` when an application exists and scoring is about to
-    start, and ``on_result(msg, result)`` when a message is finished. A failing callback never stops the batch.
+
+def poll_mailbox(mark_read: bool = True, run_id: int | None = None, on_retrieved=None, on_created=None,
+                 on_result=None, job_id: int | None = None, limit: int | None = None, scan: int | None = None,
+                 summary: dict | None = None) -> list[dict]:
+    """Fetch unread mail from the hiring mailbox and ingest it. Live Graph calls.
+
+    Reads newest first, a page at a time, at most ``scan`` messages (default ``GRAPH_FETCH_LIMIT``). Each subject is
+    matched before anything is downloaded:
+      * already ingested -> ``already_seen``; no open job -> ``no_job_match`` (left unread);
+      * ``job_id`` set and the subject matches another job -> ``other_job`` (not downloaded, left unread);
+      * otherwise the attachments are downloaded and ``ingest_message`` runs.
+    With ``limit`` it stops once that many applications were created; in-scope messages already read but not
+    handled are ``left_at_limit`` (left unread) and no further page is read. ``summary`` (a dict) receives
+    ``scanned`` and ``ceiling_hit``.
+
+    Callbacks report progress (see app/runs.py): ``on_retrieved(messages)`` with each page's in-scope messages,
+    ``on_created(msg, application_id)`` when scoring is about to start, ``on_result(msg, result)`` for each
+    in-scope message handled. A failing callback never stops the batch.
     """
     from . import graph_client as gc
 
@@ -157,29 +174,58 @@ def poll_mailbox(mark_read: bool = True, run_id: int | None = None, on_retrieved
             except Exception:
                 pass
 
-    results = []
+    max_read = scan or gc.fetch_limit()
+    results: list[dict] = []
+    scanned = ingested = 0
+    stopped = False
     db = SessionLocal()
     try:
-        messages = gc.list_unread()
-        _safe(on_retrieved, messages)
-        for msg in messages:
-            try:
-                attachments = gc.download_attachments(msg["id"]) if msg.get("has_attachments") else []
-                res = ingest_message(db, msg, attachments, run_id=run_id,
-                                     on_created=(lambda aid, m=msg: _safe(on_created, m, aid)))
-            except Exception as e:  # one bad email must not stop the batch
-                db.rollback()
-                res = {"status": "error", "message_id": msg.get("id", ""), "error": str(e)}
-            results.append(res)
-            _safe(on_result, msg, res)
-            # Mark read only once we've durably handled it, so a crash re-processes it.
-            if mark_read and res["status"] in {"ingested", "duplicate", "already_seen", "no_resume"}:
+        jobs = _open_jobs(db)
+        for page in gc.iter_unread_pages(max_read):
+            scanned += len(page)
+            todo = []
+            for msg in page:
+                mid = msg.get("id", "")
+                if mid and db.scalar(select(Application.id).where(Application.source_message_id == mid)):
+                    results.append({"status": "already_seen", "message_id": mid})
+                    continue
+                m = job_match.match(msg.get("subject", ""), jobs)
+                if not m:
+                    results.append({"status": "no_job_match", "message_id": mid,
+                                    "subject": msg.get("subject", "")})
+                elif job_id is not None and m.job.id != job_id:
+                    results.append({"status": "other_job", "message_id": mid, "job_id": m.job.id})
+                else:
+                    todo.append((msg, m))
+            _safe(on_retrieved, [msg for msg, _ in todo])
+            for msg, m in todo:
+                if limit and ingested >= limit:
+                    results.append({"status": "left_at_limit", "message_id": msg.get("id", "")})
+                    continue
                 try:
-                    gc.mark_read(msg["id"])
-                except Exception:
-                    pass  # stays unread and is skipped as already_seen next time
+                    attachments = gc.download_attachments(msg["id"]) if msg.get("has_attachments") else []
+                    res = ingest_message(db, msg, attachments, run_id=run_id, match=m,
+                                         on_created=(lambda aid, mm=msg: _safe(on_created, mm, aid)))
+                except Exception as e:  # one bad email must not stop the batch
+                    db.rollback()
+                    res = {"status": "error", "message_id": msg.get("id", ""), "error": str(e)}
+                results.append(res)
+                ingested += res["status"] == "ingested"
+                _safe(on_result, msg, res)
+                # Mark read only once we've durably handled it, so a crash re-processes it.
+                if mark_read and res["status"] in MARK_READ_STATUSES:
+                    try:
+                        gc.mark_read(msg["id"])
+                    except Exception:
+                        pass  # stays unread and is skipped as already_seen next time
+            if limit and ingested >= limit:
+                stopped = True
+                break  # never read another page just to count leftovers (FR-008b)
     finally:
         db.close()
+    if summary is not None:
+        summary["scanned"] = scanned
+        summary["ceiling_hit"] = (not stopped) and scanned >= max_read
     return results
 
 

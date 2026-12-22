@@ -73,6 +73,8 @@ def _ensure_schema():
                 "ALTER TABLE applications ADD COLUMN ai_review TEXT DEFAULT ''",
                 "ALTER TABLE jobs ADD COLUMN interview_difficulty VARCHAR(10) DEFAULT 'medium'",
                 "ALTER TABLE applications ADD COLUMN source_message_id VARCHAR(255) DEFAULT ''",
+                "ALTER TABLE applications ADD COLUMN job_match VARCHAR(8) DEFAULT ''",
+                "ALTER TABLE applications ADD COLUMN match_subject VARCHAR(255) DEFAULT ''",
                 "ALTER TABLE interview_sessions ADD COLUMN candidate_context JSON",
                 "ALTER TABLE interview_sessions ADD COLUMN personalised BOOLEAN DEFAULT 0",
                 "ALTER TABLE interview_turns ADD COLUMN competency VARCHAR(200) DEFAULT ''",
@@ -236,13 +238,44 @@ def logout(request: Request):
 
 
 # ---------- recruiter tool ----------
-@app.post("/recruiter/fetch-email")
-def fetch_email(bg: BackgroundTasks, db: Session = Depends(get_db), user: str = Depends(current_user)):
-    """Start pulling new resumes from the hiring mailbox (same work as `python -m app.email_intake poll`).
+FETCH_DEFAULT_LIMIT, FETCH_MAX_LIMIT = 10, 100
+FETCH_ERRORS = {  # specs/009 FR-012: shown in the fetch panel, never audited (nothing was fetched)
+    "no_open_jobs": "There are no open jobs to fetch applicants for.",
+    "job_closed": "That job is no longer open. Pick another job.",
+    "bad_limit": "Enter a whole number of applicants from 1 to 100.",
+}
 
-    The work runs in the background as a tracked run; the recruiter lands on a page that shows each stage.
+
+@app.post("/recruiter/fetch-email")
+def fetch_email(bg: BackgroundTasks, db: Session = Depends(get_db), user: str = Depends(current_user),
+                job: str = Form("all"), limit: str = Form(str(FETCH_DEFAULT_LIMIT))):
+    """Start pulling new resumes from the hiring mailbox for one open job (or all), up to `limit` new applicants.
+
+    Checked before the mailbox is touched (specs/009). The work runs in the background as a tracked run; the
+    recruiter lands on a page that shows each stage.
     """
-    run, created = runs.start(db, user)
+    def refuse(code):
+        return RedirectResponse(f"/recruiter?fetch_error={code}", status_code=303)
+
+    open_jobs = db.scalars(select(Job).where(Job.is_open == True).order_by(Job.id)).all()  # noqa: E712
+    if not open_jobs:
+        return refuse("no_open_jobs")
+    job_id, job_title = None, "All open jobs"
+    if (job or "all").strip() != "all":
+        try:
+            chosen = db.get(Job, int(job))
+        except (TypeError, ValueError):
+            chosen = None
+        if chosen is None or not chosen.is_open:
+            return refuse("job_closed")
+        job_id, job_title = chosen.id, chosen.title
+    try:
+        n = int((limit or "").strip())
+    except ValueError:
+        return refuse("bad_limit")
+    if not 1 <= n <= FETCH_MAX_LIMIT:
+        return refuse("bad_limit")
+    run, created = runs.start(db, user, job_id=job_id, job_title=job_title, limit=n)
     if created:
         bg.add_task(runs.run_mailbox, run.id)
     return RedirectResponse(f"/recruiter/runs/{run.id}", status_code=303)
@@ -282,7 +315,8 @@ def application_pipeline(app_id: int, db: Session = Depends(get_db), user: str =
 
 
 @app.get("/recruiter", response_class=HTMLResponse)
-def dashboard(request: Request, q: str = "", fetched: str = "", db: Session = Depends(get_db), user: str = Depends(current_user)):
+def dashboard(request: Request, q: str = "", fetched: str = "", fetch_error: str = "", db: Session = Depends(get_db),
+              user: str = Depends(current_user)):
     jobs = db.scalars(select(Job).order_by(Job.id)).all()
     stats = {}
     for j in jobs:
@@ -309,6 +343,9 @@ def dashboard(request: Request, q: str = "", fetched: str = "", db: Session = De
                                       {"jobs": jobs, "stats": stats, "user": user,
                                        "llm_ok": llm_available(), "q": query, "results": results,
                                        "fetched": fetched,
+                                       "open_jobs": [j for j in jobs if j.is_open],
+                                       "fetch_error": FETCH_ERRORS.get(fetch_error, ""),
+                                       "fetch_limit": FETCH_DEFAULT_LIMIT, "fetch_max": FETCH_MAX_LIMIT,
                                        "awaiting": db.scalar(select(func.count()).select_from(Application).where(
                                            Application.rejection_state == "awaiting_confirmation")),
                                        "shortlisted_total": db.scalar(select(func.count()).select_from(Application).where(

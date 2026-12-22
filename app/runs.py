@@ -23,7 +23,7 @@ OUTCOME_REASONS = {
     "duplicate": "This person has already applied to that job.",
     "already_seen": "This email was already fetched earlier.",
     "no_resume": "No PDF, Word or text resume was attached.",
-    "no_job_match": "The subject shares no word with any open job title. It stays unread for a person.",
+    "no_job_match": "The subject is not close to any open job title. It stays unread for a person.",
 }
 
 
@@ -53,15 +53,23 @@ def current_run(db) -> ProcessingRun | None:
     return None
 
 
-def start(db, user: str) -> tuple[ProcessingRun, bool]:
-    """Create a run, or return the one already running. The bool says whether a new run was created."""
+def start(db, user: str, job_id: int | None = None, job_title: str = "", limit: int | None = None
+          ) -> tuple[ProcessingRun, bool]:
+    """Create a run, or return the one already running. The bool says whether a new run was created.
+
+    ``job_id`` None means all open jobs. ``limit`` is the most new applications this run may create (specs/009).
+    """
     existing = current_run(db)
     if existing:
         return existing, False
     run = ProcessingRun(kind="mailbox", status="running", started_by=user,
-                        retrieve={"state": "running", "found": 0, "downloaded": 0, "error": ""}, items=[], tally={})
+                        retrieve={"state": "running", "found": 0, "downloaded": 0, "error": "",
+                                  "job_id": job_id, "job_title": job_title or "All open jobs", "limit": limit,
+                                  "scanned": 0, "ceiling_hit": False},
+                        items=[], tally={})
     db.add(run)
-    db.add(AuditLog(actor=user, action="run_started", detail="mailbox"))
+    db.add(AuditLog(actor=user, action="run_started",
+                    detail=f"mailbox job={job_id if job_id is not None else 'all'} limit={limit}"))
     db.commit()
     return run, True
 
@@ -98,13 +106,17 @@ def _put(run: ProcessingRun, item: dict) -> None:
 
 def run_mailbox(run_id: int, poll=None) -> None:
     """Background job: fetch the mailbox, ingest and score each resume, and record progress on the run."""
-    from .email_intake import poll_mailbox
+    from .email_intake import WEB_SCAN_LIMIT, poll_mailbox
     poll = poll or poll_mailbox
+    with SessionLocal() as db:
+        r0 = db.get(ProcessingRun, run_id)
+        opts = dict((r0.retrieve or {}) if r0 else {})
+    job_id, limit = opts.get("job_id"), opts.get("limit")
 
     def retrieved(messages):
         def f(run):
-            run.retrieve = {"state": "done", "found": len(messages), "downloaded": len(messages), "error": ""}
-            run.items = [_item(m, outcome="waiting") for m in messages]
+            found = (run.retrieve or {}).get("found", 0) + len(messages)
+            run.retrieve = {**(run.retrieve or {}), "found": found, "downloaded": found}
         _update(run_id, f)
 
     def created(msg, application_id):
@@ -113,11 +125,13 @@ def run_mailbox(run_id: int, poll=None) -> None:
     def result(msg, res):
         status = res.get("status", "error")
         _update(run_id, lambda run: _put(run, _item(
-            msg, outcome=status, application_id=res.get("application_id"),
+            msg, outcome=status, application_id=res.get("application_id"), match=res.get("match"),
             reason=OUTCOME_REASONS.get(status, (res.get("error") or "")[:120] if status == "error" else ""))))
 
+    summary: dict = {}
     try:
-        results = poll(run_id=run_id, on_retrieved=retrieved, on_created=created, on_result=result)
+        results = poll(run_id=run_id, on_retrieved=retrieved, on_created=created, on_result=result,
+                       job_id=job_id, limit=limit, scan=WEB_SCAN_LIMIT, summary=summary)
     except Exception as e:
         def failed(run):
             run.status = "failed"
@@ -129,14 +143,18 @@ def run_mailbox(run_id: int, poll=None) -> None:
 
     counts = Counter(r.get("status", "error") for r in results)
 
+    scanned, ceiling = summary.get("scanned", len(results)), bool(summary.get("ceiling_hit"))
+
     def done(run):
         run.status = "done"
         run.finished_at = _now()
         run.tally = dict(counts)
-        if (run.retrieve or {}).get("state") == "running":
-            run.retrieve = {"state": "done", "found": len(results), "downloaded": len(results), "error": ""}
+        run.retrieve = {**(run.retrieve or {}), "state": "done", "error": "",
+                        "scanned": scanned, "ceiling_hit": ceiling}
     _update(run_id, done)
-    _audit("email_fetched", f"{len(results)} messages: {dict(counts)}", run_id)
+    _audit("email_fetched", f"{len(results)} messages: {dict(counts)} other_job={counts.get('other_job', 0)} "
+                            f"left_at_limit={counts.get('left_at_limit', 0)} scanned={scanned} "
+                            f"ceiling_hit={ceiling}", run_id)
 
 
 def _audit(action: str, detail: str, run_id: int) -> None:
@@ -195,24 +213,43 @@ def view(db, run: ProcessingRun) -> dict:
     status = effective_status(run)
     if status == "done":
         steps_done, resumes_done = steps_total, len(items)
+    limit = (run.retrieve or {}).get("limit")
+    expected = min(found, limit) if limit else found
     return {
         "id": run.id, "status": status,
         "updated_at": (_aware(run.updated_at) or _now()).isoformat(timespec="seconds"),
         "retrieve": run.retrieve or {}, "tally": run.tally or {},
-        "progress": {"resumes_done": resumes_done, "resumes_total": max(found, len(items)),
+        "progress": {"resumes_done": resumes_done, "resumes_total": max(expected, len(items)),
                      "steps_done": steps_done, "steps_total": steps_total},
         "items": items,
     }
 
 
+_SUMMARY_ORDER = [("ingested", "new"), ("duplicate", "duplicate"), ("no_resume", "no resume"),
+                  ("already_seen", "already seen"), ("no_job_match", "no job match"), ("error", "error")]
+
+
 def summary_line(run: ProcessingRun) -> str:
-    labels = {"ingested": "new", "duplicate": "duplicate", "already_seen": "already seen", "no_resume": "no resume",
-              "no_job_match": "no job match", "error": "error"}
+    """One line on what the fetch did (specs/009 FR-010a). Zero parts are left out."""
     tally = run.tally or {}
+    retrieve = run.retrieve or {}
     if run.status == "failed":
-        return "Could not reach the mailbox: " + (run.retrieve or {}).get("error", "")
-    total = sum(tally.values())
-    if not total:
-        return "No new messages in the mailbox."
-    return f"Fetched {total} message(s): " + ", ".join(
-        f"{n} {labels.get(s, s)}" for s, n in sorted(tally.items(), key=lambda kv: -kv[1]))
+        return "Could not reach the mailbox: " + retrieve.get("error", "")
+    limit = retrieve.get("limit")
+    head = retrieve.get("job_title") or "All open jobs"
+    head += f", up to {limit}" if limit else ""
+    counted = ", ".join(f"{tally[k]} {label}" for k, label in _SUMMARY_ORDER if tally.get(k))
+    left = []
+    if tally.get("other_job"):
+        left.append(f"{tally['other_job']} for other jobs")
+    if tally.get("left_at_limit"):
+        left.append(f"{tally['left_at_limit']} after reaching the limit")
+    if not counted and not left:
+        line = f"{head}: no new applicants in the mailbox."
+    else:
+        line = f"{head}: {counted or '0 new'}."
+        if left:
+            line += " Left unread: " + ", ".join(left) + "."
+    if retrieve.get("ceiling_hit"):
+        line += f" Stopped after checking {retrieve.get('scanned', 0)} emails; fetch again for more."
+    return line

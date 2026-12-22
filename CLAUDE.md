@@ -19,12 +19,14 @@ This is how the product is used end to end. Each step names the code that implem
    - **Autofill (optional, New job only):** the recruiter pastes a posting or notes and clicks **Fill the form** (`POST /recruiter/jobs/autofill`). Groq fills only the empty fields (title, location, description, skill lists, must-have keywords, minimum years, education). It never sets thresholds, toggles or interview difficulty, never saves, and the pasted text is never stored or traced. See `app/job_autofill.py` below.
 2. **Resumes arrive in one of two ways.** Both feed the same pipeline (`pipeline.process_application`):
    - **Careers form:** the candidate applies directly to a job (`POST /jobs/{id}/apply`; consent required; deduplicated by candidate and job).
-   - **Hiring mailbox:** the recruiter clicks **Fetch email resumes** on the dashboard (`POST /recruiter/fetch-email`), or runs `python -m app.email_intake poll`. Each email is filed under one of the recruiter's **open jobs** by `match_job`, which compares the words of the email **subject** with each job **title**:
-     - Generic words are ignored ("job", "role", "application", "resume", "cv", "senior", "junior" and similar).
-     - The job sharing the most words wins, and one shared word is enough.
-     - With no shared word the email is `no_job_match` and stays unread for a person.
-     - The resume text is not used to choose the job.
-     - The dashboard shows a one-line tally of the result (new, duplicate, no job match, no resume).
+   - **Hiring mailbox:** the recruiter clicks **Fetch email resumes** on the dashboard, which opens a panel (specs/009). In it they pick one open job, or "All open jobs", and how many new applicants to bring in (1–100, default 10), then **Start fetch** (`POST /recruiter/fetch-email`, form `job`, `limit`). The command line `python -m app.email_intake poll` still fetches for all open jobs with no limit. Each email is filed under one of the **open jobs** by `app/job_match.py`, which compares the email **subject** with each job **title**:
+     - Generic words are ignored ("job", "role", "application", "resume", "cv", "senior", "junior", "sr", "jr" and similar).
+     - **Close matching:** short forms ("ML" = "machine learning", "engg" = "engineer", "dev" = "developer"), joined or split words ("fullstack" = "full stack") and one-letter typos in words of 5+ letters count. Fixed rules, no AI.
+     - Jobs are ranked by how many title terms the subject covers (a phrase and its short form are one term), then terms covered exactly, then the oldest job. One term is enough.
+     - With nothing in common the email is `no_job_match` and stays unread for a person. The resume text is never used to choose the job.
+     - Subjects are matched **before** anything is downloaded. For a one-job fetch, emails for other jobs are `other_job`: not downloaded, not marked read.
+     - The fetch reads unread mail newest first, a page at a time, until the count of new applications is met or 500 emails have been read. In-scope emails it read but did not handle are `left_at_limit` and stay unread.
+     - The run page lists the emails for the chosen job (close matches marked "close match"), and the summary line names the job, the limit and how many emails were left unread and why.
 3. **Scoring** runs in the background against that job's settings and stores a machine suggestion (`auto_status`: shortlist, review or reject). **Integrity screening** runs right after it (see below). One factual finding rejects the application automatically. **Automatic shortlisting** then runs: a clean application at or above the job's shortlist threshold is shortlisted by the system.
 4. **Recruiter decides** on the candidate page `/recruiter/applications/{id}` (`POST .../decide`), which sets the human `status`.
 5. **AI interview (optional):** on a candidate's page the recruiter clicks **Set up** to create an interview, then **Send invitation** (on the candidate page or the interview report). The candidate gets a private link `/interview/{token}`, agrees to a notice, and answers questions. The recruiter reads the report at `/recruiter/interviews/{id}`.
@@ -128,12 +130,14 @@ Kept separate from the web layer so the careers form and email intake share it. 
 
 - `graph_client.py` holds every live Graph call. It supports app-only auth (default) or delegated device-code auth, and returns plain dicts.
 - `ingest_message()` works on those dicts plus downloaded attachments, so it is unit-tested offline (`tests/test_email_intake.py`). `poll_mailbox()` is the only function that talks to Graph.
-- Outcomes per message: `ingested`, `no_resume`, `no_job_match`, `duplicate`, `already_seen`, `error`. Emailing a resume counts as implied consent.
+- Outcomes per message: `ingested`, `no_resume`, `no_job_match`, `duplicate`, `already_seen`, `error`, plus `other_job` and `left_at_limit` (specs/009, both left unread). Emailing a resume counts as implied consent.
+- `graph_client.iter_unread_pages(max_items)` reads unread mail lazily, one page of 50 at a time. `poll_mailbox(job_id, limit, scan, summary)` uses it; tests stub it (and `tests/conftest.py` clears the Graph settings so an unstubbed call can never reach the real mailbox).
 - `GRAPH_MAILBOX_TYPE=mailbox` (default) reads `/users/{mailbox}/mailFolders/...`. `group` is for a Microsoft 365 Group inbox:
   - It reads `/groups/{id}/threads?$expand=posts` and needs delegated `Group.Read.All`.
   - Posts have no read flag, so `mark_read()` does nothing and repeat fetches are prevented only by the `source_message_id` dedup.
   - Post ids are `"{thread_id}:{post_id}"`.
-- The dashboard button calls `poll_mailbox()` in the request and redirects back with `?fetched=<summary>`.
+- The dashboard panel starts a tracked background run (`app/runs.py`) and redirects to `/recruiter/runs/{id}`. A bad job or count redirects to `/recruiter?fetch_error=<no_open_jobs|job_closed|bad_limit>` before the mailbox is touched, and is not audited.
+- Audit: `run_started` (`mailbox job=<id|all> limit=<n>`), `email_fetched` (counts, `other_job`, `left_at_limit`, `scanned`, `ceiling_hit`) and `ingested` (with `match=exact|close`).
 
 ### Resume integrity screening (`app/screening/`)
 
@@ -165,7 +169,7 @@ See `app/interview/CLAUDE.md` (loads when working in that folder).
 - **`Recruiter`**
 - **`Job`:** all scoring configuration, with skill lists stored as JSON, plus `interview_difficulty` for AI interviews.
 - **`Candidate`**
-- **`Application`:** `auto_status` is the machine suggestion and `status` is the decision, kept separate on purpose. `status` is set by a recruiter, by integrity screening when it rejects automatically, or by automatic shortlisting when it shortlists (each recorded as automated, overturnable by a recruiter).
+- **`Application`:** `auto_status` is the machine suggestion and `status` is the decision, kept separate on purpose. Email intake sets `job_match` (`exact` or `close`) and `match_subject`; the candidate page shows "Matched by close subject" for close matches. `status` is set by a recruiter, by integrity screening when it rejects automatically, or by automatic shortlisting when it shortlists (each recorded as automated, overturnable by a recruiter).
 - **`InterviewSession` / `InterviewTurn`:** interview state; deleted along with their application.
 - **`AuditLog`:** append-only.
 - **`AICall`:** one AI call (step, outcome, duration); no prompt or resume text. Pruned after 180 days at startup. Written only by `ai_calls.record()`.

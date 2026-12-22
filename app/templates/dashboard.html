@@ -8,9 +8,29 @@
       <input type="hidden" name="confirm" value="">
       <button class="btn ghost" type="submit">Reset to demo data</button>
     </form>
-    <form method="post" action="/recruiter/fetch-email" style="display:inline">
-      <button class="btn" type="submit">Fetch email resumes</button>
-    </form>
+    <details class="fetch-panel"{% if fetch_error %} open{% endif %}>
+      <summary class="btn">Fetch email resumes</summary>
+      <div class="fetch-pop" role="group" aria-label="Fetch email resumes">
+        {% if fetch_error %}<div class="notice err">{{ fetch_error }}</div>{% endif %}
+        {% if open_jobs %}
+        <form method="post" action="/recruiter/fetch-email">
+          <label class="fetch-field"><span class="eyebrow">Job</span>
+            <select name="job">
+              {% for j in open_jobs %}<option value="{{ j.id }}"{% if loop.first %} selected{% endif %}>{{ j.title }}</option>{% endfor %}
+              <option value="all">All open jobs</option>
+            </select>
+          </label>
+          <label class="fetch-field"><span class="eyebrow">How many applicants</span>
+            <input type="number" name="limit" min="1" max="{{ fetch_max }}" step="1" value="{{ fetch_limit }}" required>
+          </label>
+          <p class="dim fetch-note">Emails are matched to a job by their subject. Emails for other jobs stay unread.</p>
+          <button class="btn primary" type="submit">Start fetch</button>
+        </form>
+        {% else %}
+        <p class="mut">There are no open jobs to fetch applicants for.</p>
+        {% endif %}
+      </div>
+    </details>
     <a class="btn primary" href="/recruiter/jobs/new">New job</a>
   </div>
 </div>
