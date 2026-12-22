@@ -90,40 +90,10 @@ There is no build or lint step and no frontend bundler. After changing `app/stat
 
 ## Architecture
 
-```
-app/
-  main.py            Public and recruiter routes, login, job CRUD, fetch-email, seed-demo, startup migrations
-  web.py             Shared: templates, current_user / NeedLogin, audit()
-  models.py          SQLAlchemy 2.0 models
-  db.py              Engine, session, .env loading
-  parser.py          Text extraction, resume signals, mask_identity()
-  scoring.py         rule_score(), decide()
-  llm.py             Optional Anthropic second-opinion score
-  review.py          Groq narrative review
-  pipeline.py        process_application(): the one entry point for scoring
-  email_intake.py    match_job(), ingest_message(), poll_mailbox(), CLI
-  mailer.py          deliver(): the one way candidate emails are sent or written to outbox/
-  screening/         Resume integrity screening (see below)
-  shortlisting.py    Automatic shortlisting: qualifies(), apply(), confirm(), overturn()
-  graph_client.py    All live Microsoft Graph / MSAL calls
-  ai_calls.py        record(): one AICall row per AI call (outcome and duration, never text); never raises
-  quality.py         Data for /recruiter/quality
-  interview/         AI interviews (see below)
-  templates/, static/
-ai_interview/        Docs, ADRs and the voice server from the original standalone app
-evals/               Evaluation bench (spec 005): datasets/, sets/, judges/, controls/, baselines/, reports/ (git-ignored)
-tests/
-```
 
 ### Evaluation bench (`evals/`)
 
-- Run on demand with `python -m evals`; `pytest.ini` collects only `tests/`, so the offline suite never calls a model. The harness's own logic is tested offline in `tests/test_evals_*.py`.
-- `evals.isolation.isolate()` points `DATABASE_URL` and `UPLOAD_DIR` at a temporary folder before `app` is imported, so a run never touches `ats.db`. Sets that need the pipeline call `pipeline.process_application` there.
-- Datasets are synthetic only. The loader refuses real-looking emails (anything but example.com/.org/.net or .test) and phone numbers outside 555-0100–0199. Every case has an expected outcome known from how it was built (`source: "construction"`) and a `basis`. There is no human labelling yet.
-- Sets call the product's own functions with the same masking: Evaluation/Preparation/Follow-up/Overall agents, `generate_review`, `llm_score`, `process_application`. Interview grading stays resume-blind.
-- AI judges (`evals/judges/*.md`) are unverified: their metrics are shown but never decide pass or fail. `judges check` measures control-case accuracy, repeat consistency and flip rate.
-- Each report records models, prompt fingerprints (hash of the prompt-building function) and dataset versions, and compares every metric with the accepted baseline.
-- Rebuild a dataset with its `build.py` (for example `python evals/datasets/interview_grader/build.py`).
+See `evals/CLAUDE.md` (loads when working in that folder).
 
 ### Scoring pipeline
 
@@ -148,14 +118,7 @@ Kept separate from the web layer so the careers form and email intake share it. 
 
 ### Resume integrity screening (`app/screening/`)
 
-Runs inside `pipeline.process_application` after scoring, in a savepoint, so a failure sets `screening_status="error"` and never blocks the score.
-
-- **Factual checks** (any one rejects automatically): `timeline` (overlapping full-time roles, title regressions and jumps), `skill_history` (years claimed with a tool older than that, or total years above the dated span), `document` (hidden text in PDF/DOCX: white, tiny or off-page), `duplicates` (near-identical wording to another person's application, or a phone or email shared by different people).
-- **Plausibility notes** (`plausibility.py`, Groq, masked text only) are `factual=False`. They are prompts for a person and never reject. When Groq is down the run is `partial`.
-- `extract_text` returns only the visible text of a PDF or DOCX, so hidden keywords never reach scoring.
-- **Rejection rule** (`apply_rejection_rule` in `__init__.py`): skipped when a person already decided, when the application is `screening_locked` (a recruiter overturned it), or when the text is near-empty (unless the finding is hidden text). Otherwise it sets `status="rejected"`, `decision_source="screening"`, `rejection_state="awaiting_confirmation"` and audits `screening_rejected`. A duplicate or shared-contact match also rejects the other application (a mirror finding). A rescore that removes the basis withdraws an unconfirmed rejection.
-- **Recruiter review:** the candidate page shows an automated-rejection banner and an "Items to verify" panel. `POST .../screening/confirm` emails the candidate the notice (through `mailer.deliver`; it names automated screening and how to ask for review, and never findings or scores). `.../resend-notice` retries a failed send. `.../screening/overturn` sets a status of new, hold or shortlisted and locks screening. `POST /recruiter/findings/{id}/check` marks an item checked. `/recruiter/screening` lists rejections awaiting confirmation.
-- Findings are deleted with their application. Candidates never see findings.
+See `app/screening/CLAUDE.md` (loads when working in that folder).
 
 ### Automatic shortlisting (`app/shortlisting.py`)
 
@@ -170,33 +133,7 @@ Runs in `pipeline.process_application` after screening, in a savepoint, so a fai
 
 ### AI interviews (`app/interview/`)
 
-- **Setup:** a recruiter creates an interview from a job, taken from the linked application or chosen with `job_id`. An interview without a job is rejected with 400.
-- **`routes.py`:**
-  - Candidate routes: `/interview/{token}` plus `begin`, `answer`, `finish`, `retry`, `status`, `question.wav` and `transcribe`. `begin` starts only when the `agree` box is posted.
-  - Recruiter routes: `/recruiter/interviews*`.
-  - Candidates never see scores, verdicts or reference answers.
-- **`engine.py`:** one background step per request (`prepare`, then `evaluate` per answer, then `summarize`), persisted to `InterviewSession` and `InterviewTurn`.
-  - `prefetch_next` writes the next question while the candidate is still answering.
-  - A failing step sets `status="error"` and `error_step`, and `/retry` re-runs only that step.
-  - If only the summary fails, the interview still completes.
-- **`agents/`:** four single-agent CrewAI crews, each with no tools, no memory and a typed output. They run on Groq by default (`INTERVIEW_LLM_PROVIDER=claude` switches to Anthropic). CrewAI is imported lazily so tests can stub `engine._run_*`.
-  - **Preparation:** question 1, its reference answer, and a posting-only summary (`research_notes`).
-  - **Follow-up:** each next question, from the previous question. It never sees answers.
-  - **Evaluation:** marks 3–6 criteria met or not met. Score and verdict are computed in Python.
-  - **Overall:** writes the report text. The tally, average and readiness band are computed in Python.
-- **Question sources:** only the job posting and, when personalised, masked resume snippets; there are no web lookups. The posting decides what is tested; the resume sets the scenario. Evaluation and Overall never receive the posting or any resume text. A verification assessment step (planned) may receive one masked snippet plus the answer to the question written from it, never the posting, and never affects a score, verdict, tally or readiness band; its output is for recruiters only.
-- **Difficulty:** set per job (`Job.interview_difficulty`, default `medium`) and copied onto the interview when it is created. `interview_create` ignores any posted `difficulty`, so every candidate for a job gets the same tier. The tier's fixed `DIFFICULTY_RUBRIC` text goes to Preparation, Follow-up and Evaluation.
-- **`candidate_context.py`:**
-  - `build_context` returns up to 6 masked snippets of at most 300 characters each. Sensitive sections and bare skills lines are dropped.
-  - `plan_competencies` assigns each question a skill in a fixed order.
-- **`notice.py`:** the notice the candidate must agree to. The text and the time of agreement are stored (`consent_notice`, `consented_at`). The wording is a draft pending data-protection review.
-- **`invite.py`:** emails the candidate their link and the notice (sending goes through `app/mailer.py`).
-  - It works only for a shortlisted candidate with an email address, before the interview starts, and never includes scores or resume text.
-  - It is triggered from the candidate page or the report (`POST /recruiter/interviews/{id}/invite`; `next=application` returns to the candidate page).
-  - It sends through `graph_client.send_mail` (delegated, `Mail.Send`) when `INVITE_SEND=1`, and otherwise writes to `outbox/`.
-  - The result is stored as `invited_at`, `invited_to` and `invite_mode`.
-- **`voice.py`:** client for the optional speech server. Voice controls appear only when its `/health` answers.
-- **Status updates:** pages poll `/interview/{token}/status` and reload when the step changes.
+See `app/interview/CLAUDE.md` (loads when working in that folder).
 
 ### Data model (`app/models.py`)
 
