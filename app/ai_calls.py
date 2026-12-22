@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 
-STEPS = ("llm_score", "review", "plausibility", "interview_preparation", "interview_followup",
+STEPS = ("llm_score", "review", "plausibility", "job_autofill", "interview_preparation", "interview_followup",
          "interview_evaluation", "interview_overall")
 OUTCOMES = ("ok", "failed", "rate_limited", "unreadable", "skipped")
 current_application: ContextVar[int | None] = ContextVar("current_application", default=None)

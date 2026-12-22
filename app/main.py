@@ -21,7 +21,7 @@ from .interview.routes import router as interview_router
 from .interview.engine import DIFFICULTIES
 from .pipeline import process_application
 from .llm import llm_available
-from . import mailer, progress, runs, shortlisting
+from . import job_autofill, mailer, progress, runs, shortlisting
 from .resume_format import format_resume
 from .screening import checks_summary
 from .screening.base import CHECK_ORDER, CHECKS, KIND_LABELS, check_for_kind
@@ -332,10 +332,31 @@ def seed_demo(bg: BackgroundTasks, user: str = Depends(current_user), confirm: s
     return RedirectResponse("/recruiter?seeding=1", status_code=303)
 
 
+def _job_form_values(job: Job | None = None) -> dict:
+    """Display values for job_form.html: from a saved job (Edit) or the defaults (New)."""
+    if job:
+        return {"title": job.title or "", "location": job.location or "", "description": job.description or "",
+                "is_open": bool(job.is_open), "required_skills": ", ".join(job.required_skills or []),
+                "nice_skills": ", ".join(job.nice_skills or []), "knockouts": ", ".join(job.knockouts or []),
+                "min_years": f"{job.min_years or 0:g}", "education_level": job.education_level or "",
+                "shortlist_threshold": f"{job.shortlist_threshold:g}", "reject_threshold": f"{job.reject_threshold:g}",
+                "auto_shortlist": job.auto_shortlist is None or bool(job.auto_shortlist), "use_llm": bool(job.use_llm),
+                "interview_difficulty": job.interview_difficulty or "medium"}
+    return {"title": "", "location": "", "description": "", "is_open": True, "required_skills": "",
+            "nice_skills": "", "knockouts": "", "min_years": "0", "education_level": "",
+            "shortlist_threshold": "70", "reject_threshold": "35", "auto_shortlist": True, "use_llm": False,
+            "interview_difficulty": "medium"}
+
+
+def _job_form(request: Request, job: Job | None, v: dict, **extra):
+    return templates.TemplateResponse(request, "job_form.html", {
+        "job": job, "v": v, "llm_ok": llm_available(), "difficulties": DIFFICULTIES,
+        "autofill_ok": job_autofill.available(), "source_text": "", "autofill": None, **extra})
+
+
 @app.get("/recruiter/jobs/new", response_class=HTMLResponse)
 def job_new(request: Request, user: str = Depends(current_user)):
-    return templates.TemplateResponse(request, "job_form.html", {"job": None, "llm_ok": llm_available(),
-                                                                 "difficulties": DIFFICULTIES})
+    return _job_form(request, None, _job_form_values())
 
 
 @app.get("/recruiter/jobs/{job_id}/edit", response_class=HTMLResponse)
@@ -343,8 +364,47 @@ def job_edit(job_id: int, request: Request, db: Session = Depends(get_db), user:
     job = db.get(Job, job_id)
     if not job:
         raise HTTPException(404)
-    return templates.TemplateResponse(request, "job_form.html", {"job": job, "llm_ok": llm_available(),
-                                                                 "difficulties": DIFFICULTIES})
+    return _job_form(request, job, _job_form_values(job))
+
+
+AUTOFILL_FAIL = {"failed", "rate_limited", "unreadable"}
+
+
+@app.post("/recruiter/jobs/autofill", response_class=HTMLResponse)
+def job_autofill_route(request: Request, db: Session = Depends(get_db), user: str = Depends(current_user),
+                       source_text: str = Form(""), job_id: int = Form(0), title: str = Form(""),
+                       location: str = Form(""), description: str = Form(""), required_skills: str = Form(""),
+                       nice_skills: str = Form(""), knockouts: str = Form(""), min_years: str = Form("0"),
+                       education_level: str = Form(""), shortlist_threshold: str = Form("70"),
+                       reject_threshold: str = Form("35"), use_llm: str = Form(None), is_open: str = Form(None),
+                       interview_difficulty: str = Form("medium"), auto_shortlist: str = Form(None)):
+    """Fill the empty New job fields from pasted text (specs/008). Never creates or changes a job."""
+    if job_id:
+        raise HTTPException(400, "Autofill is only available for a new job.")
+    v = {"title": title, "location": location, "description": description, "is_open": bool(is_open),
+         "required_skills": required_skills, "nice_skills": nice_skills, "knockouts": knockouts,
+         "min_years": min_years, "education_level": education_level,
+         "shortlist_threshold": shortlist_threshold, "reject_threshold": reject_threshold,
+         "auto_shortlist": bool(auto_shortlist), "use_llm": bool(use_llm),
+         "interview_difficulty": interview_difficulty if interview_difficulty in DIFFICULTIES else "medium"}
+    filled, truncated = [], False
+    if not job_autofill.available():
+        state = "unavailable"
+    elif job_autofill.word_count(source_text) < job_autofill.MIN_WORDS:
+        state = "too_short"
+    else:
+        result = job_autofill.extract_job_fields(source_text)
+        truncated = result.truncated
+        if result.outcome == "ok":
+            v, filled = job_autofill.merge(v, result.fields)
+            state = "filled" if filled else "nothing_found"
+        else:
+            state = "failed"
+    audit(db, user, "job_autofill", detail=f"{state}; filled: {', '.join(filled) or 'none'}")
+    db.commit()
+    return _job_form(request, None, v, source_text=source_text,
+                     autofill={"state": state, "filled": filled, "truncated": truncated,
+                               "labels": [job_autofill.LABELS[f] for f in filled]})
 
 
 @app.post("/recruiter/jobs/save")

@@ -16,6 +16,7 @@ Resumes are scored by fixed, explainable rules against the job the recruiter def
 This is how the product is used end to end. Each step names the code that implements it.
 
 1. **Recruiter creates a job** at `/recruiter/jobs/new` (`POST /recruiter/jobs/save`). The job holds everything scoring needs: title, description, required, nice-to-have and knockout skills, minimum years, education level, shortlist and reject thresholds, the `use_llm` toggle, and the AI interview difficulty. Only jobs with `is_open` set receive applications.
+   - **Autofill (optional, New job only):** the recruiter pastes a posting or notes and clicks **Fill the form** (`POST /recruiter/jobs/autofill`). Groq fills only the empty fields (title, location, description, skill lists, must-have keywords, minimum years, education). It never sets thresholds, toggles or interview difficulty, never saves, and the pasted text is never stored or traced. See `app/job_autofill.py` below.
 2. **Resumes arrive in one of two ways.** Both feed the same pipeline (`pipeline.process_application`):
    - **Careers form:** the candidate applies directly to a job (`POST /jobs/{id}/apply`; consent required; deduplicated by candidate and job).
    - **Hiring mailbox:** the recruiter clicks **Fetch email resumes** on the dashboard (`POST /recruiter/fetch-email`), or runs `python -m app.email_intake poll`. Each email is filed under one of the recruiter's **open jobs** by `match_job`, which compares the words of the email **subject** with each job **title**:
@@ -137,6 +138,12 @@ Kept separate from the web layer so the careers form and email intake share it. 
 ### Resume integrity screening (`app/screening/`)
 
 See `app/screening/CLAUDE.md` (loads when working in that folder).
+
+### Job form autofill (`app/job_autofill.py`, specs/008)
+
+- Thin module around one Groq call (same key and model as `review.py`, JSON mode, temperature 0, at most one quick retry). `extract_job_fields()` never raises; `clean_fields()` and `merge()` are pure and unit-tested.
+- The route re-renders `job_form.html` from a values dict `v` (`_job_form_values()` in `main.py`, also used by New and Edit). AI-filled fields show an "AI" chip. Fewer than 30 words makes no AI call; text over 20,000 characters is cut.
+- Audited as `job_autofill` (outcome and filled field names, never the text); AI step `job_autofill` on the Quality page.
 
 ### Automatic shortlisting (`app/shortlisting.py`)
 
