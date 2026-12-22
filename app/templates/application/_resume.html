@@ -11,6 +11,9 @@
   {% if view == "original" %}
     {% if a.resume_path.endswith(".pdf") %}
     <iframe class="viewer" src="/recruiter/applications/{{ a.id }}/resume" title="Resume of {{ a.candidate.name }}"></iframe>
+    {% elif a.resume_path.lower().endswith((".jpg", ".jpeg")) %}
+    <img class="viewer-img" src="/recruiter/applications/{{ a.id }}/resume" alt="Resume image of {{ a.candidate.name }}" style="max-width:100%;height:auto;border-radius:10px;border:1px solid var(--line)">
+    <p class="mut" style="font-size:13px;margin:10px 0 0">The Formatted view shows the text read from this image on our server (text recognition). Words may be misread.</p>
     {% else %}
     <div class="notice" style="margin-bottom:12px">This file type can't be previewed here. The text extracted from it is shown below; download the file to see the original.</div>
     <pre class="txt">{{ a.resume_text or "Nothing was extracted." }}</pre>

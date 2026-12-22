@@ -138,6 +138,9 @@ def inspect(path: str) -> DocReport:
         return _inspect_docx(path)
     if ext in (".txt", ".md"):
         return DocReport(Path(path).read_text(errors="ignore"))
+    if ext in (".jpg", ".jpeg"):  # an image has no hidden layer: OCR text, no findings (specs/010)
+        from .. import ocr
+        return DocReport(ocr.image_text(path))
     raise ValueError(f"Unsupported resume type: {ext}")
 
 

@@ -1,0 +1,44 @@
+{# Upload resumes panel (specs/010). Context: upload_error, and either fixed_job (job page) or open_jobs (dashboard). #}
+<details class="fetch-panel upload-panel"{% if upload_error %} open{% endif %}>
+  <summary class="btn">Upload resumes</summary>
+  <div class="fetch-pop" role="group" aria-label="Upload resumes">
+    {% if upload_error %}<div class="notice err">{{ upload_error }}</div>{% endif %}
+    {% if fixed_job or open_jobs %}
+    <form method="post" action="/recruiter/upload-resumes" enctype="multipart/form-data">
+      {% if fixed_job %}
+      <input type="hidden" name="job" value="{{ fixed_job.id }}"><input type="hidden" name="back" value="job">
+      <p class="fetch-note"><span class="eyebrow">Job</span><br>{{ fixed_job.title }}</p>
+      {% else %}
+      <label class="fetch-field"><span class="eyebrow">Job</span>
+        <select name="job">
+          {% for j in open_jobs %}<option value="{{ j.id }}"{% if loop.first %} selected{% endif %}>{{ j.title }}</option>{% endfor %}
+        </select>
+      </label>
+      {% endif %}
+      <label class="fetch-field"><span class="eyebrow">A folder of resumes</span>
+        <input type="file" name="files" webkitdirectory directory multiple data-pick>
+      </label>
+      <label class="fetch-field"><span class="eyebrow">Or one or more files</span>
+        <input type="file" name="files" multiple accept=".pdf,.docx,.txt,.jpg,.jpeg" data-pick>
+      </label>
+      <p class="dim fetch-note" data-picked>PDF, Word, text or JPEG, up to 5 MB each and 200 files. Sub-folders are included. A resume needs an email address in it.</p>
+      <label class="upload-confirm"><input type="checkbox" name="confirm" value="1" required>
+        <span>I confirm I have the right to process these resumes for this job.</span></label>
+      <button class="btn primary" type="submit">Start upload</button>
+    </form>
+    <script>
+      (function (f) {
+        var note = f.querySelector('[data-picked]');
+        f.querySelectorAll('[data-pick]').forEach(function (i) {
+          i.addEventListener('change', function () {
+            var n = 0; f.querySelectorAll('[data-pick]').forEach(function (x) { n += x.files.length; });
+            note.textContent = n + ' file' + (n === 1 ? '' : 's') + ' picked. Hidden system files are skipped.';
+          });
+        });
+      })(document.currentScript.previousElementSibling);
+    </script>
+    {% else %}
+    <p class="mut">There are no open jobs to upload resumes for.</p>
+    {% endif %}
+  </div>
+</details>

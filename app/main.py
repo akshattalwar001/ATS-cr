@@ -21,7 +21,7 @@ from .interview.routes import router as interview_router
 from .interview.engine import DIFFICULTIES
 from .pipeline import process_application
 from .llm import llm_available
-from . import job_autofill, mailer, progress, runs, shortlisting
+from . import bulk_upload, job_autofill, mailer, progress, runs, shortlisting
 from .resume_format import format_resume
 from .screening import checks_summary
 from .screening.base import CHECK_ORDER, CHECKS, KIND_LABELS, check_for_kind
@@ -115,7 +115,9 @@ def _ensure_schema():
                 "ALTER TABLE interview_turns ADD COLUMN claim TEXT DEFAULT ''",
                 "ALTER TABLE interview_turns ADD COLUMN verification JSON",
                 "ALTER TABLE applications ADD COLUMN trace_id VARCHAR(32) DEFAULT ''",
-                "ALTER TABLE applications ADD COLUMN trace_span_id VARCHAR(16) DEFAULT ''"]:
+                "ALTER TABLE applications ADD COLUMN trace_span_id VARCHAR(16) DEFAULT ''",
+                "ALTER TABLE applications ADD COLUMN uploaded_by VARCHAR(255) DEFAULT ''",
+                "ALTER TABLE candidates ADD COLUMN consent_basis VARCHAR(20) DEFAULT ''"]:
         try:
             with engine.begin() as conn:
                 conn.execute(text(ddl))
@@ -200,7 +202,7 @@ async def apply(job_id: int, bg: BackgroundTasks, db: Session = Depends(get_db),
 
     cand = db.scalar(select(Candidate).where(Candidate.email == email))
     if not cand:
-        cand = Candidate(name=name, email=email, phone=phone, consent=True)
+        cand = Candidate(name=name, email=email, phone=phone, consent=True, consent_basis="careers_form")
         db.add(cand)
         db.flush()
     dup = db.scalar(select(Application).where(Application.job_id == job.id,
@@ -281,6 +283,51 @@ def fetch_email(bg: BackgroundTasks, db: Session = Depends(get_db), user: str = 
     return RedirectResponse(f"/recruiter/runs/{run.id}", status_code=303)
 
 
+UPLOAD_ERRORS = {  # specs/010 FR-017: shown in the upload panel, never audited (nothing was stored)
+    "no_open_jobs": "There are no open jobs to upload resumes for.",
+    "job_closed": "That job is no longer open. Pick another job.",
+    "no_files": "Pick a resume file or a folder of resumes.",
+    "too_many": "Upload at most 200 files at a time.",
+    "no_confirm": "Confirm you have the right to process these resumes.",
+}
+
+
+@app.post("/recruiter/upload-resumes")
+async def upload_resumes(request: Request, bg: BackgroundTasks, db: Session = Depends(get_db),
+                         user: str = Depends(current_user)):
+    """Run a folder or files of resumes through the pipeline for one open job (specs/010).
+
+    Everything is checked before anything is stored. Accepted files are staged in the request (the browser upload
+    ends with it); the background run ingests and scores them and the recruiter lands on its progress page.
+    """
+    form = await request.form(max_files=1000)
+    job_raw, back = (form.get("job") or "").strip(), (form.get("back") or "").strip()
+
+    def refuse(code):
+        if back == "job" and job_raw.isdigit():
+            return RedirectResponse(f"/recruiter/jobs/{int(job_raw)}?upload_error={code}", status_code=303)
+        return RedirectResponse(f"/recruiter?upload_error={code}", status_code=303)
+
+    if not db.scalar(select(func.count()).select_from(Job).where(Job.is_open == True)):  # noqa: E712
+        return refuse("no_open_jobs")
+    chosen = db.get(Job, int(job_raw)) if job_raw.isdigit() else None
+    if chosen is None or not chosen.is_open:
+        return refuse("job_closed")
+    files = [f for f in form.getlist("files") if hasattr(f, "read") and (f.filename or "")]
+    named = [f for f in files if not bulk_upload.is_hidden(f.filename)]
+    if not named:
+        return refuse("no_files")
+    if len(named) > bulk_upload.MAX_FILES:
+        return refuse("too_many")
+    if not form.get("confirm"):
+        return refuse("no_confirm")
+    items = bulk_upload.sort_files([(f.filename, await f.read()) for f in named])
+    bulk_upload.stage(items)
+    run = runs.start_upload(db, user, chosen, items)
+    bg.add_task(runs.run_upload, run.id)
+    return RedirectResponse(f"/recruiter/runs/{run.id}", status_code=303)
+
+
 @app.get("/recruiter/runs/{run_id}", response_class=HTMLResponse)
 def run_page(run_id: int, request: Request, partial: int = 0, db: Session = Depends(get_db),
              user: str = Depends(current_user)):
@@ -315,7 +362,8 @@ def application_pipeline(app_id: int, db: Session = Depends(get_db), user: str =
 
 
 @app.get("/recruiter", response_class=HTMLResponse)
-def dashboard(request: Request, q: str = "", fetched: str = "", fetch_error: str = "", db: Session = Depends(get_db),
+def dashboard(request: Request, q: str = "", fetched: str = "", fetch_error: str = "", upload_error: str = "",
+              db: Session = Depends(get_db),
               user: str = Depends(current_user)):
     jobs = db.scalars(select(Job).order_by(Job.id)).all()
     stats = {}
@@ -345,6 +393,7 @@ def dashboard(request: Request, q: str = "", fetched: str = "", fetch_error: str
                                        "fetched": fetched,
                                        "open_jobs": [j for j in jobs if j.is_open],
                                        "fetch_error": FETCH_ERRORS.get(fetch_error, ""),
+                                       "upload_error": UPLOAD_ERRORS.get(upload_error, ""),
                                        "fetch_limit": FETCH_DEFAULT_LIMIT, "fetch_max": FETCH_MAX_LIMIT,
                                        "awaiting": db.scalar(select(func.count()).select_from(Application).where(
                                            Application.rejection_state == "awaiting_confirmation")),
@@ -470,7 +519,7 @@ def job_save(db: Session = Depends(get_db), user: str = Depends(current_user),
 
 
 @app.get("/recruiter/jobs/{job_id}", response_class=HTMLResponse)
-def job_candidates(job_id: int, request: Request, view: str = "all",
+def job_candidates(job_id: int, request: Request, view: str = "all", upload_error: str = "",
                    db: Session = Depends(get_db), user: str = Depends(current_user)):
     job = db.get(Job, job_id)
     if not job:
@@ -491,7 +540,8 @@ def job_candidates(job_id: int, request: Request, view: str = "all",
         apps = [a for a in apps if a.auto_status == "review" and not a.decided_by_human]
     elif view in ("shortlisted", "hold", "rejected"):
         apps = [a for a in apps if a.status == view]
-    return templates.TemplateResponse(request, "candidates.html", {"job": job, "apps": apps, "view": view, "counts": counts})
+    return templates.TemplateResponse(request, "candidates.html", {"job": job, "apps": apps, "view": view, "counts": counts,
+                                                                   "upload_error": UPLOAD_ERRORS.get(upload_error, "")})
 
 
 @app.post("/recruiter/jobs/{job_id}/rescore")
@@ -635,7 +685,7 @@ def resume_file(app_id: int, download: int = 0, db: Session = Depends(get_db), u
     if not a or not Path(a.resume_path).is_file():
         raise HTTPException(404, "Resume file not found")
     p = Path(a.resume_path)
-    types = {".pdf": "application/pdf", ".txt": "text/plain; charset=utf-8",
+    types = {".pdf": "application/pdf", ".txt": "text/plain; charset=utf-8", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
              ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
     safe = "".join(c for c in a.candidate.name if c.isalnum() or c in " -_").strip() or "resume"
     disp = "attachment" if download or p.suffix.lower() == ".docx" else "inline"

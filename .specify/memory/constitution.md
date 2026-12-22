@@ -1,18 +1,16 @@
 <!--
 Sync Impact Report (remove before commit)
-- Version change: 3.0.0 -> 3.1.0 (MINOR: materially expands Principles I and V)
+- Version change: 3.1.0 -> 3.2.0 (MINOR: new consent basis in Data Protection Constraints)
 - Modified principles:
-  - I. Masked Data Only: snippet allowance extended from question writers to the
-    verification assessment step (one snippet per question).
-  - V. Consistent, Resume-Blind Interviews: new rule for the verification assessment step
-    (one masked snippet plus the answer; no posting; never affects score, verdict, tally or
-    readiness band; recruiters only). Rationale extended.
+  - I. Masked Data Only: local OCR of uploaded JPEG resumes stated (wording, no new allowance).
+  - III. Explainable, Safe Scoring: routes into scoring now name recruiter upload (wording).
+- Modified sections: Data Protection Constraints: recruiter-confirmation consent basis for
+  resumes a recruiter uploads directly (specs/010).
 - Added sections: none
 - Removed sections: none
-- Source: specs/003-ats-v1-product-scope task T082, approved by the project owner 2026-12-17.
-- Follow-up TODOs: update CLAUDE.md (Invariants: interview grading rule; AI interviews:
-  question sources) to match, in the same commit, per Governance. Tick T082 in tasks.md.
-  T075 (proctoring data rules) still open.
+- Source: specs/010-upload-resumes-for-job plan review, approved by the project owner 2026-12-22.
+- Follow-up TODOs: update CLAUDE.md (workflow step 2, invariants) in the same commit, per
+  Governance.
 -->
 # ATS-cr Constitution
 
@@ -22,6 +20,8 @@ Sync Impact Report (remove before commit)
 
 - Scoring and every AI call (Anthropic score, Groq review, interview agents) MUST receive
   only text that has passed through `parser.mask_identity()`; raw resumes MUST NOT reach them.
+- Text in an uploaded JPEG resume MUST be read by local OCR on the server; the image MUST NOT
+  be sent to an AI or any outside service. Its text is then masked like any resume text.
 - Interview question writers and the verification assessment step MAY use masked resume
   snippets from `candidate_context.build_context` (at most 6 snippets, 300 characters each,
   sensitive sections and bare skills lines dropped), and nothing else from the resume. The
@@ -59,7 +59,7 @@ while keeping a person able to review and reverse every automated decision.
 
 - `scoring.rule_score` MUST stay deterministic and explainable: required skills 55,
   nice-to-have 15, experience 20, education 10, scored against the job the recruiter defined.
-- Every route into scoring (careers form, hiring mailbox) MUST go through
+- Every route into scoring (careers form, hiring mailbox, recruiter upload) MUST go through
   `pipeline.process_application`.
 - A missed knockout keyword or near-empty extracted text (`MIN_WORDS`) MUST route to review,
   never to reject. The one exception is integrity screening's hidden-text finding, which may
@@ -115,6 +115,10 @@ Rationale: hiring decisions must be reviewable after the fact.
   secrets and MUST stay out of version control.
 - Candidates MUST consent before applying through the careers form; emailing a resume to the
   hiring mailbox counts as implied consent.
+- For resumes a recruiter uploads directly, the recruiter MUST confirm they have the right to
+  process them before the upload starts. The basis is recorded per candidate
+  (`consent_basis = recruiter_upload`) with the uploading recruiter on the application. The
+  confirmation wording is a draft pending data-protection review.
 - An AI interview MUST NOT begin until the candidate agrees to the notice; the notice text and
   the time of agreement are stored (`consent_notice`, `consented_at`). The notice wording is a
   draft pending data-protection review.
@@ -150,4 +154,4 @@ Rationale: hiring decisions must be reviewable after the fact.
 - Review: every change that touches scoring, AI calls, candidate data or interviews MUST be
   checked against Principles I to VI before merge.
 
-**Version**: 3.1.0 | **Ratified**: 2026-12-15 | **Last Amended**: 2026-12-17
+**Version**: 3.2.0 | **Ratified**: 2026-12-15 | **Last Amended**: 2026-12-22

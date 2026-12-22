@@ -65,6 +65,9 @@ def extract_text(path: str) -> str:
         return document.visible_text(path)
     if ext in (".txt", ".md"):
         return Path(path).read_text(errors="ignore")
+    if ext in (".jpg", ".jpeg"):  # recruiter uploads only (specs/010): local OCR, never an AI
+        from . import ocr
+        return ocr.image_text(path)
     raise ValueError(f"Unsupported resume type: {ext}")
 
 

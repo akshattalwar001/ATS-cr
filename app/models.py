@@ -48,6 +48,8 @@ class Candidate(Base):
     email: Mapped[str] = mapped_column(String(255))
     phone: Mapped[str] = mapped_column(String(50), default="")
     consent: Mapped[bool] = mapped_column(Boolean, default=False)
+    # careers_form, email_implied or recruiter_upload; "" for candidates created before specs/010
+    consent_basis: Mapped[str] = mapped_column(String(20), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     applications: Mapped[list["Application"]] = relationship(back_populates="candidate", cascade="all, delete-orphan")
 
@@ -68,6 +70,7 @@ class Application(Base):
     source_message_id: Mapped[str] = mapped_column(String(255), default="")  # Graph message id if ingested from email
     job_match: Mapped[str] = mapped_column(String(8), default="")  # email intake: "exact" or "close" (specs/009)
     match_subject: Mapped[str] = mapped_column(String(255), default="")  # email subject the job was matched from
+    uploaded_by: Mapped[str] = mapped_column(String(255), default="")  # recruiter login if uploaded by a recruiter (specs/010)
     # auto_status is the machine suggestion; status is the human-confirmed state
     auto_status: Mapped[str] = mapped_column(String(20), default="pending")  # pending, shortlist, review, reject
     status: Mapped[str] = mapped_column(String(20), default="new")  # new, shortlisted, hold, rejected

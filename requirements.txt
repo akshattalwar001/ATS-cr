@@ -21,3 +21,5 @@ opentelemetry-sdk>=1.46,<2
 opentelemetry-exporter-otlp-proto-http>=1.46,<2
 # Phoenix datasets, experiments and annotations (specs/007); optional, used only when ATS_PHOENIX_URL is set
 arize-phoenix-client>=5,<6
+# Local OCR for JPEG resumes in recruiter uploads (specs/010); used only by app/ocr.py, models bundled, no keys
+rapidocr_onnxruntime>=1.4,<2

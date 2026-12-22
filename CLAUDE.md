@@ -17,7 +17,7 @@ This is how the product is used end to end. Each step names the code that implem
 
 1. **Recruiter creates a job** at `/recruiter/jobs/new` (`POST /recruiter/jobs/save`). The job holds everything scoring needs: title, description, required, nice-to-have and knockout skills, minimum years, education level, shortlist and reject thresholds, the `use_llm` toggle, and the AI interview difficulty. Only jobs with `is_open` set receive applications.
    - **Autofill (optional, New job only):** the recruiter pastes a posting or notes and clicks **Fill the form** (`POST /recruiter/jobs/autofill`). Groq fills only the empty fields (title, location, description, skill lists, must-have keywords, minimum years, education). It never sets thresholds, toggles or interview difficulty, never saves, and the pasted text is never stored or traced. See `app/job_autofill.py` below.
-2. **Resumes arrive in one of two ways.** Both feed the same pipeline (`pipeline.process_application`):
+2. **Resumes arrive in one of three ways.** All feed the same pipeline (`pipeline.process_application`):
    - **Careers form:** the candidate applies directly to a job (`POST /jobs/{id}/apply`; consent required; deduplicated by candidate and job).
    - **Hiring mailbox:** the recruiter clicks **Fetch email resumes** on the dashboard, which opens a panel (specs/009). In it they pick one open job, or "All open jobs", and how many new applicants to bring in (1–100, default 10), then **Start fetch** (`POST /recruiter/fetch-email`, form `job`, `limit`). The command line `python -m app.email_intake poll` still fetches for all open jobs with no limit. Each email is filed under one of the **open jobs** by `app/job_match.py`, which compares the email **subject** with each job **title**:
      - Generic words are ignored ("job", "role", "application", "resume", "cv", "senior", "junior", "sr", "jr" and similar).
@@ -27,6 +27,7 @@ This is how the product is used end to end. Each step names the code that implem
      - Subjects are matched **before** anything is downloaded. For a one-job fetch, emails for other jobs are `other_job`: not downloaded, not marked read.
      - The fetch reads unread mail newest first, a page at a time, until the count of new applications is met or 500 emails have been read. In-scope emails it read but did not handle are `left_at_limit` and stay unread.
      - The run page lists the emails for the chosen job (close matches marked "close match"), and the summary line names the job, the limit and how many emails were left unread and why.
+   - **Recruiter upload (specs/010):** **Upload resumes** on the dashboard (pick an open job) or on an open job's page (job fixed). The recruiter picks a folder (sub-folders included) or files: PDF, DOCX, TXT or JPEG, at most 5 MB each and 200 per upload (hidden/system files skipped), and ticks a confirmation that they may process them (`POST /recruiter/upload-resumes`). JPEG text is read by local OCR. Each file is `new`, `duplicate`, `no_email` (skipped: every resume needs an email), `unsupported`, `too_large` or `error`; the run page lists every file. See `app/bulk_upload.py` below.
 3. **Scoring** runs in the background against that job's settings and stores a machine suggestion (`auto_status`: shortlist, review or reject). **Integrity screening** runs right after it (see below). One factual finding rejects the application automatically. **Automatic shortlisting** then runs: a clean application at or above the job's shortlist threshold is shortlisted by the system.
 4. **Recruiter decides** on the candidate page `/recruiter/applications/{id}` (`POST .../decide`), which sets the human `status`.
 5. **AI interview (optional):** on a candidate's page the recruiter clicks **Set up** to create an interview, then **Send invitation** (on the candidate page or the interview report). The candidate gets a private link `/interview/{token}`, agrees to a notice, and answers questions. The recruiter reads the report at `/recruiter/interviews/{id}`.
@@ -149,6 +150,16 @@ See `app/screening/CLAUDE.md` (loads when working in that folder).
 - The route re-renders `job_form.html` from a values dict `v` (`_job_form_values()` in `main.py`, also used by New and Edit). AI-filled fields show an "AI" chip. Fewer than 30 words makes no AI call; text over 20,000 characters is cut.
 - Audited as `job_autofill` (outcome and filled field names, never the text); AI step `job_autofill` on the Quality page.
 
+### Recruiter upload (`app/bulk_upload.py`, `app/ocr.py`, specs/010)
+
+- The route checks everything before storing (open job, 1–200 non-hidden files, confirmation); a refusal redirects with `upload_error=<no_open_jobs|job_closed|no_files|too_many|no_confirm>` (to `/recruiter` or, with `back=job`, the job page) and is not audited.
+- `sort_files()` drops hidden files and sets `unsupported` / `too_large` / `error` (empty) without storing; `stage()` writes the rest to `uploads/` in the request (the browser upload ends with it). `runs.start_upload()` creates a `ProcessingRun(kind="upload")`; `runs.run_upload()` calls `ingest_file()` per file in the background.
+- `ingest_file()` reads the text locally (`parser.extract_text`), takes the first email (lower-cased), reuses a candidate by email or creates one (`consent_basis="recruiter_upload"`), refuses a second application for the same job (`duplicate`), sets `Application.uploaded_by`, and calls `process_application`. Files ending as `duplicate`, `no_email` or `error` are deleted at once. One failing file never stops the run.
+- Uploads and mailbox fetches never block each other: `runs.current_run()` looks at mailbox runs only. SQLite waits up to 30 s for the writer (`app/db.py`).
+- `app/ocr.py` is the only module that imports the OCR engine (RapidOCR, local, bundled models, lazy, cached per file). `parser.extract_text` and `screening.document.inspect` read `.jpg/.jpeg` through it (no hidden-text findings for images). Failure or a missing engine raises `OcrError` → that file is `error` "Could not read text from the image". Tests stub `ocr.image_text`. JPEG is accepted by uploads only.
+- Audit: `run_started` (`upload job=<id> files=<n>`), `ingested` (`job=<id> source=upload`), `upload_finished` (counts), `upload_failed`. No file names, emails or text.
+- Never emails the candidate. The candidate page shows "Uploaded by recruiter: <login>" and shows JPEGs as an image.
+
 ### Automatic shortlisting (`app/shortlisting.py`)
 
 Runs in `pipeline.process_application` after screening, in a savepoint, so a failure audits `shortlist_error` and never blocks scoring.
@@ -168,8 +179,8 @@ See `app/interview/CLAUDE.md` (loads when working in that folder).
 
 - **`Recruiter`**
 - **`Job`:** all scoring configuration, with skill lists stored as JSON, plus `interview_difficulty` for AI interviews.
-- **`Candidate`**
-- **`Application`:** `auto_status` is the machine suggestion and `status` is the decision, kept separate on purpose. Email intake sets `job_match` (`exact` or `close`) and `match_subject`; the candidate page shows "Matched by close subject" for close matches. `status` is set by a recruiter, by integrity screening when it rejects automatically, or by automatic shortlisting when it shortlists (each recorded as automated, overturnable by a recruiter).
+- **`Candidate`:** `consent_basis` is `careers_form`, `email_implied` or `recruiter_upload` (empty for older rows); a reused candidate keeps the basis it was created with.
+- **`Application`:** `auto_status` is the machine suggestion and `status` is the decision, kept separate on purpose. Email intake sets `job_match` (`exact` or `close`) and `match_subject`; the candidate page shows "Matched by close subject" for close matches. A recruiter upload sets `uploaded_by`. `status` is set by a recruiter, by integrity screening when it rejects automatically, or by automatic shortlisting when it shortlists (each recorded as automated, overturnable by a recruiter).
 - **`InterviewSession` / `InterviewTurn`:** interview state; deleted along with their application.
 - **`AuditLog`:** append-only.
 - **`AICall`:** one AI call (step, outcome, duration); no prompt or resume text. Pruned after 180 days at startup. Written only by `ai_calls.record()`.
@@ -178,7 +189,8 @@ There is no migrations framework. `_ensure_schema` in `main.py` runs best-effort
 
 ## Invariants
 
-- Scoring and every AI call see only `mask_identity()` text, never raw resumes.
+- Scoring and every AI call see only `mask_identity()` text, never raw resumes. Uploaded JPEGs are read by local OCR only; the image never goes to an AI or outside service.
+- Every route into scoring (careers form, hiring mailbox, recruiter upload) goes through `pipeline.process_application`. A recruiter upload needs the recruiter's confirmation, recorded as the candidate's consent basis.
 - `llm_score()` and `generate_review()` fail silently (`None` / `""`); a third-party outage must never block scoring.
 - `auto_status` and `status` stay separate. Only two automated processes may set `status`: resume integrity screening, only to `rejected`, from factual findings (never from an AI plausibility note alone); and automatic shortlisting, only to `shortlisted`, when the score is at or above the job's shortlist threshold with no missed knockout, no near-empty text and no integrity finding of any kind, and the job's setting is on. Integrity rejection wins. Every automated decision is marked as automated, audited, shown to the recruiter, and can be overturned by a recruiter, after which the system never makes it again. A person's decision or a confirmed automated decision is never changed by the system. An automatic shortlist never emails or invites the candidate.
 - A knockout miss or near-empty resume goes to review, never to reject, except that integrity screening's hidden-text finding still rejects a near-empty resume.

@@ -114,7 +114,7 @@ def ingest_message(db, msg: dict, attachments: list[dict], run_id: int | None = 
 
     cand = db.scalar(select(Candidate).where(Candidate.email == sender)) if sender else None
     if not cand:
-        cand = Candidate(name=name, email=sender, consent=True)  # implied consent (emailed in)
+        cand = Candidate(name=name, email=sender, consent=True, consent_basis="email_implied")  # emailed in
         db.add(cand)
         db.flush()
 
