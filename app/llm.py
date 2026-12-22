@@ -1,6 +1,8 @@
 import json
 import os
 
+from . import ai_calls
+
 MODEL = os.getenv("ATS_LLM_MODEL", "claude-haiku-4-5-20251001")
 
 
@@ -11,7 +13,9 @@ def llm_available() -> bool:
 def llm_score(masked_text: str, job) -> dict | None:
     """Optional second opinion. Receives identity-masked text only. Returns None on any failure."""
     if not llm_available():
+        ai_calls.record("llm_score", "skipped")
         return None
+    t = ai_calls.Timer()
     try:
         import anthropic
         client = anthropic.Anthropic()
@@ -24,10 +28,21 @@ def llm_score(masked_text: str, job) -> dict | None:
             f"RESUME (identity masked):\n{masked_text[:6000]}\n\n"
             'Reply with JSON only: {"score": 0-100, "reason": "max 2 sentences"}'
         )
-        msg = client.messages.create(model=MODEL, max_tokens=200,
-                                     messages=[{"role": "user", "content": prompt}])
-        text = msg.content[0].text.strip()
-        data = json.loads(text[text.find("{"): text.rfind("}") + 1])
-        return {"score": max(0.0, min(100.0, float(data["score"]))), "reason": str(data["reason"])}
+        try:
+            msg = client.messages.create(model=MODEL, max_tokens=200,
+                                         messages=[{"role": "user", "content": prompt}])
+        except anthropic.RateLimitError:
+            ai_calls.record("llm_score", "rate_limited", t.ms)
+            return None
+        try:
+            text = msg.content[0].text.strip()
+            data = json.loads(text[text.find("{"): text.rfind("}") + 1])
+            result = {"score": max(0.0, min(100.0, float(data["score"]))), "reason": str(data["reason"])}
+        except Exception:
+            ai_calls.record("llm_score", "unreadable", t.ms)
+            return None
+        ai_calls.record("llm_score", "ok", t.ms)
+        return result
     except Exception:
+        ai_calls.record("llm_score", "failed", t.ms)
         return None

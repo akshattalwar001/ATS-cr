@@ -1,5 +1,7 @@
 import os
 
+from . import ai_calls
+
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 MODEL = os.getenv("ATS_GROQ_MODEL", "openai/gpt-oss-120b")
 
@@ -15,7 +17,9 @@ def generate_review(masked_text: str, job, score: float, breakdown: dict, explan
     empty string on any failure or missing key, so it never blocks scoring.
     """
     if not groq_available():
+        ai_calls.record("review", "skipped")
         return ""
+    t = ai_calls.Timer()
     try:
         import httpx
 
@@ -49,15 +53,22 @@ def generate_review(masked_text: str, job, score: float, breakdown: dict, explan
         for attempt in range(5):
             resp = httpx.post(GROQ_URL, headers=headers, json=body, timeout=30)
             if resp.status_code == 429 or resp.status_code >= 500:
+                gave_up = "rate_limited" if resp.status_code == 429 else "failed"
                 if attempt == 4:
+                    ai_calls.record("review", gave_up, t.ms)
                     return ""
                 wait = float(resp.headers.get("retry-after", 0)) or min(2 ** attempt, 10)
                 if wait > 30:  # a daily quota, not a blip: waiting would stall the whole request
+                    ai_calls.record("review", gave_up, t.ms)
                     return ""
                 time.sleep(wait)
                 continue
             resp.raise_for_status()
-            return resp.json()["choices"][0]["message"]["content"].strip()
+            text = resp.json()["choices"][0]["message"]["content"].strip()
+            ai_calls.record("review", "ok", t.ms)
+            return text
+        ai_calls.record("review", "failed", t.ms)
         return ""
     except Exception:
+        ai_calls.record("review", "failed", t.ms)
         return ""

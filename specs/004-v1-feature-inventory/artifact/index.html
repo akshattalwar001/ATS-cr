@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ATS Version 1 feature inventory</title>
+<meta name="claude:search" content="An internal feature inventory for Version 1 of an applicant tracking system, written for leadership. It lists every capability with its release status, groups them by hiring stage, and adds a short list of quick-win additions rated by value and effort plus the open decisions. Black and white with red accents, large numerals, a filterable list. Also called a release scope, feature list or capability matrix.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--mut:light-dark(#5c5c5c,#a3a3a3);--line:light-dark(#d9d9d9,#2c2c2c);--grey:light-dark(#efefef,#1c1c1c);--red:#e4002b;
+--d:light-dark(#111,#f2f2f2);--n:#e4002b;--p:light-dark(#8a8a8a,#8f8f8f);--l:light-dark(#c9c9c9,#444);--o:light-dark(#fff,#0e0e0e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{font-family:Archivo,system-ui,sans-serif;font-stretch:112%;font-weight:800;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,52px);max-width:18ch}
+h2{font-size:clamp(26px,3.4vw,38px);margin-bottom:10px}
+h3{font-size:19px}
+p{margin:0}
+.top{border-top:10px solid var(--ink)}
+.meta{display:flex;flex-wrap:wrap;gap:6px 18px;color:var(--mut);font-size:14px;margin-bottom:26px}
+.meta b{color:var(--red);font-weight:700}
+.lede{font-size:18px;max-width:62ch;margin-top:18px}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(24px,4vw,56px);align-items:start}
+@media(max-width:860px){.hero{grid-template-columns:1fr}}
+.nums{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;border-top:2px solid var(--ink)}
+.num{padding:14px 0 16px;border-bottom:1px solid var(--line)}
+.num:nth-child(odd){padding-right:16px}
+.num b{display:block;font-stretch:112%;font-weight:800;font-size:clamp(48px,7vw,84px);line-height:1}
+.num span{font-size:15px;color:var(--mut)}
+.num.n b{color:var(--red)}
+.bar{display:flex;height:22px;margin:22px 0 8px;border:1px solid var(--ink)}
+.bar i{display:block;height:100%}
+.key{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--mut)}
+.key span::before{content:"";display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:-1px;border:1px solid var(--ink);background:var(--c)}
+.flow{list-style:none;margin:0;padding:0;border-top:2px solid var(--ink)}
+.flow li{display:grid;grid-template-columns:2.2em minmax(0,1fr) auto;gap:12px;align-items:center;padding:11px 0;border-bottom:1px solid var(--line)}
+.flow .k{font-stretch:112%;font-weight:800;font-size:22px;color:var(--mut)}
+.flow .t{font-weight:700}.flow .t small{display:block;font-weight:400;color:var(--mut);font-size:14px}
+.flow .mini{display:flex;width:clamp(90px,16vw,170px);height:12px;border:1px solid var(--ink)}
+.flow .mini i{height:100%}
+.sw-d{--c:var(--d)}.sw-n{--c:var(--n)}.sw-p{--c:var(--p)}.sw-l{--c:var(--l)}.sw-o{--c:repeating-linear-gradient(45deg,var(--ink) 0 1px,var(--o) 1px 5px)}
+.nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:2px solid var(--ink);display:flex;gap:4px 22px;overflow-x:auto;padding:12px max(5vw,16px);font-weight:700;font-size:15px}
+.nav a{color:var(--ink);text-decoration:none;flex:none;padding:6px 0}
+.nav a:hover,.nav a:focus-visible{color:var(--red)}
+@media(max-width:900px){.nav{position:static}}
+.grey{background:var(--grey)}
+.tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:18px 0 6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+button,select,input{font:inherit;font-size:16px;color:var(--ink)}
+.chip{min-height:44px;padding:0 14px;border:1px solid var(--ink);background:var(--bg);cursor:pointer}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+select,input[type=search]{min-height:44px;padding:0 12px;border:1px solid var(--ink);background:var(--bg)}
+input[type=search]{flex:1 1 220px}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.count{color:var(--mut);font-size:14px;margin:4px 0 0}
+.area{margin-top:30px}
+.area h3{display:flex;justify-content:space-between;gap:12px;border-top:2px solid var(--ink);padding-top:10px}
+.area h3 span{font-weight:400;font-stretch:100%;font-size:14px;color:var(--mut)}
+.rows{list-style:none;margin:0;padding:0}
+.rows li{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 8.5em;gap:6px 20px;padding:12px 0;border-bottom:1px solid var(--line)}
+.rows .nm{font-weight:700}
+.rows .ds{color:var(--ink)}
+.rows .ds small{display:block;color:var(--mut);font-size:14px;margin-top:3px}
+.st{justify-self:start;font-size:14px;font-weight:700;padding:2px 8px;border:1px solid var(--ink);white-space:nowrap;height:max-content}
+.st.d{background:var(--ink);color:var(--bg)}.st.n{background:var(--red);border-color:var(--red);color:#fff}
+.st.p{border-style:dashed}.st.l{color:var(--mut);border-color:var(--mut)}.st.o{color:var(--mut);border-color:var(--mut);text-decoration:line-through}
+@media(max-width:720px){.rows li{grid-template-columns:minmax(0,1fr) auto}.rows .ds{grid-column:1/-1;grid-row:2}}
+.empty{padding:20px 0;color:var(--mut)}
+.qw{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:start;margin-top:18px}
+@media(max-width:860px){.qw{grid-template-columns:1fr}}
+.matrix{position:relative;aspect-ratio:1/0.82;border-left:2px solid var(--ink);border-bottom:2px solid var(--ink);background:linear-gradient(var(--bg),var(--bg)) padding-box}
+.matrix .q{position:absolute;width:50%;height:50%;padding:8px 10px;font-size:13px;color:var(--mut);font-weight:700}
+.matrix .q.win{left:0;top:0;background:color-mix(in srgb,var(--red) 12%,transparent);color:var(--red)}
+.matrix .q.big{right:0;top:0;text-align:right}
+.matrix .q.fill{left:0;bottom:0;display:flex;align-items:flex-end}
+.matrix .q.skip{right:0;bottom:0;display:flex;align-items:flex-end;justify-content:flex-end}
+.dot{position:absolute;transform:translate(-50%,-50%);width:30px;height:30px;border-radius:50%;background:var(--ink);color:var(--bg);font-weight:800;font-size:14px;display:grid;place-items:center;border:2px solid var(--bg)}
+.dot.hot{background:var(--red);color:#fff}
+.ax{display:flex;justify-content:space-between;font-size:13px;color:var(--mut);margin-top:6px}
+.ay{font-size:13px;color:var(--mut);margin-bottom:6px}
+ol.sug{list-style:none;margin:0;padding:0;counter-reset:s}
+ol.sug li{display:grid;grid-template-columns:2.4em minmax(0,1fr);gap:4px 12px;padding:12px 0;border-bottom:1px solid var(--line)}
+ol.sug .n{grid-row:span 3;font-stretch:112%;font-weight:800;font-size:24px;line-height:1.1}
+ol.sug .n.hot{color:var(--red)}
+ol.sug .h{font-weight:700}
+ol.sug .tg{display:flex;flex-wrap:wrap;gap:6px;font-size:13px}
+ol.sug .tg span{border:1px solid var(--line);padding:1px 7px}
+ol.sug .w{color:var(--mut);font-size:14px}
+.dec{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:0 30px;margin-top:12px}
+.dec div{padding:14px 0;border-top:2px solid var(--ink)}
+.dec b{display:block;margin-bottom:4px}
+.dec .rec{color:var(--red);font-weight:700}
+.dec p{font-size:15px}
+.dec .why{color:var(--mut);font-size:14px;margin-top:4px}
+.how{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:14px 28px;margin-top:14px}
+.how div{border-top:1px solid var(--ink);padding-top:8px;font-size:15px}
+.how .st{margin-bottom:6px;display:inline-block}
+footer{color:var(--mut);font-size:14px;border-top:2px solid var(--ink)}
+@media (prefers-reduced-motion:no-preference){.bar i,.mini i{transition:width .3s}}
+</style>
+</head>
+<body>
+
+<header class="band top">
+  <div class="wrap">
+    <div class="meta"><span><b>Internal</b> · for leadership review</span><span>Applicant tracking system</span><span>Prepared 17 December 2026; reflects the product on that date</span></div>
+    <div class="hero">
+      <div>
+        <h1>Version 1 covers the whole hiring flow, from job post to interview report</h1>
+        <p class="lede">Most of it already works. This cycle added a clearer candidate profile and a live view of resume processing. Interview monitoring and verification questions are specified but not built, and wait on the decisions listed below.</p>
+        <div class="bar" id="bar" role="img" aria-label="Features by status"></div>
+        <div class="key" id="key"></div>
+      </div>
+      <div>
+        <div class="nums" id="nums"></div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<nav class="nav" aria-label="Sections">
+  <a href="#flow">Hiring flow</a><a href="#inventory">Full inventory</a><a href="#quick-wins">Quick wins</a><a href="#decisions">Open decisions</a><a href="#reading">How to read</a>
+</nav>
+
+<section class="band" id="flow">
+  <div class="wrap">
+    <h2>Every stage of hiring is covered</h2>
+    <p class="lede" style="margin-top:0">Features by stage, shaded by status. Interviews carry most of the remaining Version 1 work.</p>
+    <ol class="flow" id="flowlist" style="margin-top:20px"></ol>
+  </div>
+</section>
+
+<section class="band grey" id="inventory">
+  <div class="wrap">
+    <h2>Full inventory</h2>
+    <p class="lede" style="margin-top:0">Every capability, delivered or specified, with its status for the Version 1 release.</p>
+    <div class="tools">
+      <div class="chips" role="group" aria-label="Filter by status" id="chips"></div>
+      <select id="area" aria-label="Filter by stage"></select>
+      <input type="search" id="q" placeholder="Search features" aria-label="Search features">
+    </div>
+    <p class="count" id="count" aria-live="polite"></p>
+    <div id="list"></div>
+  </div>
+</section>
+
+<section class="band" id="quick-wins">
+  <div class="wrap">
+    <h2>Quick wins to add to Version 1</h2>
+    <p class="lede" style="margin-top:0">Not built yet. Each reuses something that already works, so it is cheap to add. Ranked by value for effort; the top five are the strongest candidates for this release.</p>
+    <div class="qw">
+      <div>
+        <p class="ay">Value to the business ↑</p>
+        <div class="matrix" id="matrix">
+          <div class="q win">Quick wins</div><div class="q big">Bigger bets</div>
+          <div class="q fill">Fill-ins</div><div class="q skip">Not now</div>
+        </div>
+        <div class="ax"><span>Small effort</span><span>Effort →</span><span>Larger effort</span></div>
+      </div>
+      <ol class="sug" id="sug"></ol>
+    </div>
+    <p class="count" style="margin-top:14px">Effort: small is about a week or less, medium a few weeks. Team estimates, not commitments.</p>
+  </div>
+</section>
+
+<section class="band grey" id="decisions">
+  <div class="wrap">
+    <h2>Decisions leadership still owns</h2>
+    <p class="lede" style="margin-top:0">Interview monitoring and verification cannot ship until these are settled. Each has a recommended default; agreeing to the defaults lets the team proceed.</p>
+    <div class="dec" id="dec"></div>
+  </div>
+</section>
+
+<section class="band" id="reading">
+  <div class="wrap">
+    <h2>How to read the statuses</h2>
+    <div class="how">
+      <div><span class="st d">Delivered</span><p>Working in the product before this release cycle.</p></div>
+      <div><span class="st n">New in V1</span><p>Built and tested this cycle, awaiting sign-off for release.</p></div>
+      <div><span class="st p">Planned for V1</span><p>Specified for Version 1, not built yet.</p></div>
+      <div><span class="st l">Later</span><p>Agreed as useful, deferred to a later version.</p></div>
+      <div><span class="st o">Out for V1</span><p>Deliberately excluded from Version 1, with the reason given.</p></div>
+    </div>
+    <p class="count" style="margin-top:18px">Throughout, the system's automatic decisions are limited to two: rejecting a resume on a factual integrity finding, and shortlisting a clear-cut strong match. A recruiter can reverse either, and every action is recorded.</p>
+  </div>
+</section>
+
+<footer class="band">
+  <div class="wrap">Internal working document. Statuses reflect the code and specifications on 17 December 2026. Not for candidates or customers.</div>
+</footer>
+
+<script>
+{
+const S={d:"Delivered",n:"New in V1",p:"Planned for V1",l:"Later",o:"Out for V1"};
+const ORDER=["d","n","p","l","o"];
+const A=[
+ ["jobs","Jobs and careers site","Recruiters define roles; candidates apply"],
+ ["intake","Resume intake","Resumes arrive from the careers site and the hiring mailbox"],
+ ["scoring","Scoring","Every resume scored against the job, the same way"],
+ ["screening","Integrity screening","Checks for inconsistent or manipulated resumes"],
+ ["decisions","Decisions and shortlisting","Recruiters decide; clear cases are handled automatically"],
+ ["profile","Candidate profile","One page with everything about a candidate"],
+ ["interview","AI interviews","Structured first-round interviews, marked consistently"],
+ ["integrity","Interview integrity","Monitoring that the interview is fair and genuine"],
+ ["governance","Governance and privacy","Records, consent, deletion and safe operation"]
+];
+const F=[
+ ["jobs","Job setup with hiring rules","Recruiters set the title, description, required and nice-to-have skills, must-have keywords, minimum experience, education level and the score thresholds for each job.","d"],
+ ["jobs","Open and close jobs","Only open jobs appear on the careers site and receive applications.","d"],
+ ["jobs","Public careers site","Candidates browse open jobs and apply with a resume.","d"],
+ ["jobs","Consent at application","Candidates must agree before applying; the agreement is stored.","d"],
+ ["jobs","Duplicate application guard","The same person applying twice to one job is caught and not scored twice.","d"],
+ ["intake","Hiring mailbox intake","One click pulls emailed resumes from the company hiring inbox, including shared team inboxes.","d"],
+ ["intake","Automatic job matching","Each emailed resume is filed under the open job whose title matches the email subject; unmatched emails stay for a person.","d"],
+ ["intake","Reads common resume files","PDF, Word and plain-text resumes are read; only the text a person can see is used.","d"],
+ ["intake","Live processing view","Fetching resumes shows each one moving through reading, scoring and every screening check, with a progress bar and a final tally.","n","Replaces the old spinner"],
+ ["intake","Processing status on the profile","A candidate still being processed shows the same live progress on their page.","n"],
+ ["scoring","Explainable 0 to 100 score","Fixed rules weigh required skills, nice-to-have skills, experience and education, with the breakdown shown.","d"],
+ ["scoring","Suggested outcome per candidate","Each score maps to shortlist, review or reject using the job's own thresholds. It is a suggestion, kept separate from the decision.","d"],
+ ["scoring","Safeguards against unfair rejection","A missed must-have keyword or an unreadable resume goes to a person for review, never to rejection.","d"],
+ ["scoring","Identity removed before scoring","Names, contact details and demographic details are removed before any scoring or AI sees a resume.","d"],
+ ["scoring","Optional AI second opinion","Per job, an AI score can be averaged with the rule score.","d"],
+ ["scoring","AI-written candidate review","A short narrative summary of each candidate for the recruiter.","d"],
+ ["scoring","Keeps working when AI is down","If an AI service fails or runs out of quota, scoring still completes.","d"],
+ ["screening","Employment timeline check","Flags overlapping full-time roles and unlikely title jumps or drops.","d"],
+ ["screening","Skill history check","Flags claims such as more years with a tool than the tool has existed.","d"],
+ ["screening","Hidden text detection","Finds white, tiny or off-page text planted in resumes to game keyword scoring.","d"],
+ ["screening","Copied resume and shared contact detection","Flags near-identical wording to another person's resume, and one phone or email used by different people.","d"],
+ ["screening","AI plausibility notes","Points out claims worth a question in interview. Notes only; they never reject.","d"],
+ ["screening","Automatic rejection on factual findings","A factual finding rejects automatically; the recruiter confirms, which sends a neutral notice to the candidate, or overturns.","d"],
+ ["screening","Rejections awaiting confirmation list","One list of automated rejections the recruiter has not yet confirmed.","d"],
+ ["screening","Per-check results","Each check records whether it passed, flagged something, or could not run, so a skipped check never looks like a pass.","n"],
+ ["decisions","Recruiter decisions and notes","Shortlist, hold, reject or reset, with notes, on each candidate.","d"],
+ ["decisions","Automatic shortlisting","A clean candidate at or above the job's shortlist threshold is shortlisted automatically. Can be switched off per job; never contacts the candidate.","d"],
+ ["decisions","Shortlisted list","All shortlisted candidates across jobs, filterable by job and by those the system shortlisted but no one has confirmed.","d"],
+ ["decisions","Overturn and lock","When a recruiter reverses an automatic decision, the system never makes it again for that candidate.","d"],
+ ["profile","Tabbed candidate profile","Overview, Resume, one tab per integrity check, and Interview, with each tab linkable.","n"],
+ ["profile","Scorecard with screening results","The score breakdown sits beside a line per integrity check, with counts and links to the evidence.","n"],
+ ["profile","Evidence per check","Each check's tab explains what it looks at, shows the evidence, and lets a recruiter mark each item checked.","n"],
+ ["profile","Formatted resume","Resumes are laid out in standard sections, newest job first, without changing a word; the original is one click away.","n"],
+ ["interview","Interview set up from a job","An interview is created from a job, with one difficulty level for every candidate of that job.","d"],
+ ["interview","Email invitation with private link","Sent only to shortlisted candidates; never includes scores or resume text.","d"],
+ ["interview","Candidate notice and agreement","Candidates agree to a notice before starting; the wording and time are stored.","d","Wording pending data-protection review"],
+ ["interview","AI-written questions from the job","Questions follow from the job posting, each building on the last.","d"],
+ ["interview","Personalised scenarios","Masked snippets of the candidate's resume set the scene for questions.","d"],
+ ["interview","Typed answers","Candidates answer in writing.","d"],
+ ["interview","Spoken questions and answers","Optional voice mode when the speech service is running.","d"],
+ ["interview","Resume after a dropped connection","Candidates can return to the link and continue.","d","To be re-verified"],
+ ["interview","Consistent marking","Each answer is marked against 3 to 6 criteria; the score is computed by fixed rules, blind to the resume.","d"],
+ ["interview","Recruiter interview report","Per-question results, tally, average, readiness band and written summary.","d"],
+ ["interview","Recovers from a failed step","If an AI step fails, only that step is retried; a failed summary still completes the interview.","d"],
+ ["interview","Candidates never see marks","No scores, verdicts or reference answers are ever shown to candidates.","d"],
+ ["interview","Verification questions","A few questions test specific resume claims; results go to the recruiter and never change the grade.","p","Approved by the owner; build next"],
+ ["interview","Verification results in the report","Each claim tested, what the candidate said, and the result.","p"],
+ ["interview","Recruiter reviews the question plan","Edit or approve questions before the candidate starts.","l"],
+ ["interview","Custom recruiter questions","Recruiter-written questions mixed with AI questions.","l"],
+ ["interview","Invitation expiry and reminder","Links expire and candidates get a reminder.","l","Proposed as a quick win below"],
+ ["interview","Compare candidates side by side","Interview results across candidates for one job.","l"],
+ ["interview","Downloadable report","The interview report as a PDF.","l","Proposed as a quick win below"],
+ ["integrity","Device check before starting","Camera and microphone are checked, with help to fix problems.","p"],
+ ["integrity","Window, tab and paste monitoring","Records leaving the interview, switching tabs and pasting answers, with a polite reminder.","p","Needs decisions D1, D2, D8"],
+ ["integrity","Camera monitoring","Records when no face, or more than one face, is in view.","p","Needs decisions D1, D8"],
+ ["integrity","Integrity rating in the report","Clean, some concerns or serious concerns, with a timeline of events.","p"],
+ ["integrity","Waive monitoring for a candidate","For accessibility or no camera; the report says so.","p","Decision D3"],
+ ["integrity","Automatic deletion of monitoring material","Deleted after the retention period.","p","Decision D5"],
+ ["integrity","Flags never decide","Interview flags never change a candidate's status automatically.","p"],
+ ["integrity","ID document match","Compare the interview camera to a government ID.","o","Sensitive ID handling and legal review (D4)"],
+ ["integrity","Full video or audio recording","Record the whole interview.","o","Events and occasional snapshots only (D1)"],
+ ["governance","Complete audit trail","Every scoring run, screening, decision, notice, resume view, fetch, invitation and deletion is recorded and viewable.","d"],
+ ["governance","Delete a candidate's data","Removes the candidate, resumes, findings and interviews in one action.","d"],
+ ["governance","Recruiter accounts and sign-in","The recruiter workspace requires a login.","d"],
+ ["governance","Safe email mode","Until sending is switched on, every candidate email is saved for review instead of sent.","d"],
+ ["governance","Demo data reset","Loads 3 sample jobs and about 45 sample candidates for demos and training.","d"]
+];
+const Q=[
+ ["Scheduled mailbox fetch","Resumes are pulled automatically every few minutes, so no one has to click Fetch.","H","S","The mailbox fetch and live processing view",1],
+ ["Export candidates to a spreadsheet","Per job: scores, screening outcome, decision and notes, for reporting and hiring-manager reviews.","H","S","Scores and decisions already stored",2],
+ ["Bulk decisions","Select several candidates and shortlist, hold or reject them at once.","H","S","The existing decision controls and audit trail",3],
+ ["Recruiter alerts","An email when an interview is completed or a rejection is waiting for confirmation.","M","S","Email sending and the confirmation list",4],
+ ["Application acknowledgement","Candidates get a short confirmation that their application arrived.","M","S","Safe email mode and the notice templates",5],
+ ["Invitation expiry and reminder","Interview links expire after a set time, with one reminder before.","M","S","Invitations already record when they were sent",6],
+ ["Copy a job","Start a new job from an existing one's rules.","M","S","The job form",7],
+ ["Printable interview report","A clean print and PDF layout of the recruiter report.","M","S","The existing report page",8],
+ ["Hiring funnel figures","Counts per stage and time to decision, per job and overall.","H","M","The audit trail already records every step",9],
+ ["Automatic data retention","Delete unsuccessful candidates' data after a set period.","H","M","The existing delete action",10],
+ ["Compare interview results","Side-by-side results across candidates for one job.","H","M","Stored interview marks",11]
+];
+const D=[
+ ["D1","What monitoring material is kept","Events, plus occasional snapshots only when a flag is raised","More material helps in disputes but raises privacy risk."],
+ ["D2","If a candidate declines monitoring","The interview does not start; the candidate is told to contact the recruiter","Balances integrity with fairness and local law."],
+ ["D3","Candidates who cannot be monitored","The recruiter may waive monitoring; the report says so","Avoids excluding candidates unfairly."],
+ ["D4","Identity check against a government ID","Not in Version 1","Strong against impersonation, but brings sensitive ID handling and legal review."],
+ ["D5","How long monitoring material is kept","30 days after the hiring decision, then deleted","Must match company policy and regional law."],
+ ["D6","Verification questions per interview","2 out of a typical 8 to 10","More questions test more claims but lengthen the interview."],
+ ["D7","Monitoring strictness per job","Three levels: off, standard, strict","Lets low-risk roles skip monitoring."],
+ ["D8","Legal review of the notices","Required before launch","The current notice wording is a draft."],
+ ["D9","A serious-concerns interview rating","Prompt the recruiter to consider a re-interview; no automatic action","Keeps a person in charge."]
+];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const cnt=k=>F.filter(f=>f[3]===k).length;
+const $=id=>document.getElementById(id);
+const sw=k=>`sw-${k}`;
+$("bar").innerHTML=ORDER.map(k=>`<i class="${sw(k)}" style="width:${cnt(k)/F.length*100}%;background:var(--c)" title="${S[k]}: ${cnt(k)}"></i>`).join("");
+$("key").innerHTML=ORDER.map(k=>`<span class="${sw(k)}">${S[k]} ${cnt(k)}</span>`).join("");
+$("nums").innerHTML=[["d","features delivered"],["n","new this release cycle"],["p","planned for Version 1"],["q","quick wins proposed"]].map(([k,l])=>`<div class="num ${k}"><b>${k==="q"?Q.length:cnt(k)}</b><span>${l}</span></div>`).join("");
+$("flowlist").innerHTML=A.map(([id,name,sub],i)=>{const fs=F.filter(f=>f[0]===id);return `<li><span class="k">${i+1}</span><span class="t">${esc(name)}<small>${esc(sub)} · ${fs.length} features</small></span><span class="mini" aria-label="${ORDER.map(k=>`${S[k]} ${fs.filter(f=>f[3]===k).length}`).join(', ')}">${ORDER.map(k=>{const n=fs.filter(f=>f[3]===k).length;return n?`<i class="${sw(k)}" style="width:${n/fs.length*100}%;background:var(--c)"></i>`:""}).join("")}</span></li>`}).join("");
+let st=new Set(), area="", q="";
+try{const s=JSON.parse(localStorage.getItem("v1inv")||"{}");st=new Set(s.st||[]);area=s.area||"";}catch(e){}
+$("chips").innerHTML=ORDER.map(k=>`<button class="chip" id="chip-${k}" data-k="${k}" aria-pressed="false">${S[k]}</button>`).join("");
+$("area").innerHTML=`<option value="">All stages</option>`+A.map(a=>`<option value="${a[0]}">${esc(a[1])}</option>`).join("");
+$("area").value=area;
+function draw(){
+  for(const b of document.querySelectorAll(".chip"))b.setAttribute("aria-pressed",st.has(b.dataset.k));
+  const ql=q.trim().toLowerCase();
+  const show=F.filter(f=>(!st.size||st.has(f[3]))&&(!area||f[0]===area)&&(!ql||(f[1]+" "+f[2]+" "+(f[4]||"")).toLowerCase().includes(ql)));
+  $("count").textContent=`Showing ${show.length} of ${F.length} features`;
+  const html=A.map(([id,name])=>{const fs=show.filter(f=>f[0]===id);if(!fs.length)return "";return `<div class="area"><h3>${esc(name)}<span>${fs.length}</span></h3><ul class="rows">${fs.map(f=>`<li><span class="nm">${esc(f[1])}</span><span class="ds">${esc(f[2])}${f[4]?`<small>${esc(f[4])}</small>`:""}</span><span class="st ${f[3]}">${S[f[3]]}</span></li>`).join("")}</ul></div>`}).join("");
+  $("list").innerHTML=html||`<p class="empty">No features match. Clear a filter or the search.</p>`;
+  try{localStorage.setItem("v1inv",JSON.stringify({st:[...st],area}))}catch(e){}
+}
+$("chips").addEventListener("click",e=>{const b=e.target.closest(".chip");if(!b)return;const k=b.dataset.k;st.has(k)?st.delete(k):st.add(k);draw()});
+$("area").addEventListener("change",e=>{area=e.target.value;draw()});
+$("q").addEventListener("input",e=>{q=e.target.value;draw()});
+draw();
+const V={H:2,M:1}, E={S:0,M:1};
+const pos={};
+$("matrix").insertAdjacentHTML("beforeend",Q.map(([n,,v,ef],i)=>{
+  const key=v+ef;pos[key]=(pos[key]||0)+1;const j=pos[key]-1;
+  const x=(E[ef]?62:8)+ (j%4)*9; const y=(V[v]===2?14:44)+Math.floor(j/4)*12;
+  return `<span class="dot ${i<5?"hot":""}" style="left:${x+6}%;top:${y}%" title="${esc(n)}">${i+1}</span>`}).join(""));
+$("sug").innerHTML=Q.map(([n,d,v,ef,b],i)=>`<li><span class="n ${i<5?"hot":""}">${i+1}</span><span class="h">${esc(n)}</span><span>${esc(d)}</span><span class="tg"><span>Value: ${v==="H"?"high":"medium"}</span><span>Effort: ${ef==="S"?"small":"medium"}</span><span class="w">Builds on ${esc(b.charAt(0).toLowerCase()+b.slice(1))}</span></span></li>`).join("");
+$("dec").innerHTML=D.map(([id,t,r,w])=>`<div><b>${id}. ${esc(t)}</b><p><span class="rec">Recommended:</span> ${esc(r)}</p><p class="why">${esc(w)}</p></div>`).join("");
+}
+</script>
+</body>
+</html>

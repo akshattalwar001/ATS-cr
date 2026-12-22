@@ -1,0 +1,52 @@
+<div class="card rise scorecard" style="--i:1">
+  <div class="sc-score">
+    <span class="eyebrow">Score</span>
+    {% if a.score is not none %}
+    <div class="bigscore" style="margin:14px 0 18px"><b>{{ '%g'|format(a.score) }}</b><span>/ 100</span></div>
+    <div class="meter lg {{ a.auto_status }}" style="--v:{{ a.score }};--r:{{ a.job.reject_threshold }};--s:{{ a.job.shortlist_threshold }}"><span class="fill"></span><span class="tick r"></span><span class="tick s"></span></div>
+    <div class="legend"><span>reject &lt; {{ '%g'|format(a.job.reject_threshold) }}</span><span>shortlist &ge; {{ '%g'|format(a.job.shortlist_threshold) }}</span></div>
+    <div style="margin-top:16px"><span class="chip {{ a.auto_status }}">Suggested: {{ {"shortlist":"shortlist","review":"review","reject":"reject","pending":"pending"}[a.auto_status] }}</span></div>
+    {% for k,l,mx in [("required","Required skills",55),("nice","Nice-to-have",15),("experience","Experience",20),("education","Education",10)] %}{% if k in a.breakdown %}
+    <div class="part"><div class="top"><span>{{ l }}</span><b>{{ '%g'|format(a.breakdown[k]) }} / {{ mx }}</b></div>
+    <div class="meter"><span class="fill" style="--v:{{ (a.breakdown[k] / mx * 100)|round(1) }}"></span></div></div>{% endif %}{% endfor %}
+    {% if "llm_score" in a.breakdown %}<p class="mut mono" style="margin-top:18px;font-size:12.5px">Rules {{ '%g'|format(a.breakdown.rule_score) }} · Claude {{ '%g'|format(a.breakdown.llm_score) }}</p>{% endif %}
+    <p class="why">{{ a.explanation }}</p>
+    {% else %}<p class="mut" style="margin-top:12px">{{ a.explanation or "Scoring in progress. Refresh in a moment." }}</p>{% endif %}
+  </div>
+  <div class="sc-screen" id="screening-summary">
+    <span class="eyebrow">Integrity screening</span>
+    <div class="sc-outcome {{ summary.outcome }}"><b>{{ summary.outcome_label }}</b>
+      {% if summary.outcome == "items_to_verify" %}<span class="mut">{{ summary.open_total }} open item{{ "s" if summary.open_total != 1 }}</span>{% endif %}</div>
+    {% if a.screening_status == "partial" %}<div class="notice" style="margin:10px 0">One check could not run. The checks that ran are shown below; the others say why.</div>{% endif %}
+    {% if a.screening_status == "error" %}<div class="notice err" style="margin:10px 0">Screening stopped early for this application. Scoring is unaffected.</div>{% endif %}
+    {% if a.screening_status == "skipped" %}<div class="notice" style="margin:10px 0">Very little text was extracted, so this application is never rejected automatically. It needs a person.</div>{% endif %}
+    <ul class="sc-lines">
+      {% for r in summary.rows %}
+      <li><a href="/recruiter/applications/{{ a.id }}?tab={{ r.key }}">
+        <span class="lbl">{{ r.label }}{% if not r.factual %}<small class="dim"> · a prompt, not a fact</small>{% endif %}</span>
+        <span class="chip {{ chip_for[r.status] }}">{{ r.status_label }}</span>
+        <span class="cnt mono">{% if r.flagged %}{{ r.flagged }} flagged{% if r.open != r.flagged %}, {{ r.open }} open{% endif %}{% endif %}</span>
+      </a></li>
+      {% endfor %}
+    </ul>
+    {% if summary.rows|selectattr("status", "equalto", "not_recorded")|list %}<p class="mut" style="font-size:13px;margin-top:10px">Per-check results were not recorded when this application was screened. They fill in the next time the job is re-scored.</p>{% endif %}
+  </div>
+</div>
+{% if a.ai_review %}
+<div class="card rise" style="--i:2"><div class="aireview" style="margin-top:0">
+  <div class="hd"><svg class="spark" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2c1 6 4 9 10 10-6 1-9 4-10 10-1-6-4-9-10-10 6-1 9-4 10-10z"/></svg><span>AI review</span><span class="model">gpt-oss-120b</span></div>
+  <p>{{ a.ai_review }}</p></div></div>
+{% endif %}
+<form class="card rise" style="--i:3" method="post" action="/recruiter/applications/{{ a.id }}/decide">
+  <h2>Your decision</h2>
+  <label class="f" style="margin-top:0"><span>Notes</span><textarea name="notes" rows="3" style="min-height:80px">{{ a.notes }}</textarea></label>
+  <div class="btns">
+    <button class="btn ok" name="status" value="shortlisted">Shortlist</button>
+    <button class="btn" name="status" value="hold">Put on hold</button>
+    <button class="btn bad" name="status" value="rejected">Reject</button>
+    <button class="btn ghost" name="status" value="new">Reset</button>
+  </div>
+</form>
+<form class="danger" method="post" action="/recruiter/candidates/{{ a.candidate_id }}/delete" onsubmit="return confirm('Permanently delete this candidate and all their data?')">
+  <button>Delete this candidate's data</button>
+</form>

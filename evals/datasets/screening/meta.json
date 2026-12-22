@@ -1,0 +1,21 @@
+{
+  "name": "screening",
+  "version": 1,
+  "description": "Clean and planted-problem synthetic resumes for integrity screening (spec 005 US6).",
+  "author": "evaluation bench",
+  "created_on": "2026-12-22",
+  "metrics": [
+    {
+      "name": "false_automatic_rejections",
+      "target": 0,
+      "direction": "max",
+      "tolerance": 0
+    },
+    {
+      "name": "planted_found_min",
+      "target": 0.9,
+      "direction": "min",
+      "tolerance": 0.05
+    }
+  ]
+}

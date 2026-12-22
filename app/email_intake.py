@@ -21,6 +21,7 @@ from sqlalchemy import select
 from .db import SessionLocal
 from .models import Application, Candidate, Job, AuditLog
 from .parser import extract_text, EMAIL_RE
+from . import progress
 from .pipeline import process_application
 
 ALLOWED_EXT = {".pdf", ".docx", ".txt"}  # mirrors app.main
@@ -89,7 +90,7 @@ def _candidate_name(msg: dict, resume_path: Path) -> str:
     return (msg.get("from_email") or "Unknown").split("@")[0]
 
 
-def ingest_message(db, msg: dict, attachments: list[dict]) -> dict:
+def ingest_message(db, msg: dict, attachments: list[dict], run_id: int | None = None, on_created=None) -> dict:
     """Create one Application from an email. Returns a result dict with a ``status``.
 
     status: ingested | duplicate | already_seen | no_resume | no_job_match
@@ -123,34 +124,60 @@ def ingest_message(db, msg: dict, attachments: list[dict]) -> dict:
         return {"status": "duplicate", "message_id": mid, "job_id": job.id, "candidate_id": cand.id}
 
     application = Application(job_id=job.id, candidate_id=cand.id,
-                             resume_path=str(path), source_message_id=mid)
+                             resume_path=str(path), source_message_id=mid, processing_run_id=run_id)
+    progress.init(application)
     db.add(application)
     db.add(AuditLog(actor="email-intake", action="ingested", application_id=None,
                     detail=f"job={job.id} from={sender} subject={msg.get('subject', '')!r}"))
     db.commit()
+    if on_created:  # lets a fetch run show this application before its scoring starts; never blocks intake
+        try:
+            on_created(application.id)
+        except Exception:
+            pass
     process_application(application.id)
     return {"status": "ingested", "message_id": mid, "job_id": job.id,
             "candidate_id": cand.id, "application_id": application.id}
 
 
-def poll_mailbox(mark_read: bool = True) -> list[dict]:
-    """Fetch unread mail from the hiring mailbox and ingest each. Live Graph calls."""
+def poll_mailbox(mark_read: bool = True, run_id: int | None = None, on_retrieved=None, on_created=None,
+                 on_result=None) -> list[dict]:
+    """Fetch unread mail from the hiring mailbox and ingest each. Live Graph calls.
+
+    The optional callbacks let a fetch run report progress (see app/runs.py): ``on_retrieved(messages)`` once the
+    unread list is known, ``on_created(msg, application_id)`` when an application exists and scoring is about to
+    start, and ``on_result(msg, result)`` when a message is finished. A failing callback never stops the batch.
+    """
     from . import graph_client as gc
+
+    def _safe(fn, *a):
+        if fn:
+            try:
+                fn(*a)
+            except Exception:
+                pass
 
     results = []
     db = SessionLocal()
     try:
-        for msg in gc.list_unread():
-            attachments = gc.download_attachments(msg["id"]) if msg.get("has_attachments") else []
+        messages = gc.list_unread()
+        _safe(on_retrieved, messages)
+        for msg in messages:
             try:
-                res = ingest_message(db, msg, attachments)
+                attachments = gc.download_attachments(msg["id"]) if msg.get("has_attachments") else []
+                res = ingest_message(db, msg, attachments, run_id=run_id,
+                                     on_created=(lambda aid, m=msg: _safe(on_created, m, aid)))
             except Exception as e:  # one bad email must not stop the batch
                 db.rollback()
                 res = {"status": "error", "message_id": msg.get("id", ""), "error": str(e)}
             results.append(res)
+            _safe(on_result, msg, res)
             # Mark read only once we've durably handled it, so a crash re-processes it.
             if mark_read and res["status"] in {"ingested", "duplicate", "already_seen", "no_resume"}:
-                gc.mark_read(msg["id"])
+                try:
+                    gc.mark_read(msg["id"])
+                except Exception:
+                    pass  # stays unread and is skipped as already_seen next time
     finally:
         db.close()
     return results

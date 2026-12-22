@@ -1,0 +1,10 @@
+{% extends "app.html" %}{% block title %}Fetching resumes{% endblock %}
+{% block content %}
+<div class="head rise">
+  <div><span class="eyebrow"><a href="/recruiter" style="color:inherit">&larr; Jobs</a></span><h1>Fetching email resumes</h1></div>
+</div>
+<div id="run-host" data-url="/recruiter/runs/{{ run.id }}?partial=1" data-status-url="/recruiter/runs/{{ run.id }}/status">
+  {% include "run_body.html" %}
+</div>
+<script src="/static/pipeline.js?v=1" defer></script>
+{% endblock %}

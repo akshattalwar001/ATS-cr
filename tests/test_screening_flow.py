@@ -135,8 +135,9 @@ def test_a_failing_check_never_blocks_scoring(monkeypatch):
     monkeypatch.setattr(timeline, "find_issues", boom)
     aid = make_app(resume_text("flow6", OVERLAP))
     a = get(aid)
-    assert a.screening_status == "error" and a.score is not None and a.status == "new"
-    assert "screening_error" in audits(aid)
+    # One crashed check no longer stops the others: the run is partial and the score stands.
+    assert a.screening_status == "partial" and a.score is not None
+    assert a.pipeline["timeline"]["state"] == "failed" and a.pipeline["done"]["state"] == "done"
 
 
 def test_findings_are_deleted_with_the_application(recruiter):
@@ -173,11 +174,14 @@ def test_careers_form_applications_are_screened_too(recruiter):
 def test_panel_lists_findings_and_marking_one_checked_persists(recruiter):
     aid = make_app(resume_text("rev1", OVERLAP))
     page = recruiter.get(f"/recruiter/applications/{aid}").text
-    assert "Items to verify" in page and "overlap by 19 months" in page and "Rejected automatically by resume screening" in page
+    assert "Rejected automatically by resume screening" in page and "Rejected automatically" in page
+    timeline_tab = recruiter.get(f"/recruiter/applications/{aid}?tab=timeline").text
+    assert "overlap by 19 months" in timeline_tab
     fid = get(aid).findings[0].id
-    r = recruiter.post(f"/recruiter/findings/{fid}/check", data={"note": "Checked with candidate: contract"}, follow_redirects=False)
-    assert r.status_code == 303
-    again = recruiter.get(f"/recruiter/applications/{aid}").text
+    r = recruiter.post(f"/recruiter/findings/{fid}/check", data={"note": "Checked with candidate: contract", "tab": "timeline"},
+                       follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].endswith("?tab=timeline")
+    again = recruiter.get(f"/recruiter/applications/{aid}?tab=timeline").text
     assert "Checked by " + EMAIL in again and "Checked with candidate: contract" in again
     assert {"finding_checked", "findings_viewed"} <= set(audits(aid))
     assert recruiter.post("/recruiter/findings/99999/check", follow_redirects=False).status_code == 404
@@ -185,12 +189,13 @@ def test_panel_lists_findings_and_marking_one_checked_persists(recruiter):
 
 def test_clean_candidate_panel_says_nothing_needs_verifying(recruiter):
     aid = make_app(resume_text("rev2", CLEAN))
-    assert "Nothing needs verifying" in recruiter.get(f"/recruiter/applications/{aid}").text
+    assert "Clear" in recruiter.get(f"/recruiter/applications/{aid}").text
+    assert "This check ran and found nothing" in recruiter.get(f"/recruiter/applications/{aid}?tab=timeline").text
 
 
 def test_plain_text_resume_says_document_checks_do_not_apply(recruiter):
     aid = make_app(resume_text("rev2b", CLEAN))
-    assert "Document checks do not apply" in recruiter.get(f"/recruiter/applications/{aid}").text
+    assert "there is no hidden text to find" in recruiter.get(f"/recruiter/applications/{aid}?tab=document").text
 
 
 def test_confirm_sends_notice_to_outbox_without_findings_or_scores(recruiter, outbox):

@@ -1,6 +1,7 @@
 {% extends "app.html" %}{% block title %}{{ a.candidate.name }}{% endblock %}
 {% block content %}
 {% set p = a.candidate.name.split() %}
+{% set chip_for = {"passed":"shortlist","flagged":"review","failed":"reject","not_run":"new","pending":"new","not_recorded":"new"} %}
 <div class="head rise">
   <div style="display:flex;gap:18px;align-items:center">
     <span class="avatar" style="width:56px;height:56px;border-radius:16px;font-size:16px">{{ p[0][:1]|upper }}{{ p[-1][:1]|upper if p|length > 1 }}</span>
@@ -8,17 +9,29 @@
     <h1>{{ a.candidate.name }}</h1>
     <p class="mut" style="margin-top:6px;font-size:14px">{{ a.candidate.email }}{% if a.candidate.phone %} · {{ a.candidate.phone }}{% endif %}</p></div>
   </div>
-  <span class="chip {{ a.status }}">{{ {"new":"Undecided","shortlisted":"Shortlisted","hold":"On hold","rejected":"Rejected"}[a.status] }}{{ " by a person" if a.decided_by_human }}</span>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    {% if a.score is not none %}<span class="chip {{ a.auto_status }}" title="ATS score and the machine suggestion">Score {{ '%g'|format(a.score) }} · suggested {{ a.auto_status }}</span>{% endif %}
+    <span class="chip {{ a.status }}">{{ {"new":"Undecided","shortlisted":"Shortlisted","hold":"On hold","rejected":"Rejected"}[a.status] }}{{ " by a person" if a.decided_by_human }}</span>
+  </div>
 </div>
 
+{% if not pipeline_finished %}
+<div class="card rise" id="pl-strip" data-url="/recruiter/applications/{{ a.id }}/pipeline" data-keys="{{ stage_list|map(attribute='key')|join(',') }}" style="margin-bottom:22px">
+  <h2 style="margin:0 0 4px">Still being processed</h2>
+  <p class="mut" style="margin:0 0 6px;font-size:13.5px">Scoring and screening are running. This page refreshes when they finish.</p>
+  {% include "application/_pipeline.html" %}
+</div>
+<script src="/static/pipeline.js?v=1" defer></script>
+{% endif %}
 {% if a.shortlist_state == "auto" %}
 <div class="notice ok rise" style="margin-bottom:22px">
   <b>Shortlisted automatically.</b> The score of {{ '%g'|format(a.score) }} is at or above this job's shortlist threshold of {{ '%g'|format(a.job.shortlist_threshold) }}, no knockout was missed, and screening found nothing to verify.
   {% if a.auto_shortlisted_at %}Shortlisted {{ a.auto_shortlisted_at.strftime("%d %b %Y, %H:%M") }}.{% endif %}
   The candidate has not been told. Confirm it, or overturn it.
   <div class="btns" style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
-    <form method="post" action="/recruiter/applications/{{ a.id }}/shortlist/confirm"><button class="btn ok">Confirm shortlist</button></form>
+    <form method="post" action="/recruiter/applications/{{ a.id }}/shortlist/confirm"><input type="hidden" name="tab" value="{{ tab }}"><button class="btn ok">Confirm shortlist</button></form>
     <form method="post" action="/recruiter/applications/{{ a.id }}/shortlist/overturn" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+      <input type="hidden" name="tab" value="{{ tab }}">
       <select name="status" aria-label="Status after overturning"><option value="new">Undecided</option><option value="hold">On hold</option><option value="rejected">Rejected</option></select>
       <input name="note" placeholder="Reason (optional)" aria-label="Reason for overturning">
       <button class="btn">Overturn</button>
@@ -34,7 +47,7 @@
 <div class="notice err rise" style="margin-bottom:22px">
   <b>Rejected automatically by resume screening.</b>
   {% if a.rejection_state == "awaiting_confirmation" %}
-  A factual finding below triggered this. It has taken effect, but the candidate has not been told. Confirm to send them the notice, or overturn it.
+  A factual finding triggered this{% for r in summary.rows if r.factual and r.flagged %}{{ ": " if loop.first else ", " }}<a href="?tab={{ r.key }}">{{ r.label }}</a>{% endfor %}. It has taken effect, but the candidate has not been told. Confirm to send them the notice, or overturn it.
   {% else %}
   Confirmed by {{ a.rejection_reviewed_by }}{% if a.rejection_reviewed_at %} on {{ a.rejection_reviewed_at.strftime("%d %b %Y, %H:%M") }}{% endif %}.
   Candidate notice:
@@ -43,11 +56,12 @@
   {% if notice == "failed" %}<div style="margin-top:6px">The notice could not be sent. Check the mail settings and the candidate's email address, then resend it.</div>{% endif %}
   <div class="btns" style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
     {% if a.rejection_state == "awaiting_confirmation" %}
-    <form method="post" action="/recruiter/applications/{{ a.id }}/screening/confirm"><button class="btn bad">Confirm rejection and notify candidate</button></form>
+    <form method="post" action="/recruiter/applications/{{ a.id }}/screening/confirm"><input type="hidden" name="tab" value="{{ tab }}"><button class="btn bad">Confirm rejection and notify candidate</button></form>
     {% elif a.notice_mode == "failed" %}
-    <form method="post" action="/recruiter/applications/{{ a.id }}/screening/resend-notice"><button class="btn">Resend notice</button></form>
+    <form method="post" action="/recruiter/applications/{{ a.id }}/screening/resend-notice"><input type="hidden" name="tab" value="{{ tab }}"><button class="btn">Resend notice</button></form>
     {% endif %}
     <form method="post" action="/recruiter/applications/{{ a.id }}/screening/overturn" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+      <input type="hidden" name="tab" value="{{ tab }}">
       <select name="status" aria-label="Status after overturning"><option value="new">Undecided</option><option value="hold">On hold</option><option value="shortlisted">Shortlisted</option></select>
       <input name="note" placeholder="Reason (optional)" aria-label="Reason for overturning">
       <button class="btn">Overturn</button>
@@ -58,110 +72,12 @@
 <div class="notice rise" style="margin-bottom:22px">A recruiter overturned an automated rejection{% if a.rejection_reviewed_by %} ({{ a.rejection_reviewed_by }}){% endif %}. Screening will not reject this application again.</div>
 {% endif %}
 
-<div class="split">
-  <div>
-    <div class="card rise" style="--i:1" id="items-to-verify">
-      <h2>Items to verify</h2>
-      <p class="mut" style="font-size:13.5px;margin:-6px 0 8px">Prompts for a person to check. Each one is a fact about the file or the dates, not a judgement of the candidate.</p>
-      {% if a.screening_status == "partial" %}<div class="notice" style="margin:8px 0">The plausibility review was unavailable for this application. The other checks ran.</div>{% endif %}
-      {% if a.screening_status == "error" %}<div class="notice err" style="margin:8px 0">Screening could not run for this application. Scoring is unaffected.</div>{% endif %}
-      {% if a.screening_status == "skipped" %}<div class="notice" style="margin:8px 0">Very little text was extracted, so this application is never rejected automatically. It needs a person.</div>{% endif %}
-      {% for f in a.findings|sort(attribute="id") %}
-      <div style="border-top:1px solid var(--line);padding:14px 0">
-        <div style="display:flex;justify-content:space-between;gap:12px;align-items:center">
-          <span class="chip {{ 'new' if not f.factual else 'review' }}">{{ kind_labels[f.kind] }}</span>
-          <span class="mut" style="font-size:12.5px">{% if f.state == "checked" %}Checked by {{ f.checked_by }}{% else %}Open{% endif %}</span>
-        </div>
-        <p style="margin:10px 0 4px">{{ f.summary }}</p>
-        {% if f.kind == "hidden_text" %}<p class="mut mono" style="font-size:12.5px;word-break:break-word">Hidden words: {{ f.evidence.sample }}</p>
-        {% elif f.kind == "plausibility" %}<p class="mut" style="font-size:13.5px">&ldquo;{{ f.evidence.quote }}&rdquo;</p>
-        {% elif f.kind == "timeline" %}{% for r in f.evidence.roles %}<p class="mut mono" style="font-size:12.5px;margin:2px 0">{{ r.title or "Role" }} · {{ r.start }} – {{ r.end }}</p>{% endfor %}
-        {% elif f.kind == "skill_history" %}<p class="mut mono" style="font-size:12.5px">{% if f.evidence.type == "tool_age" %}Claimed {{ f.evidence.claimed_years }} years · first released {{ f.evidence.release_year }}{% else %}Stated {{ f.evidence.claimed_years }} years · dated roles cover about {{ '%g'|format(f.evidence.role_span_years) }}{% endif %}</p>{% endif %}
-        {% if f.related_application_id %}<p style="font-size:13.5px"><a href="/recruiter/applications/{{ f.related_application_id }}">Open application #{{ f.related_application_id }}</a></p>{% endif %}
-        {% if f.state == "checked" %}
-        {% if f.note %}<p class="mut" style="font-size:13.5px">Note: {{ f.note }}</p>{% endif %}
-        {% else %}
-        <form method="post" action="/recruiter/findings/{{ f.id }}/check" style="display:flex;gap:8px;margin-top:8px">
-          <input name="note" placeholder="Note (optional)" aria-label="Note for this item" style="flex:1">
-          <button class="btn sm">Mark checked</button>
-        </form>
-        {% endif %}
-      </div>
-      {% else %}
-      <p class="mut" style="font-size:14px">{% if a.screened_at %}Nothing needs verifying.{% else %}Screening has not run yet.{% endif %}</p>
-      {% endfor %}
-      {% if is_text %}<p class="mut" style="font-size:13px;border-top:1px solid var(--line);padding-top:12px">Document checks do not apply to plain-text resumes.</p>
-      {% elif a.doc_meta and (a.doc_meta.author or a.doc_meta.producer or a.doc_meta.creator or a.doc_meta.created) %}
-      <p class="mut mono" style="font-size:12.5px;border-top:1px solid var(--line);padding-top:12px">File details (information only):
-        {% for k, l in [("producer","made with"),("creator","creator"),("author","author"),("created","created")] %}{% if a.doc_meta[k] %} {{ l }}: {{ a.doc_meta[k] }};{% endif %}{% endfor %}</p>{% endif %}
-    </div>
-    <div class="card rise" style="--i:1">
-      <h2 style="display:flex;justify-content:space-between;align-items:center">Resume
-        <a class="btn sm" href="/recruiter/applications/{{ a.id }}/resume?download=1">Download original</a></h2>
-      {% if a.resume_path.endswith(".pdf") %}
-      <iframe class="viewer" src="/recruiter/applications/{{ a.id }}/resume" title="Resume of {{ a.candidate.name }}"></iframe>
-      {% else %}<div class="notice">This file type can't be previewed in the browser. Download the original, or read the extracted text below.</div>{% endif %}
-    </div>
-    <div class="card rise" style="--i:2"><h2>Extracted text</h2><pre class="txt">{{ a.resume_text or "Nothing was extracted yet." }}</pre></div>
-  </div>
+<nav class="seg tabs rise" aria-label="Candidate sections">
+  {% for t in tabs %}<a href="/recruiter/applications/{{ a.id }}{{ '?tab=' ~ t.key if t.key != 'overview' }}" class="{{ 'on' if t.on }}"{% if t.on %} aria-current="page"{% endif %}>{{ t.label }}{% if t.count %}<i title="{{ 'open items' if t.key != 'interview' else 'interviews' }}">{{ t.count }}</i>{% endif %}</a>{% endfor %}
+</nav>
 
-  <aside class="stick rise" style="--i:2">
-    <div class="card">
-      <span class="eyebrow">Score</span>
-      {% if a.score is not none %}
-      <div class="bigscore" style="margin:14px 0 18px"><b>{{ '%g'|format(a.score) }}</b><span>/ 100</span></div>
-      <div class="meter lg {{ a.auto_status }}" style="--v:{{ a.score }};--r:{{ a.job.reject_threshold }};--s:{{ a.job.shortlist_threshold }}"><span class="fill"></span><span class="tick r"></span><span class="tick s"></span></div>
-      <div class="legend"><span>reject &lt; {{ '%g'|format(a.job.reject_threshold) }}</span><span>shortlist &ge; {{ '%g'|format(a.job.shortlist_threshold) }}</span></div>
-      <div style="margin-top:16px"><span class="chip {{ a.auto_status }}">Suggested: {{ {"shortlist":"shortlist","review":"review","reject":"reject","pending":"pending"}[a.auto_status] }}</span></div>
-      {% for k,l,mx in [("required","Required skills",55),("nice","Nice-to-have",15),("experience","Experience",20),("education","Education",10)] %}{% if k in a.breakdown %}
-      <div class="part"><div class="top"><span>{{ l }}</span><b>{{ '%g'|format(a.breakdown[k]) }} / {{ mx }}</b></div>
-      <div class="meter"><span class="fill" style="--v:{{ (a.breakdown[k] / mx * 100)|round(1) }}"></span></div></div>{% endif %}{% endfor %}
-      {% if "llm_score" in a.breakdown %}<p class="mut mono" style="margin-top:18px;font-size:12.5px">Rules {{ '%g'|format(a.breakdown.rule_score) }} · Claude {{ '%g'|format(a.breakdown.llm_score) }}</p>{% endif %}
-      <p class="why">{{ a.explanation }}</p>
-      {% if a.ai_review %}<div class="aireview">
-      <div class="hd"><svg class="spark" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2c1 6 4 9 10 10-6 1-9 4-10 10-1-6-4-9-10-10 6-1 9-4 10-10z"/></svg><span>AI review</span><span class="model">gpt-oss-120b</span></div>
-      <p>{{ a.ai_review }}</p></div>{% endif %}
-      {% else %}<p class="mut" style="margin-top:12px">{{ a.explanation or "Scoring in progress. Refresh in a moment." }}</p>{% endif %}
-    </div>
-
-    <form class="card" method="post" action="/recruiter/applications/{{ a.id }}/decide">
-      <h2>Your decision</h2>
-      <label class="f" style="margin-top:0"><span>Notes</span><textarea name="notes" rows="3" style="min-height:80px">{{ a.notes }}</textarea></label>
-      <div class="btns">
-        <button class="btn ok" name="status" value="shortlisted">Shortlist</button>
-        <button class="btn" name="status" value="hold">Put on hold</button>
-        <button class="btn bad" name="status" value="rejected">Reject</button>
-        <button class="btn ghost" name="status" value="new">Reset</button>
-      </div>
-    </form>
-    <div class="card">
-      <h2 style="display:flex;justify-content:space-between;align-items:center">AI interview
-        <a class="btn sm" href="/recruiter/interviews/new?application_id={{ a.id }}">Set up</a></h2>
-      {% set invite_msg = request.query_params.get("invite", "") %}
-      {% if invite_msg == "sent" %}<div class="notice" style="margin-bottom:12px">Invitation sent to {{ a.candidate.email }}.</div>
-      {% elif invite_msg == "dry_run" %}<div class="notice" style="margin-bottom:12px">Invitation recorded for {{ a.candidate.email }}, but sending is off, so the email was saved to the outbox folder and not delivered.</div>
-      {% elif invite_msg == "failed" %}<div class="notice err" style="margin-bottom:12px">The invitation could not be sent. Nothing was recorded. Check the mail settings and try again.</div>{% endif %}
-      {% for s in a.interviews|sort(attribute="id", reverse=true) %}
-      <a class="iv-mini" href="/recruiter/interviews/{{ s.id }}">
-        <span>{{ s.role }} · {{ s.difficulty|title }}<small class="dim mono">{{ s.created_at.strftime("%d %b %Y") }}</small></span>
-        {% if s.overall and s.overall.average_score is not none %}<b class="score">{{ s.overall.average_score }}</b>
-        {% else %}<span class="chip {{ 'new' if s.status == 'ready' else ('reject' if s.status == 'error' else 'review') }}">{{ {"ready":"Not started","error":"Needs attention","completed":"Completed"}.get(s.status, "In progress") }}</span>{% endif %}
-      </a>
-      {% if s.invited_at %}
-      <p class="mut" style="font-size:13.5px;margin:6px 0 12px">{{ "Invitation emailed" if s.invite_mode == "sent" else "Invitation saved to outbox (not sent)" }} to {{ s.invited_to }} on {{ s.invited_at.strftime("%d %b %Y, %H:%M") }}.</p>
-      {% elif s.status == "ready" and a.status == "shortlisted" and a.candidate.email %}
-      <form method="post" action="/recruiter/interviews/{{ s.id }}/invite" style="margin:6px 0 12px">
-        <input type="hidden" name="next" value="application">
-        <button class="btn primary sm">Send invitation</button>
-      </form>
-      {% elif s.status == "ready" and a.status != "shortlisted" %}
-      <p class="mut" style="font-size:13.5px;margin:6px 0 12px">Shortlist the candidate to send an invitation.</p>
-      {% endif %}
-      {% else %}<p class="mut" style="font-size:13.5px">No interview yet. Set one up to get a link for this candidate.</p>{% endfor %}
-    </div>
-    <form class="danger" method="post" action="/recruiter/candidates/{{ a.candidate_id }}/delete" onsubmit="return confirm('Permanently delete this candidate and all their data?')">
-      <button>Delete this candidate's data</button>
-    </form>
-  </aside>
-</div>
+{% if tab == "overview" %}{% include "application/_overview.html" %}
+{% elif tab == "resume" %}{% include "application/_resume.html" %}
+{% elif tab == "interview" %}{% include "application/_interview.html" %}
+{% else %}{% include "application/_check.html" %}{% endif %}
 {% endblock %}

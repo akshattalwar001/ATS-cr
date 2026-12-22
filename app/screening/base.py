@@ -12,6 +12,49 @@ KIND_LABELS = {
     "shared_contact": "Shared contact detail",
     "plausibility": "Plausibility (AI note)",
 }
+# The five checks a recruiter sees, in display order. `kinds` are the finding kinds each one covers.
+CHECKS = {
+    "timeline": {
+        "label": "Timeline", "factual": True, "kinds": ("timeline",),
+        "explain": "Looks at the dates of each job for overlapping full-time roles, job titles that go "
+                   "backwards, and titles that jump further than is usual.",
+    },
+    "skill_history": {
+        "label": "Skill history", "factual": True, "kinds": ("skill_history",),
+        "explain": "Compares the years claimed with a tool against how long the tool has existed, and "
+                   "the total years claimed against the dated work history.",
+    },
+    "document": {
+        "label": "Document", "factual": True, "kinds": ("hidden_text",),
+        "explain": "Looks inside a PDF or Word file for hidden text: white text, tiny text, or text "
+                   "placed off the page.",
+    },
+    "duplicates": {
+        "label": "Duplicates", "factual": True, "kinds": ("duplicate", "shared_contact"),
+        "explain": "Compares the wording with other people's applications, and checks whether a phone "
+                   "number or email is shared by different people.",
+    },
+    "plausibility": {
+        "label": "AI notes", "factual": False, "kinds": ("plausibility",),
+        "explain": "An AI reads the masked resume and points at statements a person may want to check. "
+                   "These are prompts for a person, not facts, and they never cause a rejection.",
+    },
+}
+CHECK_ORDER = tuple(CHECKS)
+CHECK_STATUS_LABELS = {
+    "passed": "Passed", "flagged": "Flagged", "not_run": "Not run", "failed": "Could not run",
+    "pending": "Pending", "not_recorded": "Not recorded",
+}
+
+
+def check_for_kind(kind: str) -> str:
+    """The check key that owns a finding kind."""
+    for key, c in CHECKS.items():
+        if kind in c["kinds"]:
+            return key
+    return kind
+
+
 _VOLATILE = ("similarity", "shared_shingles", "months")
 
 

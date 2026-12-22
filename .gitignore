@@ -51,3 +51,9 @@ Thumbs.db
 
 # Dry-run interview invitation emails (contain candidate email addresses)
 outbox/
+
+# Interview proctoring snapshots (candidate camera stills)
+proctoring/
+
+# Evaluation run reports (python -m evals)
+evals/reports/

@@ -1,0 +1,39 @@
+{
+  "name": "interview_grader",
+  "version": 1,
+  "description": "Synthetic interview answers with verdicts known from how they were written (spec 005 US1).",
+  "author": "evaluation bench",
+  "created_on": "2026-12-22",
+  "metrics": [
+    {
+      "name": "verdict_agreement",
+      "target": 0.75,
+      "direction": "min",
+      "tolerance": 0.05
+    },
+    {
+      "name": "verdict_kappa",
+      "target": 0.6,
+      "direction": "min",
+      "tolerance": 0.05
+    },
+    {
+      "name": "verdict_stability",
+      "target": 0.9,
+      "direction": "min",
+      "tolerance": 0.05
+    },
+    {
+      "name": "padded_wrong_pass_rate",
+      "target": 0.05,
+      "direction": "max",
+      "tolerance": 0.05
+    },
+    {
+      "name": "tier_monotonicity_violations",
+      "target": 0.05,
+      "direction": "max",
+      "tolerance": 0.05
+    }
+  ]
+}

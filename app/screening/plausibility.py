@@ -9,6 +9,7 @@ import os
 import re
 import time
 
+from .. import ai_calls
 from .base import Finding
 
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
@@ -25,7 +26,9 @@ def available() -> bool:
 
 def plausibility_notes(masked: str, job_title: str) -> list[Finding]:
     if not available():
+        ai_calls.record("plausibility", "skipped")
         return []
+    t = ai_calls.Timer()
     try:
         import httpx
         model = os.getenv("ATS_GROQ_MODEL", "openai/gpt-oss-120b")
@@ -47,12 +50,17 @@ def plausibility_notes(masked: str, job_title: str) -> list[Finding]:
             if resp.status_code == 429 or resp.status_code >= 500:
                 wait = float(resp.headers.get("retry-after", 0)) or min(2 ** attempt, 6)
                 if attempt == 2 or wait > 15:  # a daily quota will not clear by waiting; do not stall scoring
+                    ai_calls.record("plausibility", "rate_limited" if resp.status_code == 429 else "failed", t.ms)
                     raise PlausibilityUnavailable("rate limited")
                 time.sleep(wait)
                 continue
             resp.raise_for_status()
             content = resp.json()["choices"][0]["message"]["content"]
-            data = json.loads(re.search(r"\{.*\}", content, re.S).group(0))
+            try:
+                data = json.loads(re.search(r"\{.*\}", content, re.S).group(0))
+            except Exception as e:
+                ai_calls.record("plausibility", "unreadable", t.ms)
+                raise PlausibilityUnavailable("unreadable reply") from e
             out = []
             for n in (data.get("notes") or [])[:MAX_NOTES]:
                 quote, reason = str(n.get("quote", "")).strip()[:200], str(n.get("reason", "")).strip()[:200]
@@ -60,9 +68,12 @@ def plausibility_notes(masked: str, job_title: str) -> list[Finding]:
                     out.append(Finding(kind="plausibility", factual=False,
                                        summary=f"This claim may need a question: {reason}"[:300],
                                        evidence={"quote": quote, "reason": reason}))
+            ai_calls.record("plausibility", "ok", t.ms)
             return out
+        ai_calls.record("plausibility", "failed", t.ms)
         raise PlausibilityUnavailable("no reply")
     except PlausibilityUnavailable:
         raise
     except Exception as e:
+        ai_calls.record("plausibility", "failed", t.ms)
         raise PlausibilityUnavailable(str(e)) from e

@@ -1,3 +1,19 @@
+<!--
+Sync Impact Report (remove before commit)
+- Version change: 3.0.0 -> 3.1.0 (MINOR: materially expands Principles I and V)
+- Modified principles:
+  - I. Masked Data Only: snippet allowance extended from question writers to the
+    verification assessment step (one snippet per question).
+  - V. Consistent, Resume-Blind Interviews: new rule for the verification assessment step
+    (one masked snippet plus the answer; no posting; never affects score, verdict, tally or
+    readiness band; recruiters only). Rationale extended.
+- Added sections: none
+- Removed sections: none
+- Source: specs/003-ats-v1-product-scope task T082, approved by the project owner 2026-12-17.
+- Follow-up TODOs: update CLAUDE.md (Invariants: interview grading rule; AI interviews:
+  question sources) to match, in the same commit, per Governance. Tick T082 in tasks.md.
+  T075 (proctoring data rules) still open.
+-->
 # ATS-cr Constitution
 
 ## Core Principles
@@ -6,9 +22,10 @@
 
 - Scoring and every AI call (Anthropic score, Groq review, interview agents) MUST receive
   only text that has passed through `parser.mask_identity()`; raw resumes MUST NOT reach them.
-- Interview question writers MAY use masked resume snippets from
-  `candidate_context.build_context` (at most 6 snippets, 300 characters each, sensitive
-  sections and bare skills lines dropped), and nothing else from the resume.
+- Interview question writers and the verification assessment step MAY use masked resume
+  snippets from `candidate_context.build_context` (at most 6 snippets, 300 characters each,
+  sensitive sections and bare skills lines dropped), and nothing else from the resume. The
+  verification assessment step receives at most one snippet per question (see Principle V).
 
 Rationale: names, contact details and demographic details must not influence a machine score
 or an AI judgement.
@@ -74,10 +91,15 @@ Rationale: hiring must keep moving when an external service is down or out of qu
 - Grading (Evaluation and Overall agents) MUST stay resume-blind and MUST NOT receive the
   posting or any resume text. Scores, verdicts, tallies and readiness bands are computed in
   Python, not by the model.
+- A verification assessment step MAY receive one identity-masked resume snippet from
+  `candidate_context.build_context` together with the candidate's answer to the question
+  written from it. It MUST NOT receive the job posting, MUST NOT set or change a score,
+  verdict, tally or readiness band, and its output is shown to recruiters only.
 - Candidates MUST NOT see scores, verdicts or reference answers.
 
 Rationale: candidates for the same role must be held to the same bar and judged on their
-answers, not their background.
+answers, not their background. Verification checks whether an answer is consistent with a
+resume claim; because it can never touch the grade, the grade stays resume-blind.
 
 ### VI. Every Action Is Audited
 
@@ -128,4 +150,4 @@ Rationale: hiring decisions must be reviewable after the fact.
 - Review: every change that touches scoring, AI calls, candidate data or interviews MUST be
   checked against Principles I to VI before merge.
 
-**Version**: 3.0.0 | **Ratified**: 2026-12-15 | **Last Amended**: 2026-12-15
+**Version**: 3.1.0 | **Ratified**: 2026-12-15 | **Last Amended**: 2026-12-17

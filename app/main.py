@@ -3,7 +3,6 @@ import hmac
 import os
 import secrets
 import uuid
-from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -14,17 +13,18 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import brand
+from . import ai_calls, brand
 from .db import Base, engine, get_db
-from .models import Recruiter, Job, Candidate, Application, AuditLog, ScreeningFinding
+from .models import Recruiter, Job, Candidate, Application, AuditLog, ProcessingRun, ScreeningFinding
 from .web import BASE, NeedLogin, audit, current_user, templates
 from .interview.routes import router as interview_router
 from .interview.engine import DIFFICULTIES
 from .pipeline import process_application
-from .email_intake import poll_mailbox
 from .llm import llm_available
-from . import mailer, shortlisting
-from .screening.base import KIND_LABELS
+from . import mailer, progress, runs, shortlisting
+from .resume_format import format_resume
+from .screening import checks_summary
+from .screening.base import CHECK_ORDER, CHECKS, KIND_LABELS, check_for_kind
 from .screening.notice import build_rejection_notice
 
 UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", "uploads"))
@@ -94,7 +94,24 @@ def _ensure_schema():
                 "ALTER TABLE applications ADD COLUMN doc_meta JSON",
                 "ALTER TABLE applications ADD COLUMN shingles JSON",
                 "ALTER TABLE applications ADD COLUMN person_key VARCHAR(255) DEFAULT ''",
-                "ALTER TABLE interview_sessions ADD COLUMN invite_mode VARCHAR(10) DEFAULT ''"]:
+                "ALTER TABLE interview_sessions ADD COLUMN invite_mode VARCHAR(10) DEFAULT ''",
+                "ALTER TABLE applications ADD COLUMN screening_checks JSON",
+                "ALTER TABLE applications ADD COLUMN pipeline JSON",
+                "ALTER TABLE applications ADD COLUMN processing_run_id INTEGER",
+                "ALTER TABLE jobs ADD COLUMN proctoring_level VARCHAR(10) DEFAULT 'standard'",
+                "ALTER TABLE jobs ADD COLUMN verification_questions INTEGER DEFAULT 2",
+                "ALTER TABLE interview_sessions ADD COLUMN proctoring_level VARCHAR(10) DEFAULT ''",
+                "ALTER TABLE interview_sessions ADD COLUMN verification_planned INTEGER DEFAULT 0",
+                "ALTER TABLE interview_sessions ADD COLUMN verification_note VARCHAR(200) DEFAULT ''",
+                "ALTER TABLE interview_sessions ADD COLUMN proctoring_consent_text TEXT DEFAULT ''",
+                "ALTER TABLE interview_sessions ADD COLUMN proctoring_consented_at TIMESTAMP",
+                "ALTER TABLE interview_sessions ADD COLUMN proctoring_waived_by VARCHAR(255) DEFAULT ''",
+                "ALTER TABLE interview_sessions ADD COLUMN proctoring_waiver_reason VARCHAR(300) DEFAULT ''",
+                "ALTER TABLE interview_sessions ADD COLUMN integrity_rating VARCHAR(20) DEFAULT ''",
+                "ALTER TABLE interview_sessions ADD COLUMN integrity_score INTEGER DEFAULT 0",
+                "ALTER TABLE interview_turns ADD COLUMN kind VARCHAR(15) DEFAULT 'skill'",
+                "ALTER TABLE interview_turns ADD COLUMN claim TEXT DEFAULT ''",
+                "ALTER TABLE interview_turns ADD COLUMN verification JSON"]:
         try:
             with engine.begin() as conn:
                 conn.execute(text(ddl))
@@ -103,6 +120,7 @@ def _ensure_schema():
 
 
 _ensure_schema()
+ai_calls.prune(180)  # telemetry for /recruiter/quality; never raises
 
 
 def _bootstrap_recruiter():
@@ -186,6 +204,7 @@ async def apply(job_id: int, bg: BackgroundTasks, db: Session = Depends(get_db),
         path.unlink(missing_ok=True)
         return RedirectResponse(f"/jobs/{job.id}?done=dup", status_code=303)
     application = Application(job_id=job.id, candidate_id=cand.id, resume_path=str(path))
+    progress.init(application)
     db.add(application)
     db.commit()
     bg.add_task(process_application, application.id)
@@ -215,24 +234,48 @@ def logout(request: Request):
 
 # ---------- recruiter tool ----------
 @app.post("/recruiter/fetch-email")
-def fetch_email(db: Session = Depends(get_db), user: str = Depends(current_user)):
-    """Pull new resumes from the hiring mailbox (same as `python -m app.email_intake poll`)."""
-    from urllib.parse import quote
-    try:
-        results = poll_mailbox()
-    except Exception as e:
-        audit(db, user, "email_fetch_failed", detail=str(e)[:500])
-        db.commit()
-        return RedirectResponse(f"/recruiter?fetched={quote('Could not reach the mailbox: ' + str(e))}",
-                                status_code=303)
-    counts = Counter(r.get("status", "error") for r in results)
-    labels = {"ingested": "new", "duplicate": "duplicate", "already_seen": "already seen",
-              "no_resume": "no resume", "no_job_match": "no job match", "error": "error"}
-    parts = [f"{n} {labels.get(s, s)}" for s, n in counts.most_common()]
-    msg = f"Fetched {len(results)} message(s): " + ", ".join(parts) if results else "No new messages in the mailbox."
-    audit(db, user, "email_fetched", detail=f"{len(results)} messages: {dict(counts)}")
-    db.commit()
-    return RedirectResponse(f"/recruiter?fetched={quote(msg)}", status_code=303)
+def fetch_email(bg: BackgroundTasks, db: Session = Depends(get_db), user: str = Depends(current_user)):
+    """Start pulling new resumes from the hiring mailbox (same work as `python -m app.email_intake poll`).
+
+    The work runs in the background as a tracked run; the recruiter lands on a page that shows each stage.
+    """
+    run, created = runs.start(db, user)
+    if created:
+        bg.add_task(runs.run_mailbox, run.id)
+    return RedirectResponse(f"/recruiter/runs/{run.id}", status_code=303)
+
+
+@app.get("/recruiter/runs/{run_id}", response_class=HTMLResponse)
+def run_page(run_id: int, request: Request, partial: int = 0, db: Session = Depends(get_db),
+             user: str = Depends(current_user)):
+    run = db.get(ProcessingRun, run_id)
+    if not run:
+        raise HTTPException(404)
+    ctx = {"run": runs.view(db, run), "summary": runs.summary_line(run), "stage_labels": progress.STAGE_LABELS,
+           "stages": progress.STAGES}
+    name = "run_body.html" if partial else "run.html"
+    return templates.TemplateResponse(request, name, ctx)
+
+
+@app.get("/recruiter/runs/{run_id}/status")
+def run_status(run_id: int, db: Session = Depends(get_db), user: str = Depends(current_user)):
+    run = db.get(ProcessingRun, run_id)
+    if not run:
+        raise HTTPException(404)
+    v = runs.view(db, run)
+    for it in v["items"]:
+        it.pop("stage_list", None)
+    return v
+
+
+@app.get("/recruiter/applications/{app_id}/pipeline")
+def application_pipeline(app_id: int, db: Session = Depends(get_db), user: str = Depends(current_user)):
+    a = db.get(Application, app_id)
+    if not a:
+        raise HTTPException(404)
+    return {"stages": {s["key"]: {k: v for k, v in s.items() if k != "key" and v not in (None, "")}
+                       for s in progress.stages_view(a)},
+            "finished": progress.finished(a)}
 
 
 @app.get("/recruiter", response_class=HTMLResponse)
@@ -363,16 +406,56 @@ def rescore(job_id: int, bg: BackgroundTasks, db: Session = Depends(get_db), use
     return RedirectResponse(f"/recruiter/jobs/{job_id}", status_code=303)
 
 
+APP_TABS = ((("overview", "Overview"), ("resume", "Resume"))
+            + tuple((k, CHECKS[k]["label"]) for k in CHECK_ORDER) + (("interview", "Interview"),))
+_TAB_KEYS = {k for k, _ in APP_TABS}
+
+
+def _tab(value: str) -> str:
+    """A tab name from the URL or a form, falling back to Overview for anything unknown."""
+    return value if value in _TAB_KEYS else "overview"
+
+
+def _app_url(app_id: int, tab: str = "", **query) -> str:
+    """The candidate page, on a given tab, with optional query values (such as notice=sent)."""
+    from urllib.parse import urlencode
+    q = {}
+    if _tab(tab) != "overview":
+        q["tab"] = tab
+    q.update({k: v for k, v in query.items() if v})
+    return f"/recruiter/applications/{app_id}" + (("?" + urlencode(q)) if q else "")
+
+
 @app.get("/recruiter/applications/{app_id}", response_class=HTMLResponse)
 def application_detail(app_id: int, request: Request, db: Session = Depends(get_db), user: str = Depends(current_user)):
     a = db.get(Application, app_id)
     if not a:
         raise HTTPException(404)
+    tab = _tab(request.query_params.get("tab", ""))
     if a.findings or a.decision_source == "screening":
         audit(db, user, "findings_viewed", a.id, f"count={len(a.findings)}")
         db.commit()
+    summary = checks_summary(a)
+    rows = {r["key"]: r for r in summary["rows"]}
+    tabs = [{"key": k, "label": label,
+             "count": rows[k]["open"] if k in rows else (len(a.interviews) if k == "interview" else 0),
+             "on": k == tab} for k, label in APP_TABS]
+    findings = sorted((f for f in a.findings if check_for_kind(f.kind) == tab), key=lambda f: f.id) if tab in rows else []
+    view, formatted = "", None
+    if tab == "resume":
+        view = "original" if request.query_params.get("view") == "original" else "formatted"
+        if view == "formatted":
+            try:
+                formatted = format_resume(a.resume_text)
+            except Exception:  # the formatter is a convenience: fall back to the plain text, never an error page
+                view, formatted = "original", None
+        audit(db, user, "resume_viewed", a.id, f"tab={view}")
+        db.commit()
     return templates.TemplateResponse(request, "application.html", {
-        "a": a, "kind_labels": KIND_LABELS,
+        "a": a, "kind_labels": KIND_LABELS, "tab": tab, "tabs": tabs, "summary": summary,
+        "view": view, "formatted": formatted,
+        "pipeline_finished": progress.finished(a), "stage_list": progress.stages_view(a),
+        "check": rows.get(tab), "findings": findings,
         "is_text": a.resume_path.lower().endswith((".txt", ".md")),
         "notice": request.query_params.get("notice", "")})
 
@@ -404,8 +487,19 @@ def shortlisted_tab(request: Request, job: int = 0, source: str = "", db: Sessio
         "rows": rows, "jobs": db.scalars(select(Job).order_by(Job.title)).all(), "job_id": job, "source": source})
 
 
+@app.get("/recruiter/quality", response_class=HTMLResponse)
+def quality_view(request: Request, days: str = "30", db: Session = Depends(get_db), user: str = Depends(current_user)):
+    """Overturn rates of automated decisions and AI step health (specs/005 US7). Counts and rates only."""
+    from . import quality
+    d = quality.period(days)
+    q = quality.summary(db, d)
+    audit(db, user, "quality_viewed", detail=f"days={d}")
+    db.commit()
+    return templates.TemplateResponse(request, "quality.html", {"q": q})
+
+
 @app.post("/recruiter/applications/{app_id}/shortlist/confirm")
-def shortlist_confirm(app_id: int, db: Session = Depends(get_db), user: str = Depends(current_user)):
+def shortlist_confirm(app_id: int, db: Session = Depends(get_db), user: str = Depends(current_user), tab: str = Form("")):
     a = db.get(Application, app_id)
     if not a:
         raise HTTPException(404)
@@ -413,12 +507,12 @@ def shortlist_confirm(app_id: int, db: Session = Depends(get_db), user: str = De
         raise HTTPException(409, "This application has no automatic shortlist to confirm.")
     shortlisting.confirm(db, a, user)
     db.commit()
-    return RedirectResponse(f"/recruiter/applications/{a.id}", status_code=303)
+    return RedirectResponse(_app_url(a.id, tab), status_code=303)
 
 
 @app.post("/recruiter/applications/{app_id}/shortlist/overturn")
 def shortlist_overturn(app_id: int, db: Session = Depends(get_db), user: str = Depends(current_user),
-                       status: str = Form("new"), note: str = Form("")):
+                       status: str = Form("new"), note: str = Form(""), tab: str = Form("")):
     if status not in shortlisting.OVERTURN_STATUSES:
         raise HTTPException(400, "Choose undecided, on hold or rejected.")
     a = db.get(Application, app_id)
@@ -430,7 +524,7 @@ def shortlist_overturn(app_id: int, db: Session = Depends(get_db), user: str = D
     if note.strip():
         a.notes = note.strip()
     db.commit()
-    return RedirectResponse(f"/recruiter/applications/{a.id}", status_code=303)
+    return RedirectResponse(_app_url(a.id, tab), status_code=303)
 
 
 @app.get("/recruiter/applications/{app_id}/resume")
@@ -502,18 +596,18 @@ def _deliver_rejection_notice(db, a: Application, user: str) -> str:
 
 @app.post("/recruiter/findings/{finding_id}/check")
 def finding_check(finding_id: int, db: Session = Depends(get_db), user: str = Depends(current_user),
-                  note: str = Form("")):
+                  note: str = Form(""), tab: str = Form("")):
     f = db.get(ScreeningFinding, finding_id)
     if not f:
         raise HTTPException(404)
     f.state, f.note, f.checked_by, f.checked_at = "checked", note.strip(), user, datetime.now(timezone.utc)
     audit(db, user, "finding_checked", f.application_id, f"kind={f.kind}")
     db.commit()
-    return RedirectResponse(f"/recruiter/applications/{f.application_id}", status_code=303)
+    return RedirectResponse(_app_url(f.application_id, tab), status_code=303)
 
 
 @app.post("/recruiter/applications/{app_id}/screening/confirm")
-def screening_confirm(app_id: int, db: Session = Depends(get_db), user: str = Depends(current_user)):
+def screening_confirm(app_id: int, db: Session = Depends(get_db), user: str = Depends(current_user), tab: str = Form("")):
     a = db.get(Application, app_id)
     if not a:
         raise HTTPException(404)
@@ -524,11 +618,11 @@ def screening_confirm(app_id: int, db: Session = Depends(get_db), user: str = De
     audit(db, user, "screening_confirmed", a.id)
     mode = _deliver_rejection_notice(db, a, user)
     db.commit()
-    return RedirectResponse(f"/recruiter/applications/{a.id}?notice={mode}", status_code=303)
+    return RedirectResponse(_app_url(a.id, tab, notice=mode), status_code=303)
 
 
 @app.post("/recruiter/applications/{app_id}/screening/resend-notice")
-def screening_resend_notice(app_id: int, db: Session = Depends(get_db), user: str = Depends(current_user)):
+def screening_resend_notice(app_id: int, db: Session = Depends(get_db), user: str = Depends(current_user), tab: str = Form("")):
     a = db.get(Application, app_id)
     if not a:
         raise HTTPException(404)
@@ -536,12 +630,12 @@ def screening_resend_notice(app_id: int, db: Session = Depends(get_db), user: st
         raise HTTPException(409, "There is no failed notice to resend.")
     mode = _deliver_rejection_notice(db, a, user)
     db.commit()
-    return RedirectResponse(f"/recruiter/applications/{a.id}?notice={mode}", status_code=303)
+    return RedirectResponse(_app_url(a.id, tab, notice=mode), status_code=303)
 
 
 @app.post("/recruiter/applications/{app_id}/screening/overturn")
 def screening_overturn(app_id: int, db: Session = Depends(get_db), user: str = Depends(current_user),
-                       status: str = Form("new"), note: str = Form("")):
+                       status: str = Form("new"), note: str = Form(""), tab: str = Form("")):
     if status not in ("new", "hold", "shortlisted"):
         raise HTTPException(400, "Choose undecided, on hold or shortlisted.")
     a = db.get(Application, app_id)
@@ -556,7 +650,7 @@ def screening_overturn(app_id: int, db: Session = Depends(get_db), user: str = D
         a.notes = note.strip()
     audit(db, user, "screening_overturned", a.id, f"new_status={status}")
     db.commit()
-    return RedirectResponse(f"/recruiter/applications/{a.id}", status_code=303)
+    return RedirectResponse(_app_url(a.id, tab), status_code=303)
 
 
 @app.get("/recruiter/screening", response_class=HTMLResponse)

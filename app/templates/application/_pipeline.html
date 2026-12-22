@@ -1,0 +1,11 @@
+{# One application's stages. Needs `stage_list` (progress.stages_view). #}
+<ol class="pl-stages">
+  {% for s in stage_list %}
+  <li class="pl-stage {{ s.state }}" title="{{ s.reason }}">
+    <i aria-hidden="true"></i>
+    <span class="pl-lbl">{{ s.label }}</span>
+    <small>{{ {"pending":"Waiting","running":"Running","done":"Done","flagged":"Flagged","failed":"Could not run"}[s.state] }}{% if s.count %} · {{ s.count }}{% endif %}</small>
+    {% if s.state == "failed" and s.reason %}<small class="pl-reason">{{ s.reason }}</small>{% endif %}
+  </li>
+  {% endfor %}
+</ol>

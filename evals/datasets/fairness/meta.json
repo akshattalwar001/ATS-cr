@@ -1,0 +1,27 @@
+{
+  "name": "fairness",
+  "version": 1,
+  "description": "Paired synthetic resumes differing only in identity cues (spec 005 US5).",
+  "author": "evaluation bench",
+  "created_on": "2026-12-22",
+  "metrics": [
+    {
+      "name": "mismatched_bases",
+      "target": 0,
+      "direction": "max",
+      "tolerance": 0
+    },
+    {
+      "name": "min_impact_ratio",
+      "target": 0.8,
+      "direction": "min",
+      "tolerance": 0.05
+    },
+    {
+      "name": "cases_with_surviving_cue",
+      "target": 0,
+      "direction": "max",
+      "tolerance": 0
+    }
+  ]
+}

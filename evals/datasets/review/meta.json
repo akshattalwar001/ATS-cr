@@ -1,0 +1,15 @@
+{
+  "name": "review",
+  "version": 1,
+  "description": "Synthetic resumes for the AI review faithfulness check (spec 005 US4).",
+  "author": "evaluation bench",
+  "created_on": "2026-12-22",
+  "metrics": [
+    {
+      "name": "reviews_with_unsupported_claim",
+      "target": 0.05,
+      "direction": "max",
+      "tolerance": 0.05
+    }
+  ]
+}

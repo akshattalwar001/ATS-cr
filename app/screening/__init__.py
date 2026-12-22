@@ -9,7 +9,8 @@ from datetime import date, datetime, timezone
 
 from ..models import Application, AuditLog, ScreeningFinding
 from . import document, duplicates, plausibility, skill_history, timeline
-from .base import FACTUAL_KINDS, Finding, ScreeningResult  # noqa: F401
+from .base import (CHECK_ORDER, CHECK_STATUS_LABELS, CHECKS, FACTUAL_KINDS, Finding, ScreeningResult,  # noqa: F401
+                   check_for_kind)
 
 
 def _audit(db, action, app_id, detail=""):
@@ -85,33 +86,105 @@ def _mirror(db, app: Application, f: Finding, min_words: int):
     apply_rejection_rule(db, other, kinds, len((other.resume_text or "").split()), min_words, mirror.summary)
 
 
-def run_screening(db, app: Application, text: str, masked: str, min_words: int = 30) -> ScreeningResult:
-    """Run every check, store the findings, and apply the rejection rule. Does not commit."""
+def _record(app: Application, key: str, status: str, flagged: int = 0, reason: str = "") -> None:
+    """Store one check's result on the application (display state; never read by a decision)."""
+    data = dict(app.screening_checks or {})
+    data[key] = {"status": status, "flagged": flagged, "reason": reason[:160],
+                 "ran_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+    app.screening_checks = data  # reassign so the JSON column is seen as changed
+
+
+def collect_findings(db, app: Application, text: str, masked: str, on_check=None):
+    """Run the five checks one after another and record each one's result. Returns (findings, status).
+
+    Writes only display and bookkeeping fields (`screening_checks`, `doc_meta`, `shingles`, `person_key`);
+    findings are stored and decisions made later by `store_and_decide`. `on_check(key, state, count, reason)`
+    is called as each check finishes so a caller can show progress and commit.
+
+    A check that raises is recorded as failed and the others still run; the run is then `partial`. Only when
+    every check fails does the exception propagate (the pipeline sets `screening_status = "error"`).
+    """
     app.person_key = duplicates.person_key(app.candidate.email)
+    app.screening_checks = {}
     status = "ok"
-    findings: list[Finding] = []
-
-    try:
-        report = document.inspect(app.resume_path)
-        app.doc_meta = report.meta
-        findings += report.hidden
-    except Exception:
-        app.doc_meta = {}
-
     today = date.today()
-    findings += timeline.find_issues(text, today)
-    findings += skill_history.find_issues(text, today)
+    by_check: dict[str, list[Finding]] = {}
 
-    hashes = duplicates.shingle_hashes(masked)
-    app.shingles = hashes
-    findings += duplicates.find(db, app, hashes)
-    findings += duplicates.shared_contacts(db, app)
+    def finish(key: str, found: list, *, state: str | None = None, reason: str = "") -> None:
+        by_check[key] = found
+        st = state or ("flagged" if found else "passed")
+        _record(app, key, st, len(found), reason)
+        if on_check:
+            on_check(key, {"passed": "done", "not_run": "done", "failed": "failed"}.get(st, st), len(found), reason)
+
+    failures: list[Exception] = []
+
+    def fail(key: str, exc: Exception) -> None:
+        nonlocal status
+        status = "partial"
+        failures.append(exc)
+        finish(key, [], state="failed", reason=f"{type(exc).__name__}: {exc}")
 
     try:
-        findings += plausibility.plausibility_notes(masked, app.job.title)
-    except Exception:
-        status = "partial"
+        finish("timeline", timeline.find_issues(text, today))
+    except Exception as e:
+        fail("timeline", e)
+    try:
+        finish("skill_history", skill_history.find_issues(text, today))
+    except Exception as e:
+        fail("skill_history", e)
 
+    if app.resume_path.lower().endswith((".txt", ".md")):
+        app.doc_meta = {}
+        finish("document", [], state="not_run", reason="Plain-text file: there is no hidden text to find.")
+    else:
+        try:
+            report = document.inspect(app.resume_path)
+            app.doc_meta = report.meta
+            finish("document", list(report.hidden))
+        except Exception as e:
+            app.doc_meta = {}
+            fail("document", e)
+
+    try:
+        hashes = duplicates.shingle_hashes(masked)
+        app.shingles = hashes
+        finish("duplicates", duplicates.find(db, app, hashes) + duplicates.shared_contacts(db, app))
+    except Exception as e:
+        fail("duplicates", e)
+
+    try:
+        notes = plausibility.plausibility_notes(masked, app.job.title)
+        if not notes and not plausibility.available():
+            finish("plausibility", [], state="not_run", reason="AI notes are off: no AI key is set.")
+        else:
+            finish("plausibility", notes)
+    except Exception as e:
+        fail("plausibility", e)
+
+    if failures and not any(c.get("status") in ("passed", "flagged") for c in app.screening_checks.values()):
+        raise failures[0]
+
+    # Keep the order the findings have always been stored in.
+    findings = (by_check["document"] + by_check["timeline"] + by_check["skill_history"]
+                + by_check["duplicates"] + by_check["plausibility"])
+    return findings, status
+
+
+def mark_checks_unsaved(app: Application, reason: str) -> None:
+    """Turn every recorded passed/flagged check into failed (its findings were not stored). Never raises."""
+    try:
+        data = dict(app.screening_checks or {})
+        for key, rec in data.items():
+            if isinstance(rec, dict) and rec.get("status") in ("passed", "flagged"):
+                data[key] = {**rec, "status": "failed", "reason": reason[:160]}
+        app.screening_checks = data
+    except Exception:
+        pass
+
+
+def store_and_decide(db, app: Application, findings: list, status: str, text: str, min_words: int = 30) -> ScreeningResult:
+    """Store the findings, mirror duplicate pairs, apply the rejection rule. Does not commit."""
     word_count = len(text.split())
     if word_count < min_words:
         status = "skipped"
@@ -132,3 +205,59 @@ def run_screening(db, app: Application, text: str, masked: str, min_words: int =
     _audit(db, "screening_run", app.id,
            f"status={status} findings={len(findings)} factual={len(factual_kinds)}")
     return ScreeningResult(findings=findings, rejected=rejected, status=status)
+
+
+def run_screening(db, app: Application, text: str, masked: str, min_words: int = 30, on_check=None) -> ScreeningResult:
+    """Run every check, store the findings, and apply the rejection rule. Does not commit."""
+    findings, status = collect_findings(db, app, text, masked, on_check)
+    return store_and_decide(db, app, findings, status, text, min_words)
+
+
+def checks_summary(app: Application) -> dict:
+    """What the recruiter sees for screening: one row per check plus the overall outcome.
+
+    A check shows Passed only if it ran. Stored results are merged with the live findings, so marking an item as
+    checked lowers the open count and a mirror finding added later still shows. Applications screened before
+    per-check results were recorded show Not recorded (never Passed).
+    """
+    stored = app.screening_checks or {}
+    live: dict[str, list[int]] = {}
+    for f in app.findings:
+        c = live.setdefault(check_for_kind(f.kind), [0, 0])
+        c[0] += 1
+        if f.state == "open":
+            c[1] += 1
+    screened = app.screened_at is not None
+    rows = []
+    for key in CHECK_ORDER:
+        meta, rec = CHECKS[key], stored.get(key)
+        flagged, open_ = live.get(key, [0, 0])
+        reason = ""
+        ran_at = ""
+        if rec:
+            status = rec.get("status", "")
+            reason = rec.get("reason", "")
+            ran_at = rec.get("ran_at", "")
+            if status in ("passed", "flagged"):
+                status = "flagged" if flagged else "passed"
+        elif not screened:
+            status = "pending"
+        else:
+            status = "flagged" if flagged else "not_recorded"
+        rows.append({"key": key, "label": meta["label"], "explain": meta["explain"], "factual": meta["factual"],
+                     "status": status, "status_label": CHECK_STATUS_LABELS[status], "flagged": flagged,
+                     "open": open_, "reason": reason, "ran_at": ran_at})
+    open_total = sum(r["open"] for r in rows)
+    if app.decision_source == "screening" and app.rejection_state in ("awaiting_confirmation", "confirmed"):
+        outcome = "rejected"
+    elif not screened:
+        outcome = "error" if app.screening_status == "error" else "pending"
+    elif app.screening_status == "error":
+        outcome = "error"
+    elif open_total:
+        outcome = "items_to_verify"
+    else:
+        outcome = "clear"
+    labels = {"rejected": "Rejected automatically", "pending": "Screening not finished",
+              "error": "Screening could not run", "items_to_verify": "Items to verify", "clear": "Clear"}
+    return {"rows": rows, "outcome": outcome, "outcome_label": labels[outcome], "open_total": open_total}

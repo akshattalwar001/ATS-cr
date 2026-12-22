@@ -13,6 +13,7 @@ import secrets
 from collections import Counter
 from datetime import datetime, timezone
 
+from .. import ai_calls
 from ..db import SessionLocal
 from ..models import AuditLog, InterviewSession, InterviewTurn
 from .candidate_context import plan_competencies
@@ -38,24 +39,28 @@ def new_token() -> str:
 
 async def _run_preparation(company, role, difficulty, posting, context=None, competency="") -> dict:
     from .agents import preparation
-    return await preparation.run(company, role, difficulty, posting,
-                                 candidate_context=context, competency=competency)
+    with ai_calls.timed("interview_preparation"):
+        return await preparation.run(company, role, difficulty, posting,
+                                     candidate_context=context, competency=competency)
 
 
 async def _run_followup(question, company, role, difficulty, notes, posting, context=None, competency="") -> dict:
     from .agents import followup
-    return await followup.run(question, company, role, difficulty, notes, posting,
-                              candidate_context=context, competency=competency)
+    with ai_calls.timed("interview_followup"):
+        return await followup.run(question, company, role, difficulty, notes, posting,
+                                  candidate_context=context, competency=competency)
 
 
 async def _run_evaluation(question, answer, reference, difficulty, notes) -> dict:
     from .agents import evaluation
-    return await evaluation.run(question, answer, reference, difficulty, notes)
+    with ai_calls.timed("interview_evaluation"):
+        return await evaluation.run(question, answer, reference, difficulty, notes)
 
 
 async def _run_overall(company, role, difficulty, transcript) -> dict:
     from .agents import overall_evaluation
-    return await overall_evaluation.run(company, role, difficulty, transcript)
+    with ai_calls.timed("interview_overall"):
+        return await overall_evaluation.run(company, role, difficulty, transcript)
 
 
 def _now():

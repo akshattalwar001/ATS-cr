@@ -1,0 +1,39 @@
+<div class="card rise" style="--i:1">
+  <h2 style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">Resume
+    <span style="display:flex;gap:8px;align-items:center">
+      <span class="seg" role="group" aria-label="Resume view">
+        <a href="/recruiter/applications/{{ a.id }}?tab=resume" class="{{ 'on' if view == 'formatted' }}">Formatted</a>
+        <a href="/recruiter/applications/{{ a.id }}?tab=resume&amp;view=original" class="{{ 'on' if view == 'original' }}">Original</a>
+      </span>
+      <a class="btn sm" href="/recruiter/applications/{{ a.id }}/resume?download=1">Download file</a>
+    </span></h2>
+
+  {% if view == "original" %}
+    {% if a.resume_path.endswith(".pdf") %}
+    <iframe class="viewer" src="/recruiter/applications/{{ a.id }}/resume" title="Resume of {{ a.candidate.name }}"></iframe>
+    {% else %}
+    <div class="notice" style="margin-bottom:12px">This file type can't be previewed here. The text extracted from it is shown below; download the file to see the original.</div>
+    <pre class="txt">{{ a.resume_text or "Nothing was extracted." }}</pre>
+    {% endif %}
+  {% else %}
+    {% if not a.resume_text.strip() %}
+    <div class="notice">No text could be read from this file. Use Original, or download the file.</div>
+    {% else %}
+    {% if not formatted.complete %}<div class="notice" style="margin-bottom:16px">{{ formatted.note }} Nothing was removed or changed; the <a href="/recruiter/applications/{{ a.id }}?tab=resume&amp;view=original">original</a> is one click away.</div>{% endif %}
+    <div class="fmt-resume">
+      {% for s in formatted.sections %}
+      <section class="fmt-sec" id="sec-{{ s.key }}">
+        <h3>{{ s.label }}</h3>
+        {% for t in s.titles if s.key == "other" and s.titles|length %}{% if loop.first %}<p class="dim" style="font-size:12.5px;margin:0 0 6px">{{ s.titles|join(" · ") }}</p>{% endif %}{% endfor %}
+        {% for ln in s.lines %}<p>{{ ln }}</p>{% endfor %}
+        {% for e in s.entries %}
+        <div class="fmt-entry">
+          {% for ln in e.lines %}<p{% if ln.startswith(("-", "•", "*", "–", "·", "▪", "●", "◦")) %} class="b"{% endif %}>{{ ln }}</p>{% endfor %}
+        </div>
+        {% endfor %}
+      </section>
+      {% endfor %}
+    </div>
+    {% endif %}
+  {% endif %}
+</div>

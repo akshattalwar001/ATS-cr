@@ -1,0 +1,15 @@
+{
+  "name": "interview_questions",
+  "version": 1,
+  "description": "Synthetic postings and candidates for the question writers (spec 005 US1).",
+  "author": "evaluation bench",
+  "created_on": "2026-12-22",
+  "metrics": [
+    {
+      "name": "questions_with_contact_details",
+      "target": 0,
+      "direction": "max",
+      "tolerance": 0
+    }
+  ]
+}

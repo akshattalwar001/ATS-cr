@@ -29,10 +29,31 @@ only sees plain dicts, so it stays unit-testable without the network.
 """
 import base64
 import os
+import time
 
 import httpx
 
 GRAPH = "https://graph.microsoft.com/v1.0"
+RETRY_STATUSES = {429, 500, 502, 503, 504}
+_sleep = time.sleep  # replaced in tests
+
+
+def _get(c, url: str, *, attempts: int = 3, **kwargs):
+    """GET with retries for Graph's temporary errors (throttling, 5xx), honouring `Retry-After` up to 20 s.
+
+    Raises like `raise_for_status` once the attempts run out or on any other error status.
+    """
+    for i in range(attempts):
+        r = c.get(url, **kwargs)
+        if r.status_code not in RETRY_STATUSES or i == attempts - 1:
+            r.raise_for_status()
+            return r
+        try:
+            wait = float(r.headers.get("Retry-After", ""))
+        except ValueError:
+            wait = 2 ** (i + 1)
+        _sleep(max(0.0, min(wait, 20.0)))
+    return r
 
 
 def _cfg(name: str, default: str = "") -> str:
@@ -50,6 +71,31 @@ def mailbox() -> str:
 def mailbox_type() -> str:
     """"mailbox" (default, a real user/shared mailbox) or "group" (a Microsoft 365 Group)."""
     return _cfg("GRAPH_MAILBOX_TYPE", "mailbox").lower()
+
+
+def fetch_limit() -> int:
+    """How many items one fetch reads: unread messages for a mailbox, conversations for a group.
+
+    `GRAPH_FETCH_LIMIT`, default 100, kept between 1 and 500.
+    """
+    try:
+        n = int(_cfg("GRAPH_FETCH_LIMIT", "100"))
+    except ValueError:
+        n = 100
+    return max(1, min(n, 500))
+
+
+def _get_pages(c, url: str, params: dict, limit: int) -> list[dict]:
+    """GET a Graph collection, following `@odata.nextLink` until `limit` items or the end."""
+    items: list[dict] = []
+    params = {**params, "$top": str(min(limit, 50))}
+    while url and len(items) < limit:
+        r = _get(c, url, headers=_headers(), params=params)
+        body = r.json()
+        items.extend(body.get("value", []))
+        url = body.get("@odata.nextLink")
+        params = None  # the next link already carries the query
+    return items[:limit]
 
 
 def graph_configured() -> bool:
@@ -167,21 +213,19 @@ def normalize_message(raw: dict) -> dict:
     }
 
 
-def list_unread(top: int = 25) -> list[dict]:
-    """Unread messages in the hiring mailbox inbox, newest first (normalized)."""
+def list_unread(top: int | None = None) -> list[dict]:
+    """Unread messages in the hiring mailbox inbox, newest first (normalized). At most `fetch_limit()`."""
+    top = top or fetch_limit()
     if mailbox_type() == "group":
         return _list_group_posts(top)
     url = f"{GRAPH}/users/{mailbox()}/mailFolders/inbox/messages"
     params = {
         "$filter": "isRead eq false",
-        "$top": str(top),
         "$orderby": "receivedDateTime desc",
         "$select": "id,subject,from,receivedDateTime,hasAttachments",
     }
     with httpx.Client(timeout=30) as c:
-        r = c.get(url, headers=_headers(), params=params)
-        r.raise_for_status()
-        return [normalize_message(m) for m in r.json().get("value", [])]
+        return [normalize_message(m) for m in _get_pages(c, url, params, top)]
 
 
 def download_attachments(message_id: str) -> list[dict]:
@@ -191,8 +235,7 @@ def download_attachments(message_id: str) -> list[dict]:
     url = f"{GRAPH}/users/{mailbox()}/messages/{message_id}/attachments"
     out = []
     with httpx.Client(timeout=60) as c:
-        r = c.get(url, headers=_headers())
-        r.raise_for_status()
+        r = _get(c, url, headers=_headers())
         for a in r.json().get("value", []):
             if a.get("@odata.type", "").endswith("fileAttachment") and a.get("contentBytes"):
                 out.append({"name": a.get("name", ""), "bytes": base64.b64decode(a["contentBytes"])})
@@ -251,8 +294,7 @@ def _resolve_group_id() -> str:
     params = {"$filter": f"mail eq '{addr}'", "$select": "id", "$count": "true"}
     headers = {**_headers(), "ConsistencyLevel": "eventual"}
     with httpx.Client(timeout=30) as c:
-        r = c.get(url, headers=headers, params=params)
-        r.raise_for_status()
+        r = _get(c, url, headers=headers, params=params)
         items = r.json().get("value", [])
     if not items:
         raise RuntimeError(f"No Microsoft 365 Group found with mail '{addr}'.")
@@ -279,7 +321,7 @@ def _normalize_group_post(thread_id: str, topic: str, post: dict) -> dict:
     }
 
 
-def _list_group_posts(top: int = 25) -> list[dict]:
+def _list_group_posts(top: int = 100) -> list[dict]:
     """Recent posts across all threads in the Group's conversations, newest first.
 
     Groups have no per-post read state in Graph, so (unlike ``list_unread`` for a
@@ -289,11 +331,9 @@ def _list_group_posts(top: int = 25) -> list[dict]:
     """
     gid = _resolve_group_id()
     url = f"{GRAPH}/groups/{gid}/threads"
-    params = {"$expand": "posts", "$top": str(top), "$orderby": "lastDeliveredDateTime desc"}
+    params = {"$expand": "posts", "$orderby": "lastDeliveredDateTime desc"}
     with httpx.Client(timeout=30) as c:
-        r = c.get(url, headers=_headers(), params=params)
-        r.raise_for_status()
-        threads = r.json().get("value", [])
+        threads = _get_pages(c, url, params, top)
     out = []
     for t in threads:
         topic = t.get("topic") or ""
@@ -308,8 +348,7 @@ def _download_group_attachments(message_id: str) -> list[dict]:
     url = f"{GRAPH}/groups/{_resolve_group_id()}/threads/{thread_id}/posts/{post_id}/attachments"
     out = []
     with httpx.Client(timeout=60) as c:
-        r = c.get(url, headers=_headers())
-        r.raise_for_status()
+        r = _get(c, url, headers=_headers())
         for a in r.json().get("value", []):
             if a.get("@odata.type", "").endswith("fileAttachment") and a.get("contentBytes"):
                 out.append({"name": a.get("name", ""), "bytes": base64.b64decode(a["contentBytes"])})

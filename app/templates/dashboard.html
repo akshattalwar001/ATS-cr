@@ -8,7 +8,7 @@
       <input type="hidden" name="confirm" value="">
       <button class="btn ghost" type="submit">Reset to demo data</button>
     </form>
-    <form id="fetchForm" method="post" action="/recruiter/fetch-email" style="display:inline">
+    <form method="post" action="/recruiter/fetch-email" style="display:inline">
       <button class="btn" type="submit">Fetch email resumes</button>
     </form>
     <a class="btn primary" href="/recruiter/jobs/new">New job</a>
@@ -63,6 +63,7 @@
   <div class="stat rise" style="--i:2"><span class="eyebrow">Need your review</span><b style="color:var(--warn)">{{ stats.values()|sum(attribute='to_review') }}</b></div>
   <div class="stat rise" style="--i:3"><span class="eyebrow">Reject queue</span><b style="color:var(--bad)">{{ stats.values()|sum(attribute='reject_queue') }}</b></div>
   <a class="stat rise" style="--i:4;display:block" href="/recruiter/shortlisted"><span class="eyebrow">Shortlisted</span><b style="color:var(--ok)">{{ shortlisted_total }}</b>{% if shortlisted_unconfirmed %}<small class="mut">{{ shortlisted_unconfirmed }} by the system, not confirmed</small>{% endif %}</a>
+  <a class="stat rise" style="--i:5;display:block" href="/recruiter/quality"><span class="eyebrow">Quality</span><b>Overturns</b><small class="mut">How often you overturn automatic decisions</small></a>
   <div class="stat rise" style="--i:5"><span class="eyebrow">Open roles</span><b>{{ jobs|selectattr('is_open')|list|length }}</b></div>
 </div>
 
@@ -87,71 +88,4 @@
 </div>
 <p class="dim rise" style="--i:6;margin-top:16px;font-size:13px">Claude scoring: {{ "API key found." if llm_ok else "no API key set, so jobs use rules only." }}</p>
 
-<div id="fetchOverlay" aria-hidden="true">
-  <div class="fo-card">
-    <svg class="fo-ring" viewBox="0 0 120 120" width="120" height="120">
-      <circle class="fo-track" cx="60" cy="60" r="52"/>
-      <circle class="fo-prog" cx="60" cy="60" r="52"/>
-    </svg>
-    <div class="fo-pct"><span id="foNum">0</span><small>%</small></div>
-    <div class="fo-label">Checking the mailbox…</div>
-  </div>
-</div>
-
-<style>
-#fetchOverlay{position:fixed;inset:0;z-index:50;display:none;place-items:center;
-  background:color-mix(in srgb, var(--bg) 72%, transparent);backdrop-filter:blur(4px)}
-#fetchOverlay.on{display:grid;animation:foFade .25s var(--ease, ease)}
-@keyframes foFade{from{opacity:0}to{opacity:1}}
-.fo-card{position:relative;display:grid;place-items:center;gap:6px;
-  width:200px;height:200px;border:1px solid var(--line);border-radius:20px;
-  background:var(--bg);box-shadow:0 20px 60px rgba(0,0,0,.25)}
-.fo-ring{position:absolute;top:28px;transform:rotate(-90deg)}
-.fo-track{fill:none;stroke:var(--line);stroke-width:8}
-.fo-prog{fill:none;stroke:var(--acc);stroke-width:8;stroke-linecap:round;
-  stroke-dasharray:326.73;stroke-dashoffset:326.73;transition:stroke-dashoffset .12s linear}
-.fo-pct{position:absolute;top:70px;font:600 34px/1 var(--sans);color:var(--tx)}
-.fo-pct small{font-size:16px;color:var(--mut);margin-left:2px}
-.fo-label{position:absolute;bottom:26px;font-size:13px;color:var(--mut)}
-</style>
-
-<script>
-(function(){
-  var form=document.getElementById('fetchForm');
-  if(!form)return;
-  var C=326.73;                       // circumference of r=52
-  form.addEventListener('submit',function(e){
-    e.preventDefault();               // take over so we control when it hits 100%
-    var ov=document.getElementById('fetchOverlay');
-    var num=document.getElementById('foNum');
-    var prog=document.querySelector('.fo-prog');
-    form.querySelector('button').disabled=true;
-    ov.classList.add('on');ov.setAttribute('aria-hidden','false');
-
-    var shown=0,done=false,finalUrl=null;
-    var start=null,cap=90,tau=11000;  // slow decelerating creep toward 90% while we wait
-    function draw(p){
-      shown=Math.max(shown,p);        // monotonic: the number can only ever go up
-      num.textContent=Math.round(shown);
-      prog.style.strokeDashoffset=C*(1-shown/100);
-    }
-    function frame(ts){
-      if(start===null)start=ts;
-      if(done){                       // server answered: ease the last stretch up to 100
-        draw(shown+(100-shown)*0.12);
-        if(shown>99.5){num.textContent=100;prog.style.strokeDashoffset=0;
-                       setTimeout(function(){window.location=finalUrl;},250);return;}
-      }else{
-        draw(cap*(1-Math.exp(-(ts-start)/tau)));       // fast-ish at first, then crawls
-      }
-      requestAnimationFrame(frame);
-    }
-    requestAnimationFrame(frame);
-
-    fetch(form.action,{method:'POST',headers:{'X-Requested-With':'fetch'}})
-      .then(function(r){finalUrl=r.url;done=true;})    // r.url = final /recruiter?fetched=... after the redirect
-      .catch(function(){finalUrl='/recruiter';done=true;});
-  });
-})();
-</script>
 {% endblock %}

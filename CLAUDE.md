@@ -28,6 +28,7 @@ This is how the product is used end to end. Each step names the code that implem
 4. **Recruiter decides** on the candidate page `/recruiter/applications/{id}` (`POST .../decide`), which sets the human `status`.
 5. **AI interview (optional):** on a candidate's page the recruiter clicks **Set up** to create an interview, then **Send invitation** (on the candidate page or the interview report). The candidate gets a private link `/interview/{token}`, agrees to a notice, and answers questions. The recruiter reads the report at `/recruiter/interviews/{id}`.
 6. **Audit:** every scoring run, screening run, decision, rejection notice, finding check, resume view, fetch, invitation and deletion is written to `AuditLog`, shown at `/recruiter/audit`.
+7. **Quality:** `/recruiter/quality` shows how often recruiters confirm or overturn automatic shortlists and screening rejections, and how often each AI step fails, is rate-limited or is slow (from `AICall`). Counts and rates only.
 
 ## Commands
 
@@ -60,6 +61,14 @@ python -m app.email_intake send-test you@yourcompany.com  # one test email, need
 
 # Optional voice for AI interviews: separate process, needs a CUDA GPU, serves 127.0.0.1:8001
 python ai_interview/mock_interviewer/model_server.py
+
+# Evaluation bench (specs/005): calls the REAL models and costs money; not part of pytest
+python -m evals run interview_grader --estimate-only   # calls and cost, no model called
+python -m evals run interview_grader --sample 10       # report in evals/reports/
+python -m evals run all                                # every set; stops above EVAL_SPEND_LIMIT_USD
+python -m evals baseline accept <run_id>               # later runs are compared with this one
+python -m evals cases check                            # validate datasets, no model calls
+python -m evals judges check                           # judge self-check on control cases
 ```
 
 There is no build or lint step and no frontend bundler. After changing `app/static/style.css`, bump the `?v=` number in `app/templates/_head.html`, or browsers keep the old stylesheet.
@@ -73,10 +82,11 @@ There is no build or lint step and no frontend bundler. After changing `app/stat
 | `DATABASE_URL` | SQLite by default (`ats.db`); `postgres://` URLs are rewritten to the `psycopg` driver |
 | `GROQ_API_KEY`, `ATS_GROQ_MODEL` | AI resume review, and the interview agents by default |
 | `ANTHROPIC_API_KEY` | Optional LLM score per job (`use_llm`); interview agents when `INTERVIEW_LLM_PROVIDER=claude` |
-| `GRAPH_*`, `INTAKE_MAILBOX` | Microsoft Graph mailbox access for intake and invitations |
+| `GRAPH_*`, `INTAKE_MAILBOX` | Microsoft Graph mailbox access for intake and invitations; `GRAPH_FETCH_LIMIT` (default 100, 1–500) caps how many unread messages, or latest group conversations, one fetch reads |
 | `INVITE_SEND` | `1` sends every candidate email (interview invitations and rejection notices) through Graph; otherwise they are written to `outbox/` |
 | `PUBLIC_BASE_URL` | Base of the interview link in invitation emails |
 | `MODEL_SERVER_URL` | Speech server for interview voice (default `http://127.0.0.1:8001`) |
+| `EVAL_SPEND_LIMIT_USD`, `EVAL_CONCURRENCY`, `EVAL_JUDGE_MODEL` | Evaluation bench: spend limit per run (default 5), parallel AI calls (default 3), judge model |
 
 ## Architecture
 
@@ -96,11 +106,24 @@ app/
   screening/         Resume integrity screening (see below)
   shortlisting.py    Automatic shortlisting: qualifies(), apply(), confirm(), overturn()
   graph_client.py    All live Microsoft Graph / MSAL calls
+  ai_calls.py        record(): one AICall row per AI call (outcome and duration, never text); never raises
+  quality.py         Data for /recruiter/quality
   interview/         AI interviews (see below)
   templates/, static/
 ai_interview/        Docs, ADRs and the voice server from the original standalone app
+evals/               Evaluation bench (spec 005): datasets/, sets/, judges/, controls/, baselines/, reports/ (git-ignored)
 tests/
 ```
+
+### Evaluation bench (`evals/`)
+
+- Run on demand with `python -m evals`; `pytest.ini` collects only `tests/`, so the offline suite never calls a model. The harness's own logic is tested offline in `tests/test_evals_*.py`.
+- `evals.isolation.isolate()` points `DATABASE_URL` and `UPLOAD_DIR` at a temporary folder before `app` is imported, so a run never touches `ats.db`. Sets that need the pipeline call `pipeline.process_application` there.
+- Datasets are synthetic only. The loader refuses real-looking emails (anything but example.com/.org/.net or .test) and phone numbers outside 555-0100–0199. Every case has an expected outcome known from how it was built (`source: "construction"`) and a `basis`. There is no human labelling yet.
+- Sets call the product's own functions with the same masking: Evaluation/Preparation/Follow-up/Overall agents, `generate_review`, `llm_score`, `process_application`. Interview grading stays resume-blind.
+- AI judges (`evals/judges/*.md`) are unverified: their metrics are shown but never decide pass or fail. `judges check` measures control-case accuracy, repeat consistency and flip rate.
+- Each report records models, prompt fingerprints (hash of the prompt-building function) and dataset versions, and compares every metric with the accepted baseline.
+- Rebuild a dataset with its `build.py` (for example `python evals/datasets/interview_grader/build.py`).
 
 ### Scoring pipeline
 
@@ -161,7 +184,7 @@ Runs in `pipeline.process_application` after screening, in a savepoint, so a fai
   - **Follow-up:** each next question, from the previous question. It never sees answers.
   - **Evaluation:** marks 3–6 criteria met or not met. Score and verdict are computed in Python.
   - **Overall:** writes the report text. The tally, average and readiness band are computed in Python.
-- **Question sources:** only the job posting and, when personalised, masked resume snippets; there are no web lookups. The posting decides what is tested; the resume sets the scenario. Evaluation and Overall never receive the posting or any resume text.
+- **Question sources:** only the job posting and, when personalised, masked resume snippets; there are no web lookups. The posting decides what is tested; the resume sets the scenario. Evaluation and Overall never receive the posting or any resume text. A verification assessment step (planned) may receive one masked snippet plus the answer to the question written from it, never the posting, and never affects a score, verdict, tally or readiness band; its output is for recruiters only.
 - **Difficulty:** set per job (`Job.interview_difficulty`, default `medium`) and copied onto the interview when it is created. `interview_create` ignores any posted `difficulty`, so every candidate for a job gets the same tier. The tier's fixed `DIFFICULTY_RUBRIC` text goes to Preparation, Follow-up and Evaluation.
 - **`candidate_context.py`:**
   - `build_context` returns up to 6 masked snippets of at most 300 characters each. Sensitive sections and bare skills lines are dropped.
@@ -183,6 +206,7 @@ Runs in `pipeline.process_application` after screening, in a savepoint, so a fai
 - **`Application`:** `auto_status` is the machine suggestion and `status` is the decision, kept separate on purpose. `status` is set by a recruiter, by integrity screening when it rejects automatically, or by automatic shortlisting when it shortlists (each recorded as automated, overturnable by a recruiter).
 - **`InterviewSession` / `InterviewTurn`:** interview state; deleted along with their application.
 - **`AuditLog`:** append-only.
+- **`AICall`:** one AI call (step, outcome, duration); no prompt or resume text. Pruned after 180 days at startup. Written only by `ai_calls.record()`.
 
 There is no migrations framework. `_ensure_schema` in `main.py` runs best-effort `ALTER TABLE ... ADD COLUMN` on startup, so add a line there for every new column.
 
@@ -192,9 +216,13 @@ There is no migrations framework. `_ensure_schema` in `main.py` runs best-effort
 - `llm_score()` and `generate_review()` fail silently (`None` / `""`); a third-party outage must never block scoring.
 - `auto_status` and `status` stay separate. Only two automated processes may set `status`: resume integrity screening, only to `rejected`, from factual findings (never from an AI plausibility note alone); and automatic shortlisting, only to `shortlisted`, when the score is at or above the job's shortlist threshold with no missed knockout, no near-empty text and no integrity finding of any kind, and the job's setting is on. Integrity rejection wins. Every automated decision is marked as automated, audited, shown to the recruiter, and can be overturned by a recruiter, after which the system never makes it again. A person's decision or a confirmed automated decision is never changed by the system. An automatic shortlist never emails or invites the candidate.
 - A knockout miss or near-empty resume goes to review, never to reject, except that integrity screening's hidden-text finding still rejects a near-empty resume.
-- Interview grading (Evaluation, Overall) stays resume-blind.
+- Interview grading (Evaluation, Overall) stays resume-blind. Only the verification assessment step may see resume text (one masked snippet per question), and it never changes a grade.
 - Interview difficulty comes from the job, not the interview form, so candidates for one job share a tier.
 - `ats.db`, `uploads/`, `outbox/`, `.env` and `.graph_token_cache.json` hold personal data or secrets and stay out of version control.
+
+## Feature workflow
+
+Every new feature or behaviour change goes through the full Spec Kit cycle by invoking the `build-feature` skill (`.claude/skills/build-feature/`). The cycle runs specify, clarify, plan, tasks, analyze, implement, test, converge, then docs, with gates between phases. Specs live in `specs/NNN-name/`. Typo fixes, refactors with no behaviour change, dependency bumps and bug fixes that restore already-specified behaviour are exempt.
 
 ## Conventions
 

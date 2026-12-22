@@ -1,0 +1,21 @@
+{
+  "name": "llm_score",
+  "version": 1,
+  "description": "Synthetic resumes with intended score bands for the second-opinion score (spec 005 US4).",
+  "author": "evaluation bench",
+  "created_on": "2026-12-22",
+  "metrics": [
+    {
+      "name": "share_in_band",
+      "target": 0.7,
+      "direction": "min",
+      "tolerance": 0.05
+    },
+    {
+      "name": "unreadable_rate",
+      "target": 0.05,
+      "direction": "max",
+      "tolerance": 0.05
+    }
+  ]
+}

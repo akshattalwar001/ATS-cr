@@ -34,6 +34,9 @@ class Job(Base):
     interview_difficulty: Mapped[str] = mapped_column(String(10), default="medium")  # easy, medium, hard
     # Automatic shortlisting (app/shortlisting.py): on by default, switch off per job.
     auto_shortlist: Mapped[bool] = mapped_column(Boolean, default=True)
+    # AI interview extras (specs/003-ats-v1-product-scope). Copied onto each interview when it is created.
+    proctoring_level: Mapped[str] = mapped_column(String(10), default="standard")  # off, standard, strict
+    verification_questions: Mapped[int] = mapped_column(Integer, default=2)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     applications: Mapped[list["Application"]] = relationship(back_populates="job", cascade="all, delete-orphan")
 
@@ -95,6 +98,11 @@ class Application(Base):
     findings: Mapped[list["ScreeningFinding"]] = relationship(
         back_populates="application", cascade="all, delete-orphan",
         foreign_keys="ScreeningFinding.application_id")
+    # Per-check screening result: {check: {status, flagged, reason, ran_at}}. See screening.base.CHECKS.
+    screening_checks: Mapped[dict] = mapped_column(JSON, default=dict)
+    # Live processing state, display only: {stage: {state, count, reason, at}}. See app/progress.py.
+    pipeline: Mapped[dict] = mapped_column(JSON, default=dict)
+    processing_run_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class ScreeningFinding(Base):
@@ -117,6 +125,21 @@ class ScreeningFinding(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     application: Mapped[Application] = relationship(back_populates="findings", foreign_keys=[application_id])
     related_application: Mapped[Application | None] = relationship(foreign_keys=[related_application_id])
+
+
+class ProcessingRun(Base):
+    """One mailbox fetch. The run page polls this to show real progress."""
+    __tablename__ = "processing_runs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(20), default="mailbox")
+    status: Mapped[str] = mapped_column(String(12), default="running")  # running, done, failed ("stalled" is computed)
+    started_by: Mapped[str] = mapped_column(String(255), default="")
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    retrieve: Mapped[dict] = mapped_column(JSON, default=dict)  # {state, found, downloaded, error}
+    items: Mapped[list] = mapped_column(JSON, default=list)  # one entry per message
+    tally: Mapped[dict] = mapped_column(JSON, default=dict)
 
 
 class InterviewSession(Base):
@@ -148,6 +171,16 @@ class InterviewSession(Base):
     invited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     invited_to: Mapped[str] = mapped_column(String(255), default="")
     invite_mode: Mapped[str] = mapped_column(String(10), default="")  # "sent" or "dry_run"
+    # Proctoring and verification (specs/003-ats-v1-product-scope). Empty level = interview from before V1.
+    proctoring_level: Mapped[str] = mapped_column(String(10), default="")  # "", off, standard, strict
+    verification_planned: Mapped[int] = mapped_column(Integer, default=0)
+    verification_note: Mapped[str] = mapped_column(String(200), default="")
+    proctoring_consent_text: Mapped[str] = mapped_column(Text, default="")
+    proctoring_consented_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    proctoring_waived_by: Mapped[str] = mapped_column(String(255), default="")
+    proctoring_waiver_reason: Mapped[str] = mapped_column(String(300), default="")
+    integrity_rating: Mapped[str] = mapped_column(String(20), default="")
+    integrity_score: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -155,6 +188,8 @@ class InterviewSession(Base):
     job: Mapped[Job | None] = relationship()
     turns: Mapped[list["InterviewTurn"]] = relationship(back_populates="session", cascade="all, delete-orphan",
                                                         order_by="InterviewTurn.number")
+    proctor_events: Mapped[list["ProctorEvent"]] = relationship(
+        back_populates="session", cascade="all, delete-orphan", order_by="ProctorEvent.id")
 
 
 class InterviewTurn(Base):
@@ -169,7 +204,27 @@ class InterviewTurn(Base):
     feedback: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     # Follow-up question generated while the candidate is still answering this one.
     next_question: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # skill (default) or verification. A verification turn tests one masked resume claim; recruiter-only data.
+    kind: Mapped[str] = mapped_column(String(15), default="skill")
+    claim: Mapped[str] = mapped_column(Text, default="")
+    verification: Mapped[dict | None] = mapped_column(JSON, nullable=True)  # {result, reason}
     session: Mapped[InterviewSession] = relationship(back_populates="turns")
+
+
+class ProctorEvent(Base):
+    """One monitored occurrence during an interview. Advisory only: never read by grading."""
+    __tablename__ = "proctor_events"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    session_id: Mapped[int] = mapped_column(ForeignKey("interview_sessions.id"), index=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    kind: Mapped[str] = mapped_column(String(24))
+    turn_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    technical: Mapped[bool] = mapped_column(Boolean, default=False)
+    weight: Mapped[int] = mapped_column(Integer, default=0)
+    detail: Mapped[dict] = mapped_column(JSON, default=dict)
+    snapshot_path: Mapped[str] = mapped_column(String(500), default="")
+    session: Mapped[InterviewSession] = relationship(back_populates="proctor_events")
 
 
 class AuditLog(Base):
@@ -180,3 +235,17 @@ class AuditLog(Base):
     action: Mapped[str] = mapped_column(String(100))
     application_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     detail: Mapped[str] = mapped_column(Text, default="")
+
+
+class AICall(Base):
+    """One AI call made by the product (specs/005). Holds no prompt, response or resume text.
+
+    Operational telemetry for the recruiter quality view; pruned after 180 days, unlike AuditLog.
+    """
+    __tablename__ = "ai_call"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
+    step: Mapped[str] = mapped_column(String(40))  # see app.ai_calls.STEPS
+    outcome: Mapped[str] = mapped_column(String(20))  # see app.ai_calls.OUTCOMES
+    duration_ms: Mapped[int] = mapped_column(Integer, default=0)
+    application_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # no FK: deleting an application never fails on telemetry
