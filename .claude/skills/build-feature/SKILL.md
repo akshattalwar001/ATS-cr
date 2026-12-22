@@ -70,6 +70,19 @@ tool in step with it.
 Run the phases in this order. After each phase, confirm its "Done When" items were met before moving
 on, then give the user one line saying what was produced and which phase is next.
 
+### Review gate (after Specify, Plan, Checklist and Tasks)
+The user reviews every generated document before the cycle moves on. After each of those phases:
+1. **Show it.** Open the main file in the app's file pane (`mcp__ccd_view__show_pane`, loaded with
+   ToolSearch if it is deferred): `spec.md` after Specify, `plan.md` after Plan, the new checklist
+   after Checklist, `tasks.md` after Tasks. If the pane can't be opened, give the file as a clickable
+   link instead. Then write a short summary in chat: what it contains, the key decisions or defaults
+   it took, and any other files the phase produced (e.g. `research.md`, `contracts/`).
+2. **Ask.** One question with `AskUserQuestion`: "Approve <file> and move on to <next phase>?" with
+   the options **Approve** and **Request changes**.
+3. **Wait.** Do not start the next phase until the user picks Approve. On Request changes (or any
+   comments), edit the document, show it again and ask again. Repeat until approved.
+4. Record the approval in one line in chat ("spec.md approved") and continue.
+
 ### Phase A: Constitution check (before Specify)
 - Read `.specify/memory/constitution.md` and `CLAUDE.md`.
 - If the request would break a principle, for example letting an AI note change a decision, sending
@@ -83,6 +96,7 @@ on, then give the user one line saying what was produced and which phase is next
   conversation.
 - Output: `specs/<NNN>-<name>/spec.md` and `checklists/requirements.md`, with
   `.specify/feature.json` updated.
+- Then run the **review gate** for `spec.md`.
 
 ### Phase 3: Clarify, using `speckit-clarify`
 - Always run it. It asks the user up to 5 targeted questions and writes the answers into the spec.
@@ -93,14 +107,17 @@ on, then give the user one line saying what was produced and which phase is next
 - Output: `plan.md`, `research.md`, `data-model.md`, `contracts/`, `quickstart.md`.
 - The plan's Constitution Check must pass. If it fails without a justification the user accepts, go
   back to Phase A.
+- Then run the **review gate** for `plan.md`.
 
 ### Phase 4b: Checklist, using `speckit-checklist` (when it adds value)
 - Run it when the feature touches security, privacy, candidate data, automated decisions, AI calls or
   a legal or compliance area. In this ATS that is most features.
 - Otherwise note that it was skipped and why.
+- When it runs, run the **review gate** for the checklist it wrote.
 
 ### Phase 5: Tasks, using `speckit-tasks`
 - Output: `tasks.md`, dependency-ordered and grouped by user story.
+- Then run the **review gate** for `tasks.md`.
 
 ### Phase 6: Analyze, using `speckit-analyze`
 - This is a **quality gate**. It reads the artifacts and changes nothing.
@@ -148,8 +165,9 @@ on, then give the user one line saying what was produced and which phase is next
   them and run one cycle each.
 - **Keep decisions in the artifacts, not only in chat.** If the user decides something mid-way, write
   it into the spec or plan before acting on it.
-- **The user stops the workflow only at gates.** These are clarify answers, constitution conflicts,
-  CRITICAL or HIGH analyze findings, failing tests that need a decision, and the end. Between gates,
+- **The user stops the workflow only at gates.** These are the review gates (spec, plan, checklist,
+  tasks), clarify answers, constitution conflicts, CRITICAL or HIGH analyze findings, failing tests
+  that need a decision, and the end. Between gates,
   keep going without asking "shall I continue?".
 - **Git:**
   - Committing a finished cycle is automatic: once the spec's Status is `Implemented`, the project's
