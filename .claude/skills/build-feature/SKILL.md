@@ -152,9 +152,12 @@ on, then give the user one line saying what was produced and which phase is next
   CRITICAL or HIGH analyze findings, failing tests that need a decision, and the end. Between gates,
   keep going without asking "shall I continue?".
 - **Git:**
-  - Do not commit, push, create branches or open pull requests unless the user asks.
-  - When the user asks for a commit, prefer one commit per phase group: spec artifacts, then each
-    user story's implementation.
+  - Committing a finished cycle is automatic: once the spec's Status is `Implemented`, the project's
+    Stop hook (`.claude/hooks/spec_commit_check.py`) has a subagent commit that feature's files,
+    then you ask the user whether to push. Follow the hook's instructions; push only on a yes.
+  - Otherwise do not commit, push, create branches or open pull requests unless the user asks.
+  - When the user asks for a commit mid-cycle, prefer one commit per phase group: spec artifacts,
+    then each user story's implementation.
 - **Hooks:** each `speckit-*` skill handles `.specify/extensions.yml` hooks itself. Do not skip its
   hook steps.
 

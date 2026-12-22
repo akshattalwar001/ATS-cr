@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/spec_commit_check.py\"",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}
