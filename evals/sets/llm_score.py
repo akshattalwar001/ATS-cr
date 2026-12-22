@@ -38,7 +38,7 @@ class LlmScoreSet:
     def fingerprints(self) -> dict:
         from app import llm
         from ..fingerprint import fingerprint
-        return {"llm_score": {"model": llm.MODEL, "fingerprint": fingerprint(llm.llm_score, llm.MODEL)}}
+        return {"llm_score": {"model": llm.MODEL, "fingerprint": fingerprint(llm._llm_score, llm.MODEL)}}
 
     async def run(self, cases, opts, ctx) -> SetResult:
         from app import llm
@@ -52,7 +52,8 @@ class LlmScoreSet:
         async def one(c):
             job = job_ns(c.input["job"])
             masked = masked_text(c)
-            scores = [await ctx.call(llm.llm_score, masked, job) for _ in range(opts.repeats)]
+            with ctx.case(c):
+                scores = [await ctx.call(llm.llm_score, masked, job) for _ in range(opts.repeats)]
             return {"scores": [s["score"] for s in scores if s], "rule": rule_score(masked, job)["score"]}
         outs = await ctx.each(cases, one)
         after = _outcome_counts()

@@ -69,6 +69,9 @@ python -m evals run all                                # every set; stops above 
 python -m evals baseline accept <run_id>               # later runs are compared with this one
 python -m evals cases check                            # validate datasets, no model calls
 python -m evals judges check                           # judge self-check on control cases
+
+# Tracing (specs/006): local Phoenix UI at http://localhost:6006; then set ATS_TRACING_ENDPOINT in .env
+docker run -d --name ats-phoenix -p 127.0.0.1:6006:6006 -e PHOENIX_ENABLE_AUTH=false arizephoenix/phoenix:latest
 ```
 
 There is no build or lint step and no frontend bundler. After changing `app/static/style.css`, bump the `?v=` number in `app/templates/_head.html`, or browsers keep the old stylesheet.
@@ -86,10 +89,25 @@ There is no build or lint step and no frontend bundler. After changing `app/stat
 | `INVITE_SEND` | `1` sends every candidate email (interview invitations and rejection notices) through Graph; otherwise they are written to `outbox/` |
 | `PUBLIC_BASE_URL` | Base of the interview link in invitation emails |
 | `MODEL_SERVER_URL` | Speech server for interview voice (default `http://127.0.0.1:8001`) |
+| `ATS_TRACING_ENDPOINT`, `ATS_TRACING_CONTENT`, `ATS_TRACING_SERVICE` | Tracing: OTLP/HTTP URL of the viewer (off when unset; Phoenix `http://localhost:6006/v1/traces`, Jaeger `http://localhost:4318/v1/traces`), opt-in masked prompt/response recording, service and Phoenix project name (default `ats`) |
+| `ATS_PHOENIX_URL`, `PHOENIX_API_KEY` | Phoenix's own screens (specs/007): eval datasets/experiments and trace annotations; off when unset. API key only if Phoenix login is on |
 | `EVAL_SPEND_LIMIT_USD`, `EVAL_CONCURRENCY`, `EVAL_JUDGE_MODEL` | Evaluation bench: spend limit per run (default 5), parallel AI calls (default 3), judge model |
 
 ## Architecture
 
+
+### Tracing (`app/tracing.py`, specs/006)
+
+- The only module that imports OpenTelemetry (a test enforces it). Span and `gen_ai.*` attribute names live there, so renames are one-file edits.
+- Traces: one per processed application (`ats.process_application` with `ats.stage.*`, `ats.check.*` and AI spans), per interview step (`ats.interview.*`) and per evaluation case (`ats.eval.case`, labelled with set, case id, run id and result).
+- Off unless `ATS_TRACING_ENDPOINT` is set. Background batch export: a down viewer drops traces and never slows or changes the pipeline. `ai_calls.record()` feeds both the Quality page and the span outcome. Content only with `ATS_TRACING_CONTENT=1`, masked text only.
+
+### Phoenix screens (`app/phoenix_ui.py`, specs/007)
+
+- The only module that imports `phoenix.client`; optional and Phoenix-specific (tracing stays neutral in `app/tracing.py`). Off unless `ATS_PHOENIX_URL` is set; failures are reported, never raised.
+- **Datasets/Experiments**: each eval set and dataset version is a dataset `ats-eval-<set>-v<version>`; each bench run is an experiment named by its run id, one row per case (result, reason, per-case metrics, link to the case trace). The report prints the experiment link.
+- **Annotations**: "eval result" on each eval case trace; "recruiter decision" (HUMAN, confirmed/overturned, kind, new status; no names or notes) on an application's latest trace when a recruiter confirms or overturns an automatic shortlist or rejection. `Application.trace_id`/`trace_span_id` hold that trace.
+- **Sessions/Projects**: `session.id` groups traces per application and per interview; the bench traces go to project `ats-evals`, the app to `ats`.
 
 ### Evaluation bench (`evals/`)
 
@@ -164,5 +182,6 @@ Every new feature or behaviour change goes through the full Spec Kit cycle by in
 ## Conventions
 
 - Keep live network calls (Graph, LLMs, speech server) behind thin modules so tests can stub them; new tests must run offline.
+- Only `app/tracing.py` imports OpenTelemetry; other code calls its functions.
 - Record user-visible actions with `audit()`.
 - Pages are server-rendered Jinja2 using the shared stylesheet; there is no client-side framework.

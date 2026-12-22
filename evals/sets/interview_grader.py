@@ -53,7 +53,8 @@ class InterviewGrader:
 
         async def one(job):
             c, t, _ = job
-            return await self._grade(ctx, c, t)
+            with ctx.case(c):
+                return await self._grade(ctx, c, t)
 
         outs = await ctx.each(jobs, one)
         by_case: dict[str, dict[str, list[dict]]] = defaultdict(lambda: defaultdict(list))

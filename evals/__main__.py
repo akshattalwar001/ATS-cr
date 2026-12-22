@@ -10,6 +10,7 @@ Exit codes: 0 success, 1 a set failed or regressed, 2 usage or data error, 3 sto
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 
 from . import datasets as ds
@@ -61,6 +62,9 @@ def cmd_run(a) -> int:
         return EXIT_SPEND
 
     isolation.init_db()
+    from app import phoenix_ui, tracing
+    os.environ.setdefault("ATS_TRACING_SERVICE", "ats-evals")   # own Phoenix project (specs/007)
+    tracing_on = tracing.setup()   # specs/006: traces only when ATS_TRACING_ENDPOINT is set
     judge_info = {}
     for j in used_judges:
         if j in missing_controls:
@@ -74,21 +78,23 @@ def cmd_run(a) -> int:
             judges.save_self_check(judges.self_check(j))
         judge_info[j] = judges.stored_self_check(j) or {}
 
+    run_id = report.new_run_id(names)
     started = report.now_utc()
-    results, ctx = runner.execute(planned, opts)
+    results, ctx = runner.execute(planned, opts, run_id=run_id)
     finished = report.now_utc()
+    tracing.flush()
 
     steps = {}
     for _, s, _, _ in planned:
         steps.update(s.fingerprints() if hasattr(s, "fingerprints") else {})
     config = {"steps": steps, "judges": judge_info,
               "datasets": {name: ev.version for name, _, ev, _ in planned},
-              "sample": a.sample, "repeats": a.repeats}
-    run_id = report.new_run_id(names)
+              "sample": a.sample, "repeats": a.repeats, "tracing": tracing_on}
     rep = report.build(run_id, started, finished, results, config,
                        {"estimated": total_calls, "made": ctx.calls_made, "failed": ctx.calls_failed,
                         "cost_usd_estimate": cost})
     rep["comparison"] = {n: report.compare(n, rep["results"][n], config["datasets"][n]) for n in rep["results"]}
+    rep["phoenix"] = phoenix_ui.record_run(rep, planned, ctx.case_records)   # specs/007; never raises
     jp, mp = report.write(rep)
 
     print(f"\nRun {run_id}")
@@ -98,6 +104,10 @@ def cmd_run(a) -> int:
     if regressed:
         print("  Regression against baseline: see the report.")
     print(f"Report: {mp}")
+    if tracing_on:
+        print(f"Traces: filter ats.eval.run_id = {run_id} in the trace viewer")
+    for n, ph in rep["phoenix"].items():
+        print(f"Phoenix {n}: {ph.get('url') or ph.get('status')}")
     failed = any(r.status != "passed" for r in results)
     return EXIT_FAIL if failed or regressed else EXIT_OK
 

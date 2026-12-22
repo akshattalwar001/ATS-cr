@@ -81,7 +81,7 @@ class ReviewSet:
         from app import review
         from ..fingerprint import fingerprint
         return {"review": {"model": review.MODEL, "temperature": 0.3,
-                           "fingerprint": fingerprint(review.generate_review, review.MODEL, 0.3)}}
+                           "fingerprint": fingerprint(review._generate_review, review.MODEL, 0.3)}}
 
     async def run(self, cases, opts, ctx) -> SetResult:
         from app import review
@@ -95,7 +95,8 @@ class ReviewSet:
             job = job_ns(c.input["job"])
             masked = masked_text(c)
             res = rule_score(masked, job)
-            text = await ctx.call(review.generate_review, masked, job, res["score"], res["breakdown"], res["explanation"])
+            with ctx.case(c):
+                text = await ctx.call(review.generate_review, masked, job, res["score"], res["breakdown"], res["explanation"])
             return {"review": text, "masked": masked, "job": job}
         outs = await ctx.each(cases, one)
         judged = {}
@@ -108,7 +109,8 @@ class ReviewSet:
 
             async def judge(item):
                 c, claim, masked = item
-                return await ctx.call(judges.ask, "review_support", {"claim": claim, "resume": masked})
+                with ctx.case(c):
+                    return await ctx.call(judges.ask, "review_support", {"claim": claim, "resume": masked})
             for (c, claim, _), v in zip(items, await ctx.each(items, judge)):
                 if isinstance(v, dict) and v.get("supported") is False:
                     judged.setdefault(c.id, []).append(claim)

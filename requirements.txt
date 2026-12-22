@@ -15,3 +15,9 @@ msal
 # AI interview agents (app/interview)
 crewai>=1.15.0
 litellm
+# Tracing (specs/006): already installed with CrewAI; pinned so app tracing does not depend on CrewAI's choice
+opentelemetry-api>=1.46,<2
+opentelemetry-sdk>=1.46,<2
+opentelemetry-exporter-otlp-proto-http>=1.46,<2
+# Phoenix datasets, experiments and annotations (specs/007); optional, used only when ATS_PHOENIX_URL is set
+arize-phoenix-client>=5,<6

@@ -1,6 +1,6 @@
 import os
 
-from . import ai_calls
+from . import ai_calls, tracing
 
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 MODEL = os.getenv("ATS_GROQ_MODEL", "openai/gpt-oss-120b")
@@ -11,6 +11,12 @@ def groq_available() -> bool:
 
 
 def generate_review(masked_text: str, job, score: float, breakdown: dict, explanation: str) -> str:
+    """See _generate_review; this wrapper opens the AI span (specs/006), so skipped calls are spans too."""
+    with tracing.ai_span("review", "groq", MODEL) as sp:
+        return _generate_review(masked_text, job, score, breakdown, explanation, sp)
+
+
+def _generate_review(masked_text: str, job, score: float, breakdown: dict, explanation: str, sp) -> str:
     """Final narrative review from Groq (openai/gpt-oss-120b).
 
     Receives identity-masked text only and returns a short recommendation. Returns an
@@ -64,7 +70,11 @@ def generate_review(masked_text: str, job, score: float, breakdown: dict, explan
                 time.sleep(wait)
                 continue
             resp.raise_for_status()
-            text = resp.json()["choices"][0]["message"]["content"].strip()
+            data = resp.json()
+            usage = data.get("usage") or {}
+            sp.usage(usage.get("prompt_tokens"), usage.get("completion_tokens"), data.get("model"))
+            text = data["choices"][0]["message"]["content"].strip()
+            sp.content(prompt, text)
             ai_calls.record("review", "ok", t.ms)
             return text
         ai_calls.record("review", "failed", t.ms)

@@ -82,14 +82,18 @@ class InterviewQuestions:
         return out
 
     async def run(self, cases, opts, ctx) -> SetResult:
-        outs = await ctx.each(cases, lambda c: self._questions(ctx, c))
+        async def write(c):
+            with ctx.case(c):
+                return await self._questions(ctx, c)
+        outs = await ctx.each(cases, write)
         judged = {}
         if judges.available():
             from app.interview.agents._shared import DIFFICULTY_RUBRIC
 
             async def judge(item):
                 c, q = item
-                return await ctx.call(judges.ask, "question_on_posting",
+                with ctx.case(c):
+                    return await ctx.call(judges.ask, "question_on_posting",
                                       {"posting": c.input["posting"], "difficulty": c.input["difficulty"],
                                        "rubric": DIFFICULTY_RUBRIC[c.input["difficulty"]], "question": q["question"]})
             items = [(c, q) for c, o in zip(cases, outs) if isinstance(o, list) for q in o]

@@ -63,6 +63,12 @@ def to_markdown(rep: dict) -> str:
              f"Calls: estimated {rep['calls'].get('estimated')}, made {rep['calls'].get('made')}, "
              f"failed {rep['calls'].get('failed')}; estimated cost ${rep['calls'].get('cost_usd_estimate')}.", ""]
     cfg = rep.get("config", {})
+    if rep.get("phoenix"):
+        lines += ["## Phoenix", ""] + [f"- {n}: " + (f"[experiment]({p['url']}) in dataset `{p.get('dataset')}`, "
+                                                     f"{p.get('runs')} runs, {p.get('annotations')} trace annotations"
+                                                     if p.get("url") else p.get("status", "")) for n, p in rep["phoenix"].items()] + [""]
+    if cfg.get("tracing"):
+        lines += [f"Traces: each case is a trace labelled `ats.eval.run_id = {rep['run_id']}` in the trace viewer.", ""]
     if cfg.get("steps"):
         lines += ["## Configuration", "", "| Step | Model | Fingerprint |", "|---|---|---|"]
         lines += [f"| {k} | {v.get('model')} | {v.get('fingerprint')} |" for k, v in cfg["steps"].items()]

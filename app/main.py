@@ -13,7 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import ai_calls, brand
+from . import ai_calls, brand, phoenix_ui, tracing
 from .db import Base, engine, get_db
 from .models import Recruiter, Job, Candidate, Application, AuditLog, ProcessingRun, ScreeningFinding
 from .web import BASE, NeedLogin, audit, current_user, templates
@@ -111,7 +111,9 @@ def _ensure_schema():
                 "ALTER TABLE interview_sessions ADD COLUMN integrity_score INTEGER DEFAULT 0",
                 "ALTER TABLE interview_turns ADD COLUMN kind VARCHAR(15) DEFAULT 'skill'",
                 "ALTER TABLE interview_turns ADD COLUMN claim TEXT DEFAULT ''",
-                "ALTER TABLE interview_turns ADD COLUMN verification JSON"]:
+                "ALTER TABLE interview_turns ADD COLUMN verification JSON",
+                "ALTER TABLE applications ADD COLUMN trace_id VARCHAR(32) DEFAULT ''",
+                "ALTER TABLE applications ADD COLUMN trace_span_id VARCHAR(16) DEFAULT ''"]:
         try:
             with engine.begin() as conn:
                 conn.execute(text(ddl))
@@ -121,6 +123,7 @@ def _ensure_schema():
 
 _ensure_schema()
 ai_calls.prune(180)  # telemetry for /recruiter/quality; never raises
+tracing.setup()  # OpenTelemetry traces when ATS_TRACING_ENDPOINT is set (specs/006); never raises
 
 
 def _bootstrap_recruiter():
@@ -507,6 +510,7 @@ def shortlist_confirm(app_id: int, db: Session = Depends(get_db), user: str = De
         raise HTTPException(409, "This application has no automatic shortlist to confirm.")
     shortlisting.confirm(db, a, user)
     db.commit()
+    phoenix_ui.annotate_decision(a, "shortlist", "confirmed", a.status)   # specs/007; background, never raises
     return RedirectResponse(_app_url(a.id, tab), status_code=303)
 
 
@@ -524,6 +528,7 @@ def shortlist_overturn(app_id: int, db: Session = Depends(get_db), user: str = D
     if note.strip():
         a.notes = note.strip()
     db.commit()
+    phoenix_ui.annotate_decision(a, "shortlist", "overturned", status)
     return RedirectResponse(_app_url(a.id, tab), status_code=303)
 
 
@@ -557,6 +562,11 @@ def decide_application(app_id: int, db: Session = Depends(get_db), user: str = D
             a.notes = notes
         db.commit()
         return RedirectResponse(f"/recruiter/jobs/{a.job_id}", status_code=303)
+    feedback = []   # (kind, label) for Phoenix recruiter-decision annotations (specs/007)
+    if a.shortlist_state == "auto":
+        feedback.append(("shortlist", "confirmed" if status == "shortlisted" else "overturned"))
+    if a.rejection_state == "awaiting_confirmation" and status != "rejected":
+        feedback.append(("rejection", "overturned"))
     if a.shortlist_state == "auto":
         # The main decision form also answers an automatic shortlist: shortlisting confirms it, anything else overturns it.
         if status == "shortlisted":
@@ -574,6 +584,8 @@ def decide_application(app_id: int, db: Session = Depends(get_db), user: str = D
         a.notes = notes
     audit(db, user, f"decision:{status}", a.id, f"auto={a.auto_status} score={a.score}")
     db.commit()
+    for kind, label in feedback:
+        phoenix_ui.annotate_decision(a, kind, label, status)
     return RedirectResponse(f"/recruiter/jobs/{a.job_id}", status_code=303)
 
 
@@ -618,6 +630,7 @@ def screening_confirm(app_id: int, db: Session = Depends(get_db), user: str = De
     audit(db, user, "screening_confirmed", a.id)
     mode = _deliver_rejection_notice(db, a, user)
     db.commit()
+    phoenix_ui.annotate_decision(a, "rejection", "confirmed", a.status)
     return RedirectResponse(_app_url(a.id, tab, notice=mode), status_code=303)
 
 
@@ -650,6 +663,7 @@ def screening_overturn(app_id: int, db: Session = Depends(get_db), user: str = D
         a.notes = note.strip()
     audit(db, user, "screening_overturned", a.id, f"new_status={status}")
     db.commit()
+    phoenix_ui.annotate_decision(a, "rejection", "overturned", status)
     return RedirectResponse(_app_url(a.id, tab), status_code=303)
 
 

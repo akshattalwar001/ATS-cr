@@ -23,7 +23,7 @@ class InterviewReport:
         from app.interview.agents import overall_evaluation
         from app.interview.agents._shared import model_for
         from ..fingerprint import fingerprint
-        model = model_for("overall")
+        model = model_for("evaluation")  # the Overall agent runs on the evaluation model
         return {"interview_overall": {"model": model, "fingerprint": fingerprint(overall_evaluation.run, model)}}
 
     async def run(self, cases, opts, ctx) -> SetResult:
@@ -31,7 +31,8 @@ class InterviewReport:
 
         async def one(c):
             i = c.input
-            return await ctx.call(overall_evaluation.run, i["company"], i["role"], i["difficulty"], i["transcript"])
+            with ctx.case(c):
+                return await ctx.call(overall_evaluation.run, i["company"], i["role"], i["difficulty"], i["transcript"])
         reports = await ctx.each(cases, one)
         judged = {}
         if judges.available():
@@ -39,7 +40,8 @@ class InterviewReport:
 
             async def judge(item):
                 c, r = item
-                return await ctx.call(judges.ask, "report_support",
+                with ctx.case(c):
+                    return await ctx.call(judges.ask, "report_support",
                                       {"turns": c.input["transcript"], "report": {k: r.get(k) for k in REPORT_FIELDS}})
             for (c, _), v in zip(items, await ctx.each(items, judge)):
                 judged[c.id] = v if isinstance(v, dict) else None

@@ -28,6 +28,8 @@ def record(step: str, outcome: str, duration_ms: int = 0, application_id: int | 
     try:
         if step not in STEPS or outcome not in OUTCOMES:
             return
+        from . import tracing
+        tracing.set_outcome(outcome)   # same call site feeds the trace and the Quality page (specs/006 FR-015)
         from .db import SessionLocal
         from .models import AICall
         if application_id is None:

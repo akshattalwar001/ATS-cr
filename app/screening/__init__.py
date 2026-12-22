@@ -7,6 +7,7 @@ never reject. See specs/001-resume-integrity-screening.
 """
 from datetime import date, datetime, timezone
 
+from .. import tracing
 from ..models import Application, AuditLog, ScreeningFinding
 from . import document, duplicates, plausibility, skill_history, timeline
 from .base import (CHECK_ORDER, CHECK_STATUS_LABELS, CHECKS, FACTUAL_KINDS, Finding, ScreeningResult,  # noqa: F401
@@ -95,6 +96,18 @@ def _record(app: Application, key: str, status: str, flagged: int = 0, reason: s
 
 
 def collect_findings(db, app: Application, text: str, masked: str, on_check=None):
+    """See _collect. Wraps it so an open check span is always closed, even if something raises."""
+    checks = tracing.check_spans()   # one span per check (specs/006)
+    try:
+        return _collect(db, app, text, masked, on_check, checks)
+    except BaseException as e:
+        checks.close(e)
+        raise
+    finally:
+        checks.close()
+
+
+def _collect(db, app: Application, text: str, masked: str, on_check, checks):
     """Run the five checks one after another and record each one's result. Returns (findings, status).
 
     Writes only display and bookkeeping fields (`screening_checks`, `doc_meta`, `shingles`, `person_key`);
@@ -112,6 +125,7 @@ def collect_findings(db, app: Application, text: str, masked: str, on_check=None
 
     def finish(key: str, found: list, *, state: str | None = None, reason: str = "") -> None:
         by_check[key] = found
+        tracing.set_check_flagged(len(found))
         st = state or ("flagged" if found else "passed")
         _record(app, key, st, len(found), reason)
         if on_check:
@@ -123,17 +137,21 @@ def collect_findings(db, app: Application, text: str, masked: str, on_check=None
         nonlocal status
         status = "partial"
         failures.append(exc)
+        tracing.mark_error(exc)
         finish(key, [], state="failed", reason=f"{type(exc).__name__}: {exc}")
 
+    checks.enter("timeline")
     try:
         finish("timeline", timeline.find_issues(text, today))
     except Exception as e:
         fail("timeline", e)
+    checks.enter("skill_history")
     try:
         finish("skill_history", skill_history.find_issues(text, today))
     except Exception as e:
         fail("skill_history", e)
 
+    checks.enter("document")
     if app.resume_path.lower().endswith((".txt", ".md")):
         app.doc_meta = {}
         finish("document", [], state="not_run", reason="Plain-text file: there is no hidden text to find.")
@@ -146,6 +164,7 @@ def collect_findings(db, app: Application, text: str, masked: str, on_check=None
             app.doc_meta = {}
             fail("document", e)
 
+    checks.enter("duplicates")
     try:
         hashes = duplicates.shingle_hashes(masked)
         app.shingles = hashes
@@ -153,6 +172,7 @@ def collect_findings(db, app: Application, text: str, masked: str, on_check=None
     except Exception as e:
         fail("duplicates", e)
 
+    checks.enter("plausibility")
     try:
         notes = plausibility.plausibility_notes(masked, app.job.title)
         if not notes and not plausibility.available():
@@ -162,6 +182,7 @@ def collect_findings(db, app: Application, text: str, masked: str, on_check=None
     except Exception as e:
         fail("plausibility", e)
 
+    checks.close()
     if failures and not any(c.get("status") in ("passed", "flagged") for c in app.screening_checks.values()):
         raise failures[0]
 

@@ -1,7 +1,7 @@
 import json
 import os
 
-from . import ai_calls
+from . import ai_calls, tracing
 
 MODEL = os.getenv("ATS_LLM_MODEL", "claude-haiku-4-5-20251001")
 
@@ -12,6 +12,11 @@ def llm_available() -> bool:
 
 def llm_score(masked_text: str, job) -> dict | None:
     """Optional second opinion. Receives identity-masked text only. Returns None on any failure."""
+    with tracing.ai_span("llm_score", "anthropic", MODEL) as sp:   # specs/006: skipped calls are spans too
+        return _llm_score(masked_text, job, sp)
+
+
+def _llm_score(masked_text: str, job, sp) -> dict | None:
     if not llm_available():
         ai_calls.record("llm_score", "skipped")
         return None
@@ -35,7 +40,11 @@ def llm_score(masked_text: str, job) -> dict | None:
             ai_calls.record("llm_score", "rate_limited", t.ms)
             return None
         try:
+            usage = getattr(msg, "usage", None)
+            sp.usage(getattr(usage, "input_tokens", None), getattr(usage, "output_tokens", None),
+                     getattr(msg, "model", None))
             text = msg.content[0].text.strip()
+            sp.content(prompt, text)
             data = json.loads(text[text.find("{"): text.rfind("}") + 1])
             result = {"score": max(0.0, min(100.0, float(data["score"]))), "reason": str(data["reason"])}
         except Exception:

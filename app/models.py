@@ -103,6 +103,9 @@ class Application(Base):
     # Live processing state, display only: {stage: {state, count, reason, at}}. See app/progress.py.
     pipeline: Mapped[dict] = mapped_column(JSON, default=dict)
     processing_run_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Latest processing trace (specs/007), for recruiter-feedback annotations in Phoenix. Empty when tracing is off.
+    trace_id: Mapped[str] = mapped_column(String(32), default="")
+    trace_span_id: Mapped[str] = mapped_column(String(16), default="")
 
 
 class ScreeningFinding(Base):

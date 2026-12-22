@@ -18,6 +18,11 @@ from ._resume import cleanup, run_pipeline
 CHECKS = ("timeline", "skill_history", "document", "duplicates")
 
 
+def _null():
+    from contextlib import nullcontext
+    return nullcontext()
+
+
 def _checks_fired(o: dict) -> set[str]:
     from app.screening.base import check_for_kind
     return {check_for_kind(f["kind"]) for f in o["findings"] if f["factual"]}
@@ -34,9 +39,9 @@ class ScreeningSet:
     def fingerprints(self) -> dict:
         from app.screening import plausibility
         from ..fingerprint import fingerprint
-        return {"plausibility": {"model": "groq", "fingerprint": fingerprint(plausibility.plausibility_notes)}}
+        return {"plausibility": {"model": "groq", "fingerprint": fingerprint(plausibility._plausibility_notes)}}
 
-    def _run_all(self, cases):
+    def _run_all(self, cases, ctx=None):
         root = set_dir(self.name)
         results: dict[str, object] = {}
         groups = defaultdict(list)
@@ -48,7 +53,8 @@ class ScreeningSet:
             for c in members:
                 try:
                     f = c.input.get("resume_file")
-                    o = run_pipeline(c.input["job"], c.input["candidate"], resume_text=c.input.get("resume_text"),
+                    with (ctx.case(c) if ctx else _null()):
+                        o = run_pipeline(c.input["job"], c.input["candidate"], resume_text=c.input.get("resume_text"),
                                      resume_file=str((root / f).resolve()) if f else None, keep=len(members) > 1)
                     kept.append(o["application_id"])
                     results[c.id] = o
@@ -73,7 +79,7 @@ class ScreeningSet:
                     "findings": [{"kind": f.kind, "factual": f.factual} for f in a.findings]}
 
     async def run(self, cases, opts, ctx) -> SetResult:
-        outs = await asyncio.to_thread(self._run_all, cases)
+        outs = await asyncio.to_thread(self._run_all, cases, ctx)
         return self.score(cases, outs, SetResult(name=self.name))
 
     def score(self, cases, outs, result: SetResult) -> SetResult:

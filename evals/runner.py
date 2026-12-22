@@ -64,12 +64,40 @@ class SpendLimitExceeded(Exception):
 
 
 class Context:
-    """Passed to each set: concurrency control and call counting."""
+    """Passed to each set: concurrency control, call counting and per-case trace spans (specs/006)."""
 
-    def __init__(self, concurrency: int):
+    def __init__(self, concurrency: int, run_id: str = "", set_name: str = ""):
         self.sem = asyncio.Semaphore(max(1, concurrency))
         self.calls_made = 0
         self.calls_failed = 0
+        self.run_id = run_id
+        self.set_name = set_name
+        self._cases: dict[str, object] = {}
+        self.case_records: dict[str, dict] = {}   # set -> case_id -> trace ids, times, result, reason (specs/007)
+
+    def case(self, case):
+        """Context manager: work inside it (AI calls included) is traced under this case's own trace."""
+        from app import tracing
+        if case.id not in self._cases:
+            self._cases[case.id] = tracing.eval_case(self.set_name, case.id, self.run_id, case.expected_value)
+        return self._cases[case.id].activate()
+
+    def end_cases(self, result: "SetResult") -> None:
+        failed, broken = {}, {}
+        for f in result.failing:
+            failed.setdefault(f["id"], f.get("reason", ""))
+        for e in result.errors:
+            broken.setdefault(e["id"], e.get("reason", ""))
+        recs = self.case_records.setdefault(result.name, {})
+        for cid in result.case_ids or list(self._cases):
+            span = self._cases.get(cid)
+            res = "could_not_run" if cid in broken else "failed" if cid in failed else "passed"
+            if span is not None:
+                span.end(res)
+            recs[cid] = {"result": res, "reason": broken.get(cid) or failed.get(cid) or "",
+                         "trace_id": getattr(span, "trace_id", ""), "span_id": getattr(span, "span_id", ""),
+                         "start": getattr(span, "start", None), "end": getattr(span, "end_time", None)}
+        self._cases = {}
 
     async def call(self, fn, *args, **kwargs):
         """Run one AI call (async or sync) under the concurrency limit; counts it."""
@@ -158,7 +186,11 @@ def decide_status(result: SetResult) -> str:
 def select_cases(evalset: ds.EvalSet, opts: Opts) -> list[ds.GoldenCase]:
     cases = evalset.active
     if opts.sample and opts.sample < len(cases):
-        cases = random.Random(opts.seed).sample(cases, opts.sample)
+        picked = random.Random(opts.seed).sample(cases, opts.sample)
+        # Cases that only make sense together (e.g. a duplicate pair) share input["group"]: keep whole groups.
+        groups = {c.input.get("group") for c in picked if isinstance(c.input, dict) and c.input.get("group")}
+        keep = {c.id for c in picked}
+        cases = [c for c in cases if c.id in keep or (isinstance(c.input, dict) and c.input.get("group") in groups)]
     return cases
 
 
@@ -187,12 +219,15 @@ def plan(set_names: list[str], opts: Opts, root: Path | None = None):
     return planned, calls
 
 
-def execute(planned, opts: Opts) -> tuple[list[SetResult], Context]:
-    ctx = Context(int(os.getenv("EVAL_CONCURRENCY", "3") or 3))
+def execute(planned, opts: Opts, run_id: str = "") -> tuple[list[SetResult], Context]:
+    ctx = Context(int(os.getenv("EVAL_CONCURRENCY", "3") or 3), run_id=run_id)
 
     async def main():
         out = []
-        for _name, set_obj, evalset, cases in planned:
-            out.append(await _run_one(set_obj, evalset, cases, opts, ctx))
+        for name, set_obj, evalset, cases in planned:
+            ctx.set_name = name
+            result = await _run_one(set_obj, evalset, cases, opts, ctx)
+            ctx.end_cases(result)
+            out.append(result)
         return out
     return asyncio.run(main()), ctx

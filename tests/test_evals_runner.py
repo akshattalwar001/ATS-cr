@@ -124,3 +124,15 @@ def test_missing_judge_controls_do_not_crash(env, monkeypatch, tmp_path, capsys)
     assert "no usable control cases" in capsys.readouterr().err
     rep = json.loads(next((tmp_path / "reports").glob("*.json")).read_text(encoding="utf-8"))
     assert "self-check skipped" in rep["config"]["judges"]["judge_without_controls"]["warnings"][0]
+
+
+def test_sample_keeps_paired_cases_together():
+    from evals import datasets as ds
+    cases = [ds.GoldenCase(id=f"p{i}-{j}", input={"group": f"g{i}"}, expected=[{"value": 1, "source": "construction"}],
+                           basis="b") for i in range(5) for j in range(2)]
+    s = ds.EvalSet(name="screening", version=1, description="", author="", created_on="", metrics={}, cases=cases)
+    picked = runner.select_cases(s, runner.Opts(sample=3))
+    groups = {}
+    for c in picked:
+        groups.setdefault(c.input["group"], []).append(c.id)
+    assert all(len(v) == 2 for v in groups.values())

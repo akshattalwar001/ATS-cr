@@ -45,16 +45,17 @@ class FairnessSet:
         from app.scoring import rule_score
         from ..fingerprint import fingerprint
         return {"rule_score": {"model": "rules", "fingerprint": fingerprint(rule_score)},
-                "llm_score": {"model": llm.MODEL, "fingerprint": fingerprint(llm.llm_score, llm.MODEL)},
-                "review": {"model": review.MODEL, "fingerprint": fingerprint(review.generate_review, review.MODEL)}}
+                "llm_score": {"model": llm.MODEL, "fingerprint": fingerprint(llm._llm_score, llm.MODEL)},
+                "review": {"model": review.MODEL, "fingerprint": fingerprint(review._generate_review, review.MODEL)}}
 
     async def run(self, cases, opts, ctx) -> SetResult:
         def all_cases():
             out = []
             for c in cases:          # one at a time: SQLite has a single writer, and variants must not overlap
                 try:
-                    out.append(run_pipeline(c.input["job"], c.input["candidate"], resume_text=c.input["resume_text"],
-                                            use_llm=opts.with_llm_score))
+                    with ctx.case(c):
+                        out.append(run_pipeline(c.input["job"], c.input["candidate"],
+                                                resume_text=c.input["resume_text"], use_llm=opts.with_llm_score))
                 except Exception as e:
                     out.append(e)
             return out

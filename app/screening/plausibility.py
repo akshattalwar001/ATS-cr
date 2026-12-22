@@ -9,7 +9,7 @@ import os
 import re
 import time
 
-from .. import ai_calls
+from .. import ai_calls, tracing
 from .base import Finding
 
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
@@ -25,6 +25,13 @@ def available() -> bool:
 
 
 def plausibility_notes(masked: str, job_title: str) -> list[Finding]:
+    """See _plausibility_notes; this wrapper opens the AI span (specs/006), so skipped calls are spans too."""
+    model = os.getenv("ATS_GROQ_MODEL", "openai/gpt-oss-120b")
+    with tracing.ai_span("plausibility", "groq", model) as sp:
+        return _plausibility_notes(masked, job_title, sp)
+
+
+def _plausibility_notes(masked: str, job_title: str, sp) -> list[Finding]:
     if not available():
         ai_calls.record("plausibility", "skipped")
         return []
@@ -55,7 +62,11 @@ def plausibility_notes(masked: str, job_title: str) -> list[Finding]:
                 time.sleep(wait)
                 continue
             resp.raise_for_status()
-            content = resp.json()["choices"][0]["message"]["content"]
+            data = resp.json()
+            usage = data.get("usage") or {}
+            sp.usage(usage.get("prompt_tokens"), usage.get("completion_tokens"), data.get("model"))
+            content = data["choices"][0]["message"]["content"]
+            sp.content(prompt, content)
             try:
                 data = json.loads(re.search(r"\{.*\}", content, re.S).group(0))
             except Exception as e:

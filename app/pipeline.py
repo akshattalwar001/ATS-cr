@@ -4,14 +4,14 @@ from .parser import extract_text, mask_identity, EMAIL_RE, PHONE_RE
 from .scoring import rule_score, decide
 from .llm import llm_score
 from .review import generate_review
-from . import ai_calls, progress, shortlisting
+from . import ai_calls, progress, shortlisting, tracing
 from .screening import collect_findings, mark_checks_unsaved, store_and_decide
 
 MIN_WORDS = 30  # below this the extraction almost certainly failed; don't auto-reject
 
 
 def process_application(app_id: int) -> None:
-    with ai_calls.for_application(app_id):  # AI call records carry this application's id (display only)
+    with ai_calls.for_application(app_id), tracing.application_span(app_id):  # specs/005 and 006
         try:
             _process(app_id)
         except Exception as e:
@@ -44,12 +44,17 @@ def _process(app_id: int) -> None:
     partial commit is safe. Progress writes never block the work (see app/progress.py).
     """
     db = SessionLocal()
+    stage = tracing.stages()   # one span per stage, opened where progress is recorded
     try:
         app = db.get(Application, app_id)
         if app is None:
             return
         job, cand = app.job, app.candidate
         progress.init(app)
+        tid, sid = tracing.current_ids()   # the root span is current here (specs/007 recruiter feedback)
+        if tid:
+            app.trace_id, app.trace_span_id = tid, sid
+        stage.enter("read")
         progress.mark(db, app, "read", "running")
         db.commit()
         try:
@@ -63,6 +68,7 @@ def _process(app_id: int) -> None:
             return
         app.resume_text = text
         progress.mark(db, app, "read", "done")
+        stage.enter("scoring")
         progress.mark(db, app, "scoring", "running")
         db.commit()
         masked = mask_identity(text, cand.name, cand.email, cand.phone)
@@ -101,6 +107,7 @@ def _process(app_id: int) -> None:
             app.auto_status = decide(score, res["knocked_out"], job)
         progress.mark(db, app, "scoring", "done")
         db.commit()
+        stage.close()   # the screening checks are spans of their own
 
         # Integrity screening never blocks scoring: a failure is recorded and the score stands. The checks run
         # outside any savepoint so each one's progress can be committed as it finishes; the findings are then
@@ -137,6 +144,7 @@ def _process(app_id: int) -> None:
         db.commit()
 
         # Automatic shortlisting (constitution II): runs after screening so a rejection always wins.
+        stage.enter("decisions")
         progress.mark(db, app, "decisions", "running")
         db.commit()
         try:
@@ -154,10 +162,15 @@ def _process(app_id: int) -> None:
         progress.mark(db, app, "done", "running")
         db.commit()
 
+        stage.enter("review")
         app.ai_review = generate_review(masked, job, score, breakdown, app.explanation)
         db.add(AuditLog(actor="system", action="scored", application_id=app.id,
                         detail=f"score={score} auto={app.auto_status}"))
         progress.mark(db, app, "done", "done")
         db.commit()
+    except BaseException as e:
+        stage.close(e)
+        raise
     finally:
+        stage.close()
         db.close()

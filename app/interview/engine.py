@@ -13,7 +13,7 @@ import secrets
 from collections import Counter
 from datetime import datetime, timezone
 
-from .. import ai_calls
+from .. import ai_calls, tracing
 from ..db import SessionLocal
 from ..models import AuditLog, InterviewSession, InterviewTurn
 from .candidate_context import plan_competencies
@@ -33,34 +33,65 @@ OVERALL_UNAVAILABLE = {
 }
 
 
+def _agent_span(step: str, agent: str):
+    """GenAI invoke_agent span for one interview agent call (specs/006)."""
+    try:
+        from .agents._shared import model_for, provider
+        prov, model = provider(), model_for("evaluation" if agent == "overall" else agent)
+    except Exception:
+        prov, model = "unknown", "unknown"
+    return tracing.ai_span(step, {"claude": "anthropic"}.get(prov, prov), model, operation="invoke_agent", agent=agent)
+
+
+def _traced_step(step: str):
+    """Wrap an engine step so its agent calls form one trace labelled with the interview id (specs/006)."""
+    import functools
+
+    def deco(fn):
+        @functools.wraps(fn)
+        async def wrapper(session_id: int, *args, **kwargs):
+            with tracing.interview_span(step, session_id):
+                return await fn(session_id, *args, **kwargs)
+        return wrapper
+    return deco
+
+
 def new_token() -> str:
     return secrets.token_urlsafe(24)
 
 
 async def _run_preparation(company, role, difficulty, posting, context=None, competency="") -> dict:
     from .agents import preparation
-    with ai_calls.timed("interview_preparation"):
-        return await preparation.run(company, role, difficulty, posting,
-                                     candidate_context=context, competency=competency)
+    with _agent_span("interview_preparation", "preparation") as sp, ai_calls.timed("interview_preparation"):
+        out = await preparation.run(company, role, difficulty, posting,
+                                    candidate_context=context, competency=competency)
+        sp.content({"role": role, "difficulty": difficulty, "competency": competency, "context": context}, out)
+        return out
 
 
 async def _run_followup(question, company, role, difficulty, notes, posting, context=None, competency="") -> dict:
     from .agents import followup
-    with ai_calls.timed("interview_followup"):
-        return await followup.run(question, company, role, difficulty, notes, posting,
-                                  candidate_context=context, competency=competency)
+    with _agent_span("interview_followup", "followup") as sp, ai_calls.timed("interview_followup"):
+        out = await followup.run(question, company, role, difficulty, notes, posting,
+                                 candidate_context=context, competency=competency)
+        sp.content({"previous_question": question, "difficulty": difficulty, "competency": competency}, out)
+        return out
 
 
 async def _run_evaluation(question, answer, reference, difficulty, notes) -> dict:
     from .agents import evaluation
-    with ai_calls.timed("interview_evaluation"):
-        return await evaluation.run(question, answer, reference, difficulty, notes)
+    with _agent_span("interview_evaluation", "evaluation") as sp, ai_calls.timed("interview_evaluation"):
+        out = await evaluation.run(question, answer, reference, difficulty, notes)
+        sp.content({"question": question, "answer": answer, "reference": reference, "difficulty": difficulty}, out)
+        return out
 
 
 async def _run_overall(company, role, difficulty, transcript) -> dict:
     from .agents import overall_evaluation
-    with ai_calls.timed("interview_overall"):
-        return await overall_evaluation.run(company, role, difficulty, transcript)
+    with _agent_span("interview_overall", "overall") as sp, ai_calls.timed("interview_overall"):
+        out = await overall_evaluation.run(company, role, difficulty, transcript)
+        sp.content({"transcript": transcript}, out)
+        return out
 
 
 def _now():
@@ -105,6 +136,7 @@ def answered(s: InterviewSession) -> list[InterviewTurn]:
     return [t for t in s.turns if t.answer is not None]
 
 
+@_traced_step("prepare")
 async def prepare(session_id: int) -> None:
     with SessionLocal() as db:
         s = db.get(InterviewSession, session_id)
@@ -145,6 +177,7 @@ async def prefetch_next(session_id: int, turn_id: int) -> None:
             db.commit()
 
 
+@_traced_step("evaluate")
 async def evaluate(session_id: int) -> None:
     with SessionLocal() as db:
         s = db.get(InterviewSession, session_id)
@@ -180,6 +213,7 @@ async def evaluate(session_id: int) -> None:
         await summarize(session_id)
 
 
+@_traced_step("summarize")
 async def summarize(session_id: int) -> None:
     with SessionLocal() as db:
         s = db.get(InterviewSession, session_id)
