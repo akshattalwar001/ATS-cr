@@ -51,12 +51,10 @@ def facts(app) -> dict:
     return out
 
 
-SORTS = ("desc", "asc", "most_exp", "least_exp")
-
-
 @dataclass
 class Filters:
-    sort: str = "desc"
+    sort: str = "desc"             # by score, first
+    exp: str = "most"              # by experience, between equal scores
     min_score: float | None = None
     max_score: float | None = None
     skills: list[str] = field(default_factory=list)
@@ -71,6 +69,8 @@ class Filters:
         q = [("view", view)]
         if self.sort != "desc":
             q.append(("sort", self.sort))
+        if self.exp != "most":
+            q.append(("exp", self.exp))
         q += [(n, f"{v:g}") for n in ("min_score", "max_score")
               if (v := getattr(self, n)) is not None]
         q += [("skill", s) for s in self.skills]
@@ -100,8 +100,8 @@ def parse_filters(params, job) -> Filters:
     """Query parameters to filters. A bad value is dropped, never an error (contracts/ui.md)."""
     allowed = set(job_skill_keys(job))
     min_score, max_score = _range(params, "min_score", "max_score", 100)
-    sort = params.get("sort")
-    return Filters(sort=sort if sort in SORTS else "desc",
+    return Filters(sort="asc" if params.get("sort") == "asc" else "desc",
+                   exp="least" if params.get("exp") == "least" else "most",
                    min_score=min_score, max_score=max_score,
                    skills=list(dict.fromkeys(s for s in params.getlist("skill") if s in allowed)),
                    match="all" if params.get("match") == "all" else "any")
@@ -127,17 +127,12 @@ def apply_filters(apps: list, filters: Filters, facts_by_id: dict) -> tuple[list
             if not (all(have) if filters.match == "all" else any(have)):
                 continue
         kept.append(a)
-    if filters.sort in ("most_exp", "least_exp"):
-        direction = 1 if filters.sort == "least_exp" else -1
+    by_score = 1 if filters.sort == "asc" else -1
+    by_exp = 1 if filters.exp == "least" else -1
 
-        def key(a):                                   # unknown years last; equal years: higher score first
-            years = facts_by_id[a.id]["years"]
-            return (years is None, direction * (years or 0), a.score is None, -(a.score or 0))
-    else:
-        direction = 1 if filters.sort == "asc" else -1
-
-        def key(a):                                   # unscored last either way
-            return (a.score is None, direction * (a.score or 0))
+    def key(a):                       # score first, then experience between equal scores; unknown values last
+        years = facts_by_id[a.id]["years"]
+        return (a.score is None, by_score * (a.score or 0), years is None, by_exp * (years or 0))
     kept.sort(key=key)
     return kept, hidden
 

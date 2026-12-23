@@ -19,11 +19,12 @@
 <form class="card rise filters" style="--i:2" method="get" aria-label="Sort and filter candidates">
   <input type="hidden" name="view" value="{{ view }}">
   <div class="flt">
-    <label><span>Sort by</span><select name="sort">{% for v, l in [("desc","Highest score"),("asc","Lowest score"),("most_exp","Most experience"),("least_exp","Least experience")] %}<option value="{{ v }}" {{ "selected" if filters.sort == v }}>{{ l }}</option>{% endfor %}</select></label>
+    <label><span>Sort by score</span><select name="sort"><option value="desc">Highest first</option><option value="asc" {{ "selected" if filters.sort == "asc" }}>Lowest first</option></select></label>
+    <label><span>Then by experience</span><select name="exp"><option value="most">Most first</option><option value="least" {{ "selected" if filters.exp == "least" }}>Least first</option></select></label>
     <fieldset><legend>Score</legend>
       <input type="number" name="min_score" min="0" max="100" step="any" placeholder="min" aria-label="Lowest score" value="{{ '%g'|format(filters.min_score) if filters.min_score is not none }}">
       <input type="number" name="max_score" min="0" max="100" step="any" placeholder="max" aria-label="Highest score" value="{{ '%g'|format(filters.max_score) if filters.max_score is not none }}"></fieldset>
-    <div class="flt-act"><button class="btn">Apply</button>{% if filters.active or filters.sort != "desc" %}<a class="lnk" href="?view={{ view }}">Clear filters</a>{% endif %}</div>
+    <div class="flt-act"><button class="btn">Apply</button>{% if filters.active or filters.sort != "desc" or filters.exp != "most" %}<a class="lnk" href="?view={{ view }}">Clear filters</a>{% endif %}</div>
   </div>
   {% if skill_keys %}
   <div class="flt-skills">

@@ -202,7 +202,7 @@ Runs in `pipeline.process_application` after screening, in a savepoint, so a fai
 ### Recruiter screens (`app/candidate_view.py`, specs/014)
 
 - Pure view models over stored data: no writes, no AI, nothing changes a score or status. Resume-derived text it returns is masked.
-- **Candidate list** (`/recruiter/jobs/{id}`): GET filters `sort` (`desc`, `asc`, `most_exp`, `least_exp`; unknown experience last, nobody hidden), `min_score`, `max_score`, `skill` (repeat, ticked in a native dropdown), `match=any|all`, kept across status tabs. "Has the skill" is the score's own credit rule (inferred counts). Bad values are ignored; applications lacking a needed figure are hidden and counted.
+- **Candidate list** (`/recruiter/jobs/{id}`): GET filters `sort` (score: `desc`, `asc`), `exp` (experience between equal scores: `most`, `least`), `min_score`, `max_score`, `skill` (repeat, ticked in a native dropdown), `match=any|all`, kept across status tabs. "Has the skill" is the score's own credit rule (inferred counts). Bad values are ignored; applications lacking a needed figure are hidden and counted.
 - **Candidate page**: Overview leads with score, required skills, years, decision and open items; the score detail is collapsed. The Timeline tab always lists dated roles (read from the resume by the screening role reader, plus stored `match_data` roles), with gaps over 3 months and overlaps as a neutral note. The Skill history tab always lists every job skill. Findings sit on their role or skill (`application/_macros.html`).
 - **Fill the form** shows a spinner and blocks a second submit (inline script in `job_form.html`).
 

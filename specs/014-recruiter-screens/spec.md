@@ -49,7 +49,7 @@ On a job's candidate list, the recruiter sorts by score or experience, sets a sc
 1. **Given** a job's candidate list, **When** the recruiter chooses "lowest first", **Then** the list is ordered by score ascending.
 2. **Given** a score range, **When** applied, **Then** only candidates whose score is inside it, ends included, are listed.
 3. **Given** two picked skills, **When** "any" is chosen, **Then** candidates matched on either are listed; **When** "all" is chosen, only those matched on both.
-4. **Given** "Most experience" or "Least experience" is chosen, **When** applied, **Then** candidates are listed in that order of relevant years, with those of unknown experience last.
+4. **Given** "Most first" or "Least first" experience is chosen, **When** applied, **Then** candidates with equal scores are listed in that order of relevant years, with those of unknown experience last.
 5. **Given** active filters, **When** the recruiter switches status tab, **Then** the filters stay and the tab counts reflect them.
 6. **Given** active filters, **When** the page address is opened again, **Then** the same view appears; **When** "Clear filters" is chosen, the full list returns on the same tab.
 7. **Given** candidates with no data for an active filter, **When** it is applied, **Then** they are hidden and the page says how many.
@@ -79,7 +79,7 @@ After clicking "Fill the form", the recruiter sees at once that the app is worki
 - A finding that cannot be tied to a listed role or skill: still shown on its tab.
 - Candidate scored before skill matching by meaning, or matched by keywords only: the tabs show what is available and say how it was obtained.
 - Candidate still being processed: no filter data; the tabs say processing has not finished.
-- Equal experience: the higher score comes first. An old address that still has a minimum or maximum number of years loads with those values ignored.
+- An old address that still has a minimum or maximum number of years loads with those values ignored.
 - Minimum above maximum, non-numeric or out-of-range filter values, or a skill the job no longer lists: the bad value is ignored and the page still loads.
 - A job with no listed skills: the skill filter is not offered.
 
@@ -102,9 +102,9 @@ After clicking "Fill the form", the recruiter sees at once that the app is worki
 
 **Candidate list**
 
-- **FR-011**: Recruiters MUST be able to order the list from one "Sort by" choice: highest score (default), lowest score, most experience or least experience; and set a minimum and/or maximum score.
+- **FR-011**: Recruiters MUST have two sort choices: by score (highest first by default), which orders the list, and by experience (most first by default), which orders candidates with equal scores; and set a minimum and/or maximum score.
 - **FR-012**: Recruiters MUST be able to open one skills dropdown, which shows how many are picked, and pick one or more of the job's required and nice-to-have skills and choose "any" (default) or "all". Direct, through-components, keyword and inferred matches all count.
-- **FR-013**: Ordering by experience uses relevant years. It MUST NOT hide anyone: candidates with unknown experience are listed last.
+- **FR-013**: Sorting by experience uses relevant years. It MUST NOT hide anyone: candidates with unknown experience are listed last.
 - **FR-014**: Filters MUST combine with each other and with the status tabs, be held in the page address, and be removable with "Clear filters".
 - **FR-015**: With filters active, the status tab counts MUST reflect them, and the page MUST say how many candidates are shown out of the total and how many were hidden for lack of data.
 - **FR-016**: "Past applicants who fit" is not affected by the filters.

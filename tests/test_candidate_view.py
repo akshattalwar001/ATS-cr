@@ -188,18 +188,15 @@ def test_skills_any_and_all():
     assert _ids(Filters(skills=["python", "sql"], match="all")) == ([1], 1)
 
 
-def test_experience_orders_hide_nobody_and_put_unknown_last():
-    assert _ids(Filters(sort="most_exp")) == ([1, 2, 3, 4], 0)
-    assert _ids(Filters(sort="least_exp")) == ([2, 1, 3, 4], 0)     # 3 and 4: years unknown
-
-
-def test_equal_experience_is_ordered_by_higher_score():
-    apps = [app(1, 40, md([], months=24)), app(2, 80, md([], months=24))]
+def test_experience_breaks_equal_scores_and_hides_nobody():
+    apps = [app(1, 80, md([], months=24)), app(2, 80, md([], months=72)), app(3, 80, None, text=""),
+            app(4, 90, md([], months=12))]
     f = {a.id: facts(a) for a in apps}
-    for sort in ("most_exp", "least_exp"):
-        assert [a.id for a in apply_filters(apps, Filters(sort=sort), f)[0]] == [2, 1]
+    for exp, order in (("most", [4, 2, 1, 3]), ("least", [4, 1, 2, 3])):
+        kept, hidden = apply_filters(apps, Filters(exp=exp), f)
+        assert ([a.id for a in kept], hidden) == (order, 0)
 
 
 def test_query_round_trips():
-    f = Filters(sort="most_exp", min_score=10, skills=["python", "sql"], match="all")
+    f = Filters(sort="asc", exp="least", min_score=10, skills=["python", "sql"], match="all")
     assert parse_filters(QueryParams(f.query("hold")), job()) == f

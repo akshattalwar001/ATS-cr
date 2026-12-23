@@ -142,13 +142,16 @@ def test_sort_and_filters_combine_with_the_status_tabs(recruiter):
     assert "Skills (1 picked)" in page and '<details class="skill-dd">' in page
 
 
-def test_experience_order_and_no_year_filter(recruiter):
-    job_id, _ = _three("Experience")
-    assert _list(recruiter, job_id, "sort=most_exp")[1] == ["High", "Mid", "Low"]
-    page, names = _list(recruiter, job_id, "sort=least_exp&min_years=5")
-    assert names == ["Mid", "High", "Low"]                      # unknown last; the old parameter is ignored
-    assert 'name="min_years"' not in page and "Most experience" in page and "Least experience" in page
-    assert 'href="?view=review&amp;sort=least_exp"' in page
+def test_two_sort_lists_and_no_year_filter(recruiter):
+    job_id, ids = _three("Experience")
+    for name in ids:
+        _set(ids[name], score=70)
+    _set(ids["Low"], match_data=_data({}, 5))
+    assert _list(recruiter, job_id)[1] == ["High", "Low", "Mid"]                  # equal scores: most experience
+    page, names = _list(recruiter, job_id, "exp=least&min_years=5")
+    assert names == ["Mid", "Low", "High"]                      # the old year parameter is ignored
+    assert 'name="min_years"' not in page and "Sort by score" in page and "Then by experience" in page
+    assert 'href="?view=review&amp;exp=least"' in page
 
 
 def test_bad_parameters_are_ignored_and_filtering_changes_nothing(recruiter):

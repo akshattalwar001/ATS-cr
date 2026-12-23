@@ -5,7 +5,8 @@ Existing `view` and `upload_error`, plus (all optional, all combine):
 
 | Parameter | Values |
 |---|---|
-| `sort` | `desc` (default, highest score), `asc`, `most_exp`, `least_exp` |
+| `sort` | by score: `desc` (default), `asc` |
+| `exp` | between equal scores, by experience: `most` (default), `least` |
 | `min_score`, `max_score` | 0-100 |
 | `skill` | repeatable; a skill key listed by the job (required or nice-to-have) |
 | `match` | `any` (default), `all` |

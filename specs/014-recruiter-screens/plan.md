@@ -122,3 +122,4 @@ No constitution violations.
 - One "Sort by" list replaces "Sort by score": highest score, lowest score, most experience, least experience.
 - The minimum and maximum years fields and their parsing are removed. Experience order uses the same years figure
   the row shows.
+- Later the same day the owner split "Sort by" into two lists: score first, then experience.
