@@ -66,11 +66,13 @@ class Application(Base):
     breakdown: Mapped[dict] = mapped_column(JSON, default=dict)
     explanation: Mapped[str] = mapped_column(Text, default="")
     knocked_out: Mapped[bool] = mapped_column(Boolean, default=False)
-    ai_review: Mapped[str] = mapped_column(Text, default="")  # final narrative review (Groq)
+    ai_review: Mapped[str] = mapped_column(Text, default="")  # final narrative review (Claude)
     source_message_id: Mapped[str] = mapped_column(String(255), default="")  # Graph message id if ingested from email
     job_match: Mapped[str] = mapped_column(String(8), default="")  # email intake: "exact" or "close" (specs/009)
     match_subject: Mapped[str] = mapped_column(String(255), default="")  # email subject the job was matched from
     uploaded_by: Mapped[str] = mapped_column(String(255), default="")  # recruiter login if uploaded by a recruiter (specs/010)
+    # "" never run by the processing graph, "running" a run started and has not finished, "done" (specs/011)
+    processing_state: Mapped[str] = mapped_column(String(16), default="")
     # auto_status is the machine suggestion; status is the human-confirmed state
     auto_status: Mapped[str] = mapped_column(String(20), default="pending")  # pending, shortlist, review, reject
     status: Mapped[str] = mapped_column(String(20), default="new")  # new, shortlisted, hold, rejected

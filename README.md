@@ -6,7 +6,7 @@ A small hiring app built with FastAPI. It has a public careers page where people
 
 1. Python 3.11 or newer installed on your computer.
 2. A terminal (PowerShell on Windows, or Terminal on Mac and Linux).
-3. Optional: a Groq API key if you want the AI review feature. You can skip this and everything else still works.
+3. Optional: an Anthropic (Claude) API key if you want the AI features (AI review, job form autofill, AI notes and AI interviews). You can skip this and rule scoring still works.
 
 ## Setup steps
 
@@ -60,13 +60,13 @@ copy .env.example .env
 
 On Mac or Linux use `cp .env.example .env` instead.
 
-Now open the new `.env` file in a text editor. Every line is optional. The most useful one is the Groq key for AI reviews. If you have a key, paste it in like this:
+Now open the new `.env` file in a text editor. Every line is optional. The most useful one is the Anthropic key for the AI features. If you have a key, paste it in like this:
 
 ```
-GROQ_API_KEY=your-key-goes-here
+ANTHROPIC_API_KEY=your-key-goes-here
 ```
 
-If you do not have a key, just leave it blank. The app will still run, it just skips the AI review text.
+If you do not have a key, just leave it blank. The app will still run, it just skips the AI review text, autofill and AI notes, and AI interviews cannot be set up.
 
 ### 6. Add some demo data (optional but recommended)
 
@@ -147,7 +147,7 @@ python ai_interview/mock_interviewer/model_server.py
 
 The voice buttons appear on the interview page only when that server is running.
 
-The AI interview uses `GROQ_API_KEY` by default.
+The AI interview uses `ANTHROPIC_API_KEY` (Claude).
 
 ### Invitation emails
 
@@ -197,16 +197,14 @@ When a resume is scored at or above the job's shortlist threshold, no required k
 
 All of these go in your `.env` file. They are all optional.
 
-- `GROQ_API_KEY`: turns on the AI review. Without it, reviews are skipped.
-- `ATS_GROQ_MODEL`: which Groq model to use. Defaults to `openai/gpt-oss-120b`.
-- `ANTHROPIC_API_KEY`: turns on the optional "Add Claude scoring" toggle on a job.
+- `ANTHROPIC_API_KEY`: turns on every AI feature (Claude): the AI review, job form autofill, AI notes, the optional "Add Claude scoring" toggle on a job, and AI interviews. Without it those are skipped.
+- `ATS_CLAUDE_FAST_MODEL` and `ATS_CLAUDE_STRONG_MODEL`: which Claude models to use. Defaults to `claude-haiku-5-5` for quick steps and `claude-sonnet-5-6` for interview questions and grading. `ATS_MODEL_<STEP>` overrides one step (for example `ATS_MODEL_REVIEW`).
+- `ATS_RESUME_ON_STARTUP`: set to `0` to stop unfinished application processing from resuming automatically when the app starts. Recruiters can still click "Resume processing" on the candidate page.
 - `SECRET_KEY`: a random string used to keep login sessions secure. Set a real one before going live.
 - `COMPANY_NAME`: the name shown around the site. Defaults to `Cloud Reboot`.
 - `DATABASE_URL`: where data is stored. Defaults to a local file called `ats.db`.
 - `UPLOAD_DIR`: the folder where uploaded resumes are saved. Defaults to `uploads`.
 - `ADMIN_EMAIL` and `ADMIN_PASSWORD`: if you set both, a recruiter login is created automatically when the app starts.
-- `INTERVIEW_LLM_PROVIDER`: which AI runs the interviews, `groq` (default) or `claude` (uses `ANTHROPIC_API_KEY`).
-- `LLM_MODEL_PREPARATION`, `LLM_MODEL_FOLLOWUP`, `LLM_MODEL_EVALUATION`: optional model overrides for the interview steps.
 - `MODEL_SERVER_URL`: where the optional speech server runs. Defaults to `http://127.0.0.1:8001`.
 - `INVITE_SEND`: set to `1` to really email candidates (interview invitations and rejection notices). Without it they are saved to the `outbox` folder.
 - `PUBLIC_BASE_URL`: the address candidates use to reach this app, used in the emailed link.

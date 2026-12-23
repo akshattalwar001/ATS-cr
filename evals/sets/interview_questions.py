@@ -52,31 +52,32 @@ class InterviewQuestions:
                 "judge": len(cases) * QUESTIONS_PER_CASE}
 
     def fingerprints(self) -> dict:
+        from app import claude_client
         from app.interview.agents import followup, preparation
-        from app.interview.agents._shared import model_for
         from ..fingerprint import fingerprint
         out = {}
-        for step, mod, agent in (("interview_preparation", preparation, "preparation"),
-                                 ("interview_followup", followup, "followup")):
-            model = model_for(agent)
-            out[step] = {"model": model, "fingerprint": fingerprint(mod.run, model)}
+        for step, mod in (("interview_preparation", preparation), ("interview_followup", followup)):
+            model = claude_client.model_for(step)
+            out[step] = {"model": model, "provider": "anthropic", "fingerprint": fingerprint(mod.build, model)}
         return out
 
     async def _questions(self, ctx, case) -> list[dict]:
-        from app.interview.agents import followup, preparation
+        from app.interview import graph   # the same LangGraph nodes the product runs (specs/011)
         from app.interview.candidate_context import plan_competencies
         inp = case.input
         post = inp["posting"]
         context = _context(case) or None
         plan = plan_competencies(SimpleNamespace(**post), QUESTIONS_PER_CASE)
-        prep = await ctx.call(preparation.run, inp["company"], inp["role"], inp["difficulty"], post,
-                              candidate_context=context, competency=plan[0] if plan else "")
+        prep = await ctx.call(graph.run, "preparation", company=inp["company"], role=inp["role"],
+                              difficulty=inp["difficulty"], job_posting=post, candidate_context=context,
+                              competency=plan[0] if plan else "")
         out = [{"question": prep["question"], "reference": prep.get("correct_answer", "")}]
         notes = prep.get("research_notes", "")
         prev = prep["question"]
         for n in range(1, QUESTIONS_PER_CASE):
-            nxt = await ctx.call(followup.run, prev, inp["company"], inp["role"], inp["difficulty"], notes, post,
-                                 candidate_context=context, competency=plan[n] if plan else "")
+            nxt = await ctx.call(graph.run, "followup", previous_question=prev, company=inp["company"],
+                                 role=inp["role"], difficulty=inp["difficulty"], research_notes=notes,
+                                 job_posting=post, candidate_context=context, competency=plan[n] if plan else "")
             out.append({"question": nxt["question"], "reference": nxt.get("correct_answer", "")})
             prev = nxt["question"]
         return out

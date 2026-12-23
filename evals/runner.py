@@ -134,13 +134,11 @@ def load_set(name: str):
 # ---------------------------------------------------------------- estimate
 
 def step_model(step: str) -> str:
-    if step == "llm_score":
-        return os.getenv("ATS_LLM_MODEL", "claude-haiku-4-5-20251001")
-    if step in ("review", "plausibility"):
-        return os.getenv("ATS_GROQ_MODEL", "openai/gpt-oss-120b")
+    """The model a step runs on: the app's own choice (app/claude_client.py, specs/011), or the judge's."""
     if step == "judge":
         return os.getenv("EVAL_JUDGE_MODEL", "claude-haiku-4-5-20251001")
-    return os.getenv(f"LLM_MODEL_{step.removeprefix('interview_').upper()}", "default")
+    from app import claude_client
+    return claude_client.model_for(step)
 
 
 def estimate_cost(calls_by_step: dict[str, int], prices: dict | None = None) -> float:

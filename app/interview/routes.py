@@ -148,6 +148,9 @@ def interview_create(db: Session = Depends(get_db), user: str = Depends(current_
                      max_questions: int = Form(5), personalise: str = Form(None)):
     if not company.strip():
         raise HTTPException(400)
+    from .. import claude_client
+    if not claude_client.available():   # specs/011: fail at set-up, not halfway through an interview
+        raise HTTPException(503, "AI interviews need the Anthropic key (ANTHROPIC_API_KEY).")
     a = db.get(Application, application_id) if application_id else None
     if application_id and not a:
         raise HTTPException(404)

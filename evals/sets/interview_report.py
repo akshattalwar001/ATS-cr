@@ -20,19 +20,21 @@ class InterviewReport:
         return {"interview_overall": len(cases), "judge": len(cases)}
 
     def fingerprints(self) -> dict:
+        from app import claude_client
         from app.interview.agents import overall_evaluation
-        from app.interview.agents._shared import model_for
         from ..fingerprint import fingerprint
-        model = model_for("evaluation")  # the Overall agent runs on the evaluation model
-        return {"interview_overall": {"model": model, "fingerprint": fingerprint(overall_evaluation.run, model)}}
+        model = claude_client.model_for("interview_overall")
+        return {"interview_overall": {"model": model, "provider": "anthropic",
+                                      "fingerprint": fingerprint(overall_evaluation.build, model)}}
 
     async def run(self, cases, opts, ctx) -> SetResult:
-        from app.interview.agents import overall_evaluation
+        from app.interview import graph   # the same LangGraph node the product runs (specs/011)
 
         async def one(c):
             i = c.input
             with ctx.case(c):
-                return await ctx.call(overall_evaluation.run, i["company"], i["role"], i["difficulty"], i["transcript"])
+                return await ctx.call(graph.run, "overall", company=i["company"], role=i["role"],
+                                      difficulty=i["difficulty"], transcript=i["transcript"])
         reports = await ctx.each(cases, one)
         judged = {}
         if judges.available():

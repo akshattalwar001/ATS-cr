@@ -1,15 +1,16 @@
-"""Overall Evaluation Team: summarizes performance across the whole interview.
+"""Overall Evaluation: summarizes performance across the whole interview.
 
 Runs once, after the candidate ends the session -- separate from per-question
-Evaluation, which grades one answer at a time.
+Evaluation, which grades one answer at a time. Resume-blind: it receives the graded
+transcript only. `build()` returns the (system, prompt) pair; app/interview/graph.py runs
+it on Claude (specs/011). Tally, average and readiness are computed in Python.
 """
 
 from collections import Counter
 
-from crewai import Agent, Crew, Task
 from pydantic import BaseModel, Field
 
-from ._shared import STYLE_GUIDE, build_llm, kickoff, model_for, unwrap
+from ._shared import STYLE_GUIDE
 
 _VERDICT_LABELS = {
     "correct": "correct",
@@ -66,63 +67,54 @@ def _transcript_text(transcript: list[dict]) -> str:
     )
 
 
-async def run(company: str, role: str, difficulty: str, transcript: list[dict]) -> dict:
+def build(company: str, role: str, difficulty: str, transcript: list[dict]) -> tuple[str, str]:
     """Summarize the candidate's performance across every question answered.
 
-    `transcript` is a list of {question, answer, verdict, strengths, gaps,
-    suggestion} dicts, one per answered question, accumulated by interview.py
-    as the session runs -- kept as Evaluation's raw structured fields, not a
-    formatted display string, so this stage reasons over clean data instead of
-    having to re-parse markdown.
-    The verdict tally is computed here in plain Python before the LLM call --
-    the LLM synthesizes a narrative grounded in that precomputed tally, it
-    doesn't derive the counts itself.
+    `transcript` is a list of {question, answer, verdict, score, strengths, gaps, suggestion}
+    dicts, one per answered question. The verdict tally and average are computed here in
+    plain Python before the model call -- the model writes a narrative grounded in them,
+    it doesn't derive the counts itself.
     """
     if not transcript:
         raise RuntimeError("Overall Evaluation agent failed: transcript is empty")
-
     tally = _tally(transcript)
     average = _average_score(transcript)
-    agent = Agent(
-        role="Mock Interview Overall Evaluator",
-        goal="Summarize a candidate's performance across an entire mock interview.",
-        backstory=(
-            "An experienced technical interviewer who synthesizes per-question feedback "
-            f"into one holistic, hiring-relevant assessment. {STYLE_GUIDE}"
-        ),
-        llm=build_llm(model_for("evaluation"), temperature=0.3),
+    system = (
+        "You are a Mock Interview Overall Evaluator: an experienced technical interviewer who "
+        "synthesizes per-question feedback into one holistic, hiring-relevant assessment. Your "
+        f"goal: summarize a candidate's performance across an entire mock interview. {STYLE_GUIDE}"
     )
-    task = Task(
-        description=(
-            f"<role>{role}</role>\n"
-            f"<company>{company}</company>\n"
-            f"<difficulty>{difficulty}</difficulty>\n"
-            f"<question_count>{len(transcript)}</question_count>\n"
-            f"<verdict_tally>{tally}</verdict_tally>\n"
-            f"<average_score>{average}</average_score>\n"
-            f"<transcript>\n{_transcript_text(transcript)}\n</transcript>\n\n"
-            "Write one holistic summary of the candidate's overall performance across "
-            "every <qa> in <transcript>, grounded exactly in <verdict_tally> and "
-            "<average_score> -- don't recompute or contradict those numbers."
-        ),
-        expected_output=(
-            "`headline` (one sentence, max 12 words, the takeaway a hiring manager would "
-            "remember), `overall_verdict` (2-3 sentences referencing the verdict tally "
-            "numbers directly), `key_strengths` (2-4 items) and `key_areas_to_improve` "
-            "(2-4 items), each item a single standalone pattern seen across questions -- "
-            "at most 20 words, no numbering, no leading bullet characters, and not a "
-            "per-question recap -- and `recommendation` (one concrete next step for the "
-            "candidate). Put each kind of content in its own field."
-        ),
-        agent=agent,
-        output_pydantic=OverallEvaluationOutput,
+    prompt = (
+        f"<role>{role}</role>\n"
+        f"<company>{company}</company>\n"
+        f"<difficulty>{difficulty}</difficulty>\n"
+        f"<question_count>{len(transcript)}</question_count>\n"
+        f"<verdict_tally>{tally}</verdict_tally>\n"
+        f"<average_score>{average}</average_score>\n"
+        f"<transcript>\n{_transcript_text(transcript)}\n</transcript>\n\n"
+        "Write one holistic summary of the candidate's overall performance across "
+        "every <qa> in <transcript>, grounded exactly in <verdict_tally> and "
+        "<average_score> -- don't recompute or contradict those numbers.\n\n"
+        "Fill `headline` (one sentence, max 12 words, the takeaway a hiring manager would "
+        "remember), `overall_verdict` (2-3 sentences referencing the verdict tally "
+        "numbers directly), `key_strengths` (2-4 items) and `key_areas_to_improve` "
+        "(2-4 items), each item a single standalone pattern seen across questions -- "
+        "at most 20 words, no numbering, no leading bullet characters, and not a "
+        "per-question recap -- and `recommendation` (one concrete next step for the "
+        "candidate). Put each kind of content in its own field."
     )
-    crew = Crew(agents=[agent], tasks=[task], memory=False, tracing=False)
-    result = await kickoff(crew, "Overall Evaluation")
+    return system, prompt
+
+
+def postprocess(out: OverallEvaluationOutput, transcript: list[dict]) -> dict:
+    average = _average_score(transcript)
     return {
-        **unwrap(result, "Overall Evaluation"),
+        **out.model_dump(),
         "average_score": average,
         "readiness": _readiness(average),
         "question_count": len(transcript),
         "verdict_counts": dict(Counter(t["verdict"] for t in transcript)),
     }
+
+
+OUTPUT = OverallEvaluationOutput

@@ -62,7 +62,7 @@ def test_off_by_default_sends_nothing(monkeypatch):
     assert tracing.setup() is False and not tracing.enabled()
     with tracing.span("x") as sp:
         assert sp is None
-    with tracing.ai_span("review", "groq", "m") as h:
+    with tracing.ai_span("review", "anthropic", "m") as h:
         h.usage(1, 2, "m")
         h.content("p", "r")
     tracing.set_outcome("ok")   # no error
@@ -88,26 +88,26 @@ def test_span_nesting_and_error(spans):
 
 
 def test_ai_span_genai_attributes_and_outcome(spans):
-    with tracing.ai_span("review", "groq", "openai/gpt-oss-120b") as h:
-        h.usage(120, None, "openai/gpt-oss-120b")
+    with tracing.ai_span("review", "anthropic", "claude-haiku-5-5") as h:
+        h.usage(120, None, "claude-haiku-5-5")
         ai_calls.record("review", "rate_limited", 5)
-    sp = _by_name(spans)["chat openai/gpt-oss-120b"]
+    sp = _by_name(spans)["chat claude-haiku-5-5"]
     a = sp.attributes
-    assert a["gen_ai.operation.name"] == "chat" and a["gen_ai.provider.name"] == "groq"
-    assert a["gen_ai.request.model"] == "openai/gpt-oss-120b" and a["gen_ai.usage.input_tokens"] == 120
+    assert a["gen_ai.operation.name"] == "chat" and a["gen_ai.provider.name"] == "anthropic"
+    assert a["gen_ai.request.model"] == "claude-haiku-5-5" and a["gen_ai.usage.input_tokens"] == 120
     assert "gen_ai.usage.output_tokens" not in a          # omitted, never 0-filled
     assert a["ats.ai.outcome"] == "rate_limited" and sp.status.status_code.name == "ERROR"
 
 
 def test_content_only_when_opted_in(spans, monkeypatch):
-    with tracing.ai_span("review", "groq", "m") as h:
+    with tracing.ai_span("review", "anthropic", "m") as h:
         h.content("masked prompt", "reply")
     assert "gen_ai.input.messages" not in _by_name(spans)["chat m"].attributes
     tracing.reset()
     monkeypatch.setenv("ATS_TRACING_CONTENT", "1")
     exporter = InMemorySpanExporter()
     tracing.setup(exporter=exporter, processor="simple")
-    with tracing.ai_span("review", "groq", "m") as h:
+    with tracing.ai_span("review", "anthropic", "m") as h:
         h.content("masked prompt", "reply")
     msgs = json.loads(_by_name(exporter)["chat m"].attributes["gen_ai.input.messages"])
     assert msgs[0]["parts"][0]["content"] == "masked prompt"
@@ -163,19 +163,21 @@ def test_default_trace_has_no_personal_data(spans):
         assert needle not in dump, needle
 
 
-def test_groq_usage_recorded(spans, monkeypatch):
-    import httpx
-    monkeypatch.setenv("GROQ_API_KEY", "k")
-    body = {"model": "openai/gpt-oss-120b", "usage": {"prompt_tokens": 900, "completion_tokens": 80},
-            "choices": [{"message": {"content": "Good fit."}}]}
-    monkeypatch.setattr(httpx, "post", lambda *a, **k: SimpleNamespace(status_code=200, headers={},
-                                                                       json=lambda: body, raise_for_status=lambda: None))
+def test_claude_usage_recorded(spans, monkeypatch):
+    from app import claude_client
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
+    msg = SimpleNamespace(stop_reason="end_turn", model="claude-haiku-5-5",
+                          usage=SimpleNamespace(input_tokens=900, output_tokens=80),
+                          content=[SimpleNamespace(type="text", text="Good fit.")])
+    client = SimpleNamespace(with_options=lambda **k: client, messages=SimpleNamespace(create=lambda **k: msg))
+    monkeypatch.setattr(claude_client, "_clients", {"sync": client})
     job = SimpleNamespace(title="Dev", description="d", required_skills=["python"], nice_skills=[], min_years=1,
                           education_level="")
     assert review.generate_review("masked text", job, 50, {}, "") == "Good fit."
     a = next(s for s in spans.get_finished_spans() if s.attributes.get("ats.ai.step") == "review").attributes
     assert a["gen_ai.usage.input_tokens"] == 900 and a["gen_ai.usage.output_tokens"] == 80
-    assert a["gen_ai.response.model"] == "openai/gpt-oss-120b" and a["ats.ai.outcome"] == "ok"
+    assert a["gen_ai.provider.name"] == "anthropic"
+    assert a["gen_ai.response.model"] == "claude-haiku-5-5" and a["ats.ai.outcome"] == "ok"
 
 
 # ---------------------------------------------------------------- never in the way (T017)
@@ -225,7 +227,7 @@ def test_eval_cases_are_labelled_traces_with_nested_ai_calls(spans):
 
     async def work(c):
         with ctx.case(c):
-            with tracing.ai_span("interview_evaluation", "groq", "m", operation="invoke_agent", agent="evaluation"):
+            with tracing.ai_span("interview_evaluation", "anthropic", "m", operation="invoke_agent", agent="evaluation"):
                 await asyncio.sleep(0)
     asyncio.run(asyncio.wait_for(ctx.each(cases, work), 5))
     result = SetResult(name="interview_grader", failing=[{"id": "c1", "reason": "x"}], errors=[{"id": "c2", "reason": "y"}])
@@ -257,7 +259,7 @@ def test_interview_step_span_carries_interview_id(spans):
 
     @engine._traced_step("evaluate")
     async def step(session_id):
-        with tracing.ai_span("interview_evaluation", "groq", "m", operation="invoke_agent", agent="evaluation"):
+        with tracing.ai_span("interview_evaluation", "anthropic", "m", operation="invoke_agent", agent="evaluation"):
             return "done"
     assert asyncio.run(step(42)) == "done"
     s = _by_name(spans)

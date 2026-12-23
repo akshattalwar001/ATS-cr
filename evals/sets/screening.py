@@ -37,9 +37,11 @@ class ScreeningSet:
         return {"plausibility": len(cases), "review": len(cases)}
 
     def fingerprints(self) -> dict:
+        from app import claude_client
         from app.screening import plausibility
         from ..fingerprint import fingerprint
-        return {"plausibility": {"model": "groq", "fingerprint": fingerprint(plausibility._plausibility_notes)}}
+        return {"plausibility": {"model": claude_client.model_for("plausibility"), "provider": "anthropic",
+                                 "fingerprint": fingerprint(plausibility._plausibility_notes)}}
 
     def _run_all(self, cases, ctx=None):
         root = set_dir(self.name)
@@ -132,7 +134,7 @@ class ScreeningSet:
             result.metrics.append(MetricResult("clean_with_ai_note", notes / notes_n, successes=notes, n=notes_n,
                                                note="AI plausibility notes on clean resumes (information only)"))
         else:
-            result.metrics.append(MetricResult("clean_with_ai_note", None, note="not run: no GROQ_API_KEY"))
+            result.metrics.append(MetricResult("clean_with_ai_note", None, note="not run: no ANTHROPIC_API_KEY"))
         return result
 
 

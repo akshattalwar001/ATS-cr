@@ -1,0 +1,11 @@
+{
+  "judge": "question_on_posting",
+  "fingerprint": "c957462a81b2",
+  "model": "claude-haiku-4-5-20251001",
+  "controls": 20,
+  "control_accuracy": 1.0,
+  "repeat_consistency": 1.0,
+  "flip_rate": null,
+  "warnings": [],
+  "checked_on": "2026-12-23"
+}

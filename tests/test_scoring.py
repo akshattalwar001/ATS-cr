@@ -64,3 +64,23 @@ def test_identity_does_not_change_score():
     a = rule_score(mask_identity("Alice Smith\nPython SQL 2018 - 2024\nB.Sc.", "Alice Smith"), job())
     b = rule_score(mask_identity("Bob Jones\nPython SQL 2018 - 2024\nB.Sc.", "Bob Jones"), job())
     assert a["score"] == b["score"]
+
+
+def test_estimate_years_reads_month_year_ranges():
+    """Dates like "Jan 2018 - Dec 2021" used to be missed, under-counting experience (fixed with specs/011)."""
+    assert estimate_years("Engineer, Acme  Jan 2018 - Dec 2021") == 4.0          # end month included
+    assert estimate_years("Acme 05/2020 - 04/2023") == 3.0
+    assert estimate_years("Acme Jan 2018 - Dec 2021\nBeta Jan 2022 - Dec 2023") == 6.0
+    # overlapping roles count once
+    assert estimate_years("Acme Jan 2020 - Dec 2021\nBeta Jun 2020 - Dec 2021") == 2.0
+    # year-only ranges keep year arithmetic
+    assert estimate_years("Acme 2015 - 2020") == 5
+    assert estimate_years("Acme 2015 - 2018\nBeta 2017 - 2020") == 5
+
+
+def test_estimate_years_month_range_to_present():
+    from datetime import date
+    today = date.today()
+    start_year = today.year - 2
+    expected = round(((today.year * 12 + today.month) - (start_year * 12)) / 12, 1)
+    assert estimate_years(f"Acme Jan {start_year} - Present") == expected

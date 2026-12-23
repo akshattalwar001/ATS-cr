@@ -258,3 +258,10 @@ def test_prompts_frame_questions_around_background_only_when_present():
     assert "<candidate_background>" in with_bg and "<target_competency>python" in with_bg
     assert block({}, "") == ""
     assert "<candidate_background>" not in block({}, "python")
+
+
+@pytest.fixture(autouse=True)
+def _claude_configured(monkeypatch):
+    """Interview set-up needs the Anthropic key (specs/011); agent calls themselves are stubbed."""
+    from app import claude_client
+    monkeypatch.setattr(claude_client, "available", lambda: True)

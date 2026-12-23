@@ -1,28 +1,139 @@
+"""The single route into scoring (constitution III): every application is processed through here.
+
+Since specs/011 the work runs as a checkpointed LangGraph graph (app/orchestration/processing.py). This
+module starts runs, resumes unfinished ones (at startup or from the candidate page) and keeps the crash
+handling. A run that stops partway leaves `Application.processing_state == "running"` and a checkpoint;
+`resume_application` continues it from the first unfinished step, so finished steps (and any automated
+decision they made) are never applied twice (FR-026).
+"""
+import logging
+
+from . import ai_calls, orchestration, progress, tracing
 from .db import SessionLocal
 from .models import Application, AuditLog
-from .parser import extract_text, mask_identity, EMAIL_RE, PHONE_RE
-from .scoring import rule_score, decide
-from .llm import llm_score
-from .review import generate_review
-from . import ai_calls, progress, shortlisting, tracing
-from .screening import collect_findings, mark_checks_unsaved, store_and_decide
+from .orchestration import checkpoints
+from .orchestration.processing import MIN_WORDS  # noqa: F401  (re-exported: app.runs reads it)
 
-MIN_WORDS = 30  # below this the extraction almost certainly failed; don't auto-reject
+log = logging.getLogger(__name__)
 
 
 def process_application(app_id: int) -> None:
-    with ai_calls.for_application(app_id), tracing.application_span(app_id):  # specs/005 and 006
+    """Score and screen one application from the start (new application or re-score)."""
+    if not orchestration.start(app_id):
+        log.warning("application %s is already being processed; not started again", app_id)
+        return
+    try:
+        with ai_calls.for_application(app_id), tracing.application_span(app_id):  # specs/005 and 006
+            try:
+                checkpoints.delete(app_id)          # a re-score always starts fresh
+                if _begin(app_id, fresh=True):
+                    from .orchestration import processing
+                    processing.start(app_id)
+            except Exception as e:
+                _record_crash(app_id, e)
+                raise
+    finally:
+        orchestration.finish(app_id)
+
+
+def resume_application(app_id: int, actor: str = "system") -> bool:
+    """Continue an unfinished run from its checkpoint. False if there is nothing to resume or it is running.
+
+    `actor` is "system" for the startup resume or the recruiter's login. A checkpoint that cannot be read
+    (or is missing) is deleted and the run starts again from the beginning, audited (FR-022).
+    """
+    if not orchestration.start(app_id):
+        return False
+    try:
+        with ai_calls.for_application(app_id), tracing.application_span(app_id):
+            with SessionLocal() as db:
+                app = db.get(Application, app_id)
+                if app is None or app.processing_state != "running":
+                    return False
+            from .orchestration import processing
+            try:
+                at = processing.next_node(app_id)
+                unreadable = False
+            except Exception:
+                at, unreadable = None, True
+            how = "auto" if actor == "system" else "recruiter"
+            try:
+                if at is None:
+                    checkpoints.delete(app_id)
+                    _audit(app_id, "processing_restarted",
+                           "checkpoint unreadable" if unreadable else "no checkpoint", actor="system")
+                    _audit(app_id, "processing_resumed", f"{how} at=read (restarted)", actor=actor)
+                    if _begin(app_id, fresh=True):
+                        processing.start(app_id)
+                else:
+                    _audit(app_id, "processing_resumed", f"{how} at={at}", actor=actor)
+                    if _begin(app_id, fresh=False):
+                        processing.resume(app_id)
+            except Exception as e:
+                _record_crash(app_id, e)
+                raise
+        return True
+    finally:
+        orchestration.finish(app_id)
+
+
+def resume_unfinished() -> int:
+    """Startup: drop orphan checkpoints, then resume unfinished runs one at a time, oldest first.
+
+    Never raises; returns how many runs it resumed.
+    """
+    try:
+        from sqlalchemy import select
+        with SessionLocal() as db:
+            running = list(db.scalars(select(Application.id).where(Application.processing_state == "running")
+                                      .order_by(Application.id)))
+        for orphan in checkpoints.application_ids() - set(running):
+            checkpoints.delete(orphan)          # FR-028: no checkpoint outlives its run
+    except Exception:
+        log.exception("could not list unfinished processing runs")
+        return 0
+    done = 0
+    for app_id in running:
         try:
-            _process(app_id)
-        except Exception as e:
-            _record_crash(app_id, e)
-            raise
+            if resume_application(app_id, "system"):
+                done += 1
+        except Exception:
+            log.exception("resuming application %s failed", app_id)
+    return done
+
+
+def is_unfinished(app: Application) -> bool:
+    """True when the candidate page should offer Resume processing."""
+    return app.processing_state == "running" and not orchestration.is_active(app.id)
+
+
+def _begin(app_id: int, fresh: bool) -> bool:
+    """Mark the run as running and point the application at this run's trace (FR-024)."""
+    with SessionLocal() as db:
+        app = db.get(Application, app_id)
+        if app is None:
+            return False
+        if fresh:
+            progress.init(app)       # a resume never resets progress: finished stages keep their state
+        app.processing_state = "running"
+        tid, sid = tracing.current_ids()   # the root span is current here (specs/007 recruiter feedback)
+        if tid:
+            app.trace_id, app.trace_span_id = tid, sid
+        db.commit()
+        return True
+
+
+def _audit(app_id: int, action: str, detail: str, actor: str = "system") -> None:
+    with SessionLocal() as db:
+        db.add(AuditLog(actor=actor, action=action, application_id=app_id, detail=detail[:300]))
+        db.commit()
 
 
 def _record_crash(app_id: int, exc: Exception) -> None:
     """After an unexpected failure, mark every unfinished stage as failed so no page waits forever.
 
-    Uses a fresh session, because the failed one may hold a broken transaction. Never raises.
+    Uses a fresh session, because the failed one may hold a broken transaction. Never raises. The run stays
+    `running` with its checkpoint, so it can be resumed.
     """
     try:
         with SessionLocal() as db:
@@ -34,143 +145,3 @@ def _record_crash(app_id: int, exc: Exception) -> None:
             db.commit()
     except Exception:
         pass
-
-
-def _process(app_id: int) -> None:
-    """Score and screen one application.
-
-    Progress is recorded on `Application.pipeline` and committed at stage boundaries (and after each screening
-    check) so the recruiter's pipeline view shows real state. Each stage's output is valid on its own, so a
-    partial commit is safe. Progress writes never block the work (see app/progress.py).
-    """
-    db = SessionLocal()
-    stage = tracing.stages()   # one span per stage, opened where progress is recorded
-    try:
-        app = db.get(Application, app_id)
-        if app is None:
-            return
-        job, cand = app.job, app.candidate
-        progress.init(app)
-        tid, sid = tracing.current_ids()   # the root span is current here (specs/007 recruiter feedback)
-        if tid:
-            app.trace_id, app.trace_span_id = tid, sid
-        stage.enter("read")
-        progress.mark(db, app, "read", "running")
-        db.commit()
-        try:
-            text = extract_text(app.resume_path)
-        except Exception as e:
-            app.auto_status = "review"
-            app.explanation = f"Could not read resume ({e}). Needs manual review."
-            progress.mark(db, app, "read", "failed", reason=str(e))
-            progress.fail_rest(app, "Not run: the resume could not be read.")
-            db.commit()
-            return
-        app.resume_text = text
-        progress.mark(db, app, "read", "done")
-        stage.enter("scoring")
-        progress.mark(db, app, "scoring", "running")
-        db.commit()
-        masked = mask_identity(text, cand.name, cand.email, cand.phone)
-        res = rule_score(masked, job)
-        score, explanation = res["score"], res["explanation"]
-        breakdown = res["breakdown"]
-
-        if job.use_llm:
-            llm = llm_score(masked, job)
-            if llm:
-                breakdown["rule_score"] = score
-                breakdown["llm_score"] = llm["score"]
-                score = round((score + llm["score"]) / 2, 1)
-                explanation += f"; AI: {llm['reason']}"
-
-        # parse_resume ran on masked text, so contact fields come back blank.
-        # Recover them from the original text for the recruiter's reference.
-        parsed = res["parsed"]
-        email, phone = EMAIL_RE.search(text), PHONE_RE.search(text)
-        parsed["email"] = email.group(0) if email else ""
-        parsed["phone"] = phone.group(0).strip() if phone else ""
-
-        app.parsed = parsed
-        app.breakdown = breakdown
-        app.score = score
-        app.explanation = explanation
-        app.knocked_out = res["knocked_out"]
-
-        if parsed.get("word_count", 0) < MIN_WORDS:
-            # Extraction succeeded but produced almost no text: a scanned/empty resume
-            # should go to a human, never be auto-rejected on a near-zero score.
-            app.auto_status = "review"
-            app.explanation = (explanation + " ") if explanation else ""
-            app.explanation += "Very little text extracted; needs manual review."
-        else:
-            app.auto_status = decide(score, res["knocked_out"], job)
-        progress.mark(db, app, "scoring", "done")
-        db.commit()
-        stage.close()   # the screening checks are spans of their own
-
-        # Integrity screening never blocks scoring: a failure is recorded and the score stands. The checks run
-        # outside any savepoint so each one's progress can be committed as it finishes; the findings are then
-        # stored, and the rejection rule applied, inside a savepoint as before.
-        order = ("timeline", "skill_history", "document", "duplicates", "plausibility")
-
-        def on_check(key, state, count, reason):
-            progress.mark(db, app, key, state, count=count or None, reason=reason)
-            nxt = order.index(key) + 1
-            if nxt < len(order):
-                progress.mark(db, app, order[nxt], "running")
-            db.commit()
-
-        progress.mark(db, app, "timeline", "running")
-        db.commit()
-        collected = False
-        try:
-            findings, status = collect_findings(db, app, text, masked, on_check)
-            collected = True
-            with db.begin_nested():
-                store_and_decide(db, app, findings, status, text, MIN_WORDS)
-        except Exception as e:
-            app.screening_status = "error"
-            if collected:
-                # The checks ran but their findings were not saved: do not let a flagged check read as Passed.
-                mark_checks_unsaved(app, "Ran, but the results could not be saved.")
-                progress.fail_rest(app, "Results could not be saved.", only=order)
-                for key in order:
-                    if (app.pipeline or {}).get(key, {}).get("state") in ("done", "flagged"):
-                        progress.mark(db, app, key, "failed", reason="Results could not be saved.")
-            progress.fail_rest(app, "Not run: screening stopped.", only=order)
-            db.add(AuditLog(actor="system", action="screening_error", application_id=app.id,
-                            detail=str(e)[:300]))
-        db.commit()
-
-        # Automatic shortlisting (constitution II): runs after screening so a rejection always wins.
-        stage.enter("decisions")
-        progress.mark(db, app, "decisions", "running")
-        db.commit()
-        try:
-            with db.begin_nested():
-                shortlisting.apply(db, app, job, MIN_WORDS)
-        except Exception as e:
-            db.add(AuditLog(actor="system", action="shortlist_error", application_id=app.id,
-                            detail=str(e)[:300]))
-        if app.decision_source == "screening" and app.rejection_state == "awaiting_confirmation":
-            progress.mark(db, app, "decisions", "flagged", reason="Rejected automatically")
-        elif app.shortlist_state == "auto":
-            progress.mark(db, app, "decisions", "flagged", reason="Shortlisted automatically")
-        else:
-            progress.mark(db, app, "decisions", "done", reason="No automatic decision")
-        progress.mark(db, app, "done", "running")
-        db.commit()
-
-        stage.enter("review")
-        app.ai_review = generate_review(masked, job, score, breakdown, app.explanation)
-        db.add(AuditLog(actor="system", action="scored", application_id=app.id,
-                        detail=f"score={score} auto={app.auto_status}"))
-        progress.mark(db, app, "done", "done")
-        db.commit()
-    except BaseException as e:
-        stage.close(e)
-        raise
-    finally:
-        stage.close()
-        db.close()

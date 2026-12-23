@@ -134,3 +134,10 @@ def test_cannot_invite_after_the_interview_started(recruiter, outbox):
         db.get(InterviewSession, iid).status = "awaiting_answer"
         db.commit()
     assert recruiter.post(f"/recruiter/interviews/{iid}/invite", follow_redirects=False).status_code == 400
+
+
+@pytest.fixture(autouse=True)
+def _claude_configured(monkeypatch):
+    """Interview set-up needs the Anthropic key (specs/011); agent calls themselves are stubbed."""
+    from app import claude_client
+    monkeypatch.setattr(claude_client, "available", lambda: True)

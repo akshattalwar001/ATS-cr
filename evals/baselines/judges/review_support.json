@@ -1,0 +1,19 @@
+{
+  "judge": "review_support",
+  "fingerprint": "dc53578a0403",
+  "model": "claude-haiku-4-5-20251001",
+  "controls": 20,
+  "control_accuracy": 1.0,
+  "repeat_consistency": 1.0,
+  "flip_rate": null,
+  "warnings": [],
+  "checked_on": "2026-12-23",
+  "previous": {
+    "fingerprint": "dc53578a0403",
+    "model": "claude-haiku-4-5-20251001",
+    "control_accuracy": null,
+    "repeat_consistency": null,
+    "flip_rate": null,
+    "checked_on": "2026-12-23"
+  }
+}

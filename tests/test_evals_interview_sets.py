@@ -59,14 +59,13 @@ def test_grader_unstable_verdict_and_failed_case():
 def test_grader_run_calls_agent_without_posting_or_resume(monkeypatch):
     calls = []
 
-    async def fake_run(question, answer, reference, difficulty, notes):
-        calls.append((question, answer, reference, difficulty, notes))
+    async def fake_run(agent, span=None, **kw):
+        assert agent == "evaluation" and set(kw) == {"question", "answer", "correct_answer", "difficulty",
+                                                     "research_notes"}
+        calls.append((kw["question"], kw["answer"], kw["correct_answer"], kw["difficulty"], kw["research_notes"]))
         return _out("correct", 100)
-    fake = types.ModuleType("app.interview.agents.evaluation")
-    fake.run = fake_run
-    monkeypatch.setitem(sys.modules, "app.interview.agents.evaluation", fake)
-    import app.interview.agents as agents_pkg
-    monkeypatch.setattr(agents_pkg, "evaluation", fake, raising=False)
+    from app.interview import graph
+    monkeypatch.setattr(graph, "run", fake_run)   # the product's interview graph (specs/011)
     cases = [_case("a:strong", "strong", "correct"), _case("b:partial", "partial", "partially_correct", difficulty="all")]
     r = asyncio.run(interview_grader.SET.run(cases, Opts(repeats=2), Context(2)))
     assert len(calls) == 2 + 3 * 2

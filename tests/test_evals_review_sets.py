@@ -26,6 +26,42 @@ def test_review_gap_sentences_and_supported_skills_are_not_claims():
     assert confirmed == [] and for_judge == []
 
 
+def test_requirement_wording_is_not_a_claim():
+    """Claude states gaps against the job's requirements (wording from the 2026-12-23 run); none is a claim."""
+    for sentence in (
+        "The highest education listed is a BSc, below the master's preferred for this role.",
+        "Education is a BSc, while the position calls for a master's degree.",
+        "Total experience is about 5 years, well short of the 12 years required.",
+        "The candidate has about 5 years of experience against a 12-year minimum.",
+        "Holds a bachelor's degree where a master's is specified.",
+        "The degree is a BSc rather than the required master's degree.",
+    ):
+        confirmed, _ = review_set.check_review(sentence, RESUME, JOB)
+        assert confirmed == [], sentence
+
+
+def test_decimal_years_and_question_or_none_sentences_are_not_claims():
+    """Wording from the 2026-12-23 rerun: decimals were read as "8 years", gap sentences went to the judge."""
+    for sentence in (
+        "Total experience is about 2.8 years against a 4-year minimum.",
+        "The listed experience totals roughly 1.5 to 2 years.",
+        "None of the three required skills (Python, SQL, AWS) are present.",
+        "The resume lists only Excel and communication as skills.",
+        "Ask whether they have hands-on AWS experience outside this resume.",
+    ):
+        confirmed, for_judge = review_set.check_review(sentence, RESUME, JOB)
+        assert confirmed == [] and for_judge == [], sentence
+    confirmed, _ = review_set.check_review("Brings 9.5 years of backend experience.", RESUME, JOB)
+    assert any("9.5 years" in c for c in confirmed)
+
+
+def test_real_claims_next_to_requirement_words_are_still_flagged():
+    confirmed, _ = review_set.check_review("Has the required 12 years of experience.", RESUME, JOB)
+    assert any("12 years" in c for c in confirmed)
+    confirmed, _ = review_set.check_review("Holds a master's degree, above the bachelor requirement.", RESUME, JOB)
+    assert any("master" in c for c in confirmed)
+
+
 def test_review_job_skill_goes_to_judge():
     confirmed, for_judge = review_set.check_review("Brings hands-on AWS experience.", RESUME, JOB)
     assert confirmed == [] and len(for_judge) == 1 and "aws" in for_judge[0]

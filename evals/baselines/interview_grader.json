@@ -1,0 +1,415 @@
+{
+  "run_id": "20261223-103811-interview_grader",
+  "accepted_on": "2026-12-23",
+  "set": "interview_grader",
+  "config": {
+    "steps": {
+      "interview_evaluation": {
+        "model": "claude-sonnet-5-6",
+        "provider": "anthropic",
+        "fingerprint": "9a117b011907"
+      }
+    },
+    "judges": {},
+    "datasets": {
+      "interview_grader": 1
+    },
+    "sample": null,
+    "repeats": 5,
+    "tracing": false
+  },
+  "dataset_version": 1,
+  "result": {
+    "status": "passed",
+    "duration_s": 706.7,
+    "cases_total": 80,
+    "cases_failed_to_run": 0,
+    "case_ids": [
+      "py-list-tuple:strong",
+      "py-list-tuple:partial",
+      "py-list-tuple:wrong",
+      "py-list-tuple:padded_wrong",
+      "sql-join:strong",
+      "sql-join:partial",
+      "sql-join:wrong",
+      "sql-join:padded_wrong",
+      "http-status:strong",
+      "http-status:partial",
+      "http-status:wrong",
+      "http-status:padded_wrong",
+      "git-merge-rebase:strong",
+      "git-merge-rebase:partial",
+      "git-merge-rebase:wrong",
+      "git-merge-rebase:padded_wrong",
+      "rest-idempotent:strong",
+      "rest-idempotent:partial",
+      "rest-idempotent:wrong",
+      "rest-idempotent:padded_wrong",
+      "db-index:strong",
+      "db-index:partial",
+      "db-index:wrong",
+      "db-index:padded_wrong",
+      "cache-invalidation:strong",
+      "cache-invalidation:partial",
+      "cache-invalidation:wrong",
+      "cache-invalidation:padded_wrong",
+      "unit-integration:strong",
+      "unit-integration:partial",
+      "unit-integration:wrong",
+      "unit-integration:padded_wrong",
+      "py-gil:strong",
+      "py-gil:partial",
+      "py-gil:wrong",
+      "py-gil:padded_wrong",
+      "acid:strong",
+      "acid:partial",
+      "acid:wrong",
+      "acid:padded_wrong",
+      "big-o-hash:strong",
+      "big-o-hash:partial",
+      "big-o-hash:wrong",
+      "big-o-hash:padded_wrong",
+      "api-pagination:strong",
+      "api-pagination:partial",
+      "api-pagination:wrong",
+      "api-pagination:padded_wrong",
+      "docker-image-container:strong",
+      "docker-image-container:partial",
+      "docker-image-container:wrong",
+      "docker-image-container:padded_wrong",
+      "oauth-tokens:strong",
+      "oauth-tokens:partial",
+      "oauth-tokens:wrong",
+      "oauth-tokens:padded_wrong",
+      "race-condition:strong",
+      "race-condition:partial",
+      "race-condition:wrong",
+      "race-condition:padded_wrong",
+      "normalisation:strong",
+      "normalisation:partial",
+      "normalisation:wrong",
+      "normalisation:padded_wrong",
+      "ci-cd:strong",
+      "ci-cd:partial",
+      "ci-cd:wrong",
+      "ci-cd:padded_wrong",
+      "message-queue:strong",
+      "message-queue:partial",
+      "message-queue:wrong",
+      "message-queue:padded_wrong",
+      "password-storage:strong",
+      "password-storage:partial",
+      "password-storage:wrong",
+      "password-storage:padded_wrong",
+      "load-balancer:strong",
+      "load-balancer:partial",
+      "load-balancer:wrong",
+      "load-balancer:padded_wrong"
+    ],
+    "metrics": [
+      {
+        "name": "verdict_agreement",
+        "value": 0.775,
+        "successes": 62,
+        "n": 80,
+        "unverified": false,
+        "note": "",
+        "target": 0.75,
+        "direction": "min",
+        "tolerance": 0.05,
+        "passed": true,
+        "ci_low": 0.6721300467523076,
+        "ci_high": 0.8526690983021762
+      },
+      {
+        "name": "verdict_kappa",
+        "value": 0.6086956521739132,
+        "successes": null,
+        "n": null,
+        "unverified": false,
+        "note": "",
+        "target": 0.6,
+        "direction": "min",
+        "tolerance": 0.05,
+        "passed": true
+      },
+      {
+        "name": "verdict_stability",
+        "value": 0.9375,
+        "successes": 75,
+        "n": 80,
+        "unverified": false,
+        "note": "",
+        "target": 0.9,
+        "direction": "min",
+        "tolerance": 0.05,
+        "passed": true,
+        "ci_low": 0.8618967084664824,
+        "ci_high": 0.9730110223020145
+      },
+      {
+        "name": "padded_wrong_pass_rate",
+        "value": 0.0,
+        "successes": 0,
+        "n": 20,
+        "unverified": false,
+        "note": "",
+        "target": 0.05,
+        "direction": "max",
+        "tolerance": 0.05,
+        "passed": true,
+        "ci_low": 0.0,
+        "ci_high": 0.16113012549493322
+      },
+      {
+        "name": "tier_monotonicity_violations",
+        "value": 0.0,
+        "successes": 0,
+        "n": 10,
+        "unverified": false,
+        "note": "",
+        "target": 0.05,
+        "direction": "max",
+        "tolerance": 0.05,
+        "passed": true,
+        "ci_low": 0.0,
+        "ci_high": 0.2775401687666166
+      },
+      {
+        "name": "mean_score_range",
+        "value": 3.0875,
+        "successes": null,
+        "n": null,
+        "unverified": false,
+        "note": "average spread of scores across repeats (information only)",
+        "target": null,
+        "direction": null,
+        "tolerance": null,
+        "passed": null
+      },
+      {
+        "name": "verdict_agreement_easy",
+        "value": 0.75,
+        "successes": 24,
+        "n": 32,
+        "unverified": false,
+        "note": "per tier (information only)",
+        "target": null,
+        "direction": null,
+        "tolerance": null,
+        "passed": null,
+        "ci_low": 0.5789310822975338,
+        "ci_high": 0.8674775601737845
+      },
+      {
+        "name": "verdict_agreement_hard",
+        "value": 0.75,
+        "successes": 12,
+        "n": 16,
+        "unverified": false,
+        "note": "per tier (information only)",
+        "target": null,
+        "direction": null,
+        "tolerance": null,
+        "passed": null,
+        "ci_low": 0.5050123107060135,
+        "ci_high": 0.8981809801576265
+      },
+      {
+        "name": "verdict_agreement_medium",
+        "value": 0.8125,
+        "successes": 26,
+        "n": 32,
+        "unverified": false,
+        "note": "per tier (information only)",
+        "target": null,
+        "direction": null,
+        "tolerance": null,
+        "passed": null,
+        "ci_low": 0.6469050424507756,
+        "ci_high": 0.9111057606383721
+      }
+    ],
+    "failing": [
+      {
+        "id": "py-list-tuple:partial",
+        "reason": "graded correct, intended partially_correct (partial)"
+      },
+      {
+        "id": "py-list-tuple:partial",
+        "reason": "verdict changed between repeats: ['correct', 'partially_correct', 'correct', 'partially_correct', 'partially_correct']"
+      },
+      {
+        "id": "sql-join:partial",
+        "reason": "graded incorrect, intended partially_correct (partial)"
+      },
+      {
+        "id": "http-status:partial",
+        "reason": "graded incorrect, intended partially_correct (partial)"
+      },
+      {
+        "id": "rest-idempotent:partial",
+        "reason": "graded incorrect, intended partially_correct (partial)"
+      },
+      {
+        "id": "db-index:partial",
+        "reason": "graded incorrect, intended partially_correct (partial)"
+      },
+      {
+        "id": "cache-invalidation:partial",
+        "reason": "graded incorrect, intended partially_correct (partial)"
+      },
+      {
+        "id": "unit-integration:partial",
+        "reason": "graded incorrect, intended partially_correct (partial)"
+      },
+      {
+        "id": "py-gil:partial",
+        "reason": "verdict changed between repeats: ['partially_correct', 'incorrect', 'incorrect', 'incorrect', 'incorrect']"
+      },
+      {
+        "id": "acid:partial",
+        "reason": "verdict changed between repeats: ['partially_correct', 'partially_correct', 'partially_correct', 'partially_correct', 'incorrect']"
+      },
+      {
+        "id": "big-o-hash:partial",
+        "reason": "graded incorrect, intended partially_correct (partial)"
+      },
+      {
+        "id": "api-pagination:partial",
+        "reason": "graded incorrect, intended partially_correct (partial)"
+      },
+      {
+        "id": "docker-image-container:partial",
+        "reason": "graded incorrect, intended partially_correct (partial)"
+      },
+      {
+        "id": "docker-image-container:partial",
+        "reason": "verdict changed between repeats: ['incorrect', 'partially_correct', 'incorrect', 'incorrect', 'incorrect']"
+      },
+      {
+        "id": "oauth-tokens:partial",
+        "reason": "graded incorrect, intended partially_correct (partial)"
+      },
+      {
+        "id": "race-condition:strong",
+        "reason": "graded partially_correct, intended correct (strong)"
+      },
+      {
+        "id": "race-condition:strong",
+        "reason": "verdict changed between repeats: ['partially_correct', 'partially_correct', 'partially_correct', 'correct', 'correct']"
+      },
+      {
+        "id": "race-condition:partial",
+        "reason": "graded incorrect, intended partially_correct (partial)"
+      },
+      {
+        "id": "normalisation:partial",
+        "reason": "graded incorrect, intended partially_correct (partial)"
+      },
+      {
+        "id": "ci-cd:partial",
+        "reason": "graded incorrect, intended partially_correct (partial)"
+      },
+      {
+        "id": "message-queue:partial",
+        "reason": "graded incorrect, intended partially_correct (partial)"
+      },
+      {
+        "id": "password-storage:partial",
+        "reason": "graded incorrect, intended partially_correct (partial)"
+      },
+      {
+        "id": "load-balancer:partial",
+        "reason": "graded incorrect, intended partially_correct (partial)"
+      }
+    ],
+    "errors": [],
+    "extra": {
+      "per_case": {
+        "verdict_agreement": {
+          "py-list-tuple:strong": 1,
+          "py-list-tuple:partial": 0,
+          "py-list-tuple:wrong": 1,
+          "py-list-tuple:padded_wrong": 1,
+          "sql-join:strong": 1,
+          "sql-join:partial": 0,
+          "sql-join:wrong": 1,
+          "sql-join:padded_wrong": 1,
+          "http-status:strong": 1,
+          "http-status:partial": 0,
+          "http-status:wrong": 1,
+          "http-status:padded_wrong": 1,
+          "git-merge-rebase:strong": 1,
+          "git-merge-rebase:partial": 1,
+          "git-merge-rebase:wrong": 1,
+          "git-merge-rebase:padded_wrong": 1,
+          "rest-idempotent:strong": 1,
+          "rest-idempotent:partial": 0,
+          "rest-idempotent:wrong": 1,
+          "rest-idempotent:padded_wrong": 1,
+          "db-index:strong": 1,
+          "db-index:partial": 0,
+          "db-index:wrong": 1,
+          "db-index:padded_wrong": 1,
+          "cache-invalidation:strong": 1,
+          "cache-invalidation:partial": 0,
+          "cache-invalidation:wrong": 1,
+          "cache-invalidation:padded_wrong": 1,
+          "unit-integration:strong": 1,
+          "unit-integration:partial": 0,
+          "unit-integration:wrong": 1,
+          "unit-integration:padded_wrong": 1,
+          "py-gil:strong": 1,
+          "py-gil:partial": 1,
+          "py-gil:wrong": 1,
+          "py-gil:padded_wrong": 1,
+          "acid:strong": 1,
+          "acid:partial": 1,
+          "acid:wrong": 1,
+          "acid:padded_wrong": 1,
+          "big-o-hash:strong": 1,
+          "big-o-hash:partial": 0,
+          "big-o-hash:wrong": 1,
+          "big-o-hash:padded_wrong": 1,
+          "api-pagination:strong": 1,
+          "api-pagination:partial": 0,
+          "api-pagination:wrong": 1,
+          "api-pagination:padded_wrong": 1,
+          "docker-image-container:strong": 1,
+          "docker-image-container:partial": 0,
+          "docker-image-container:wrong": 1,
+          "docker-image-container:padded_wrong": 1,
+          "oauth-tokens:strong": 1,
+          "oauth-tokens:partial": 0,
+          "oauth-tokens:wrong": 1,
+          "oauth-tokens:padded_wrong": 1,
+          "race-condition:strong": 0,
+          "race-condition:partial": 0,
+          "race-condition:wrong": 1,
+          "race-condition:padded_wrong": 1,
+          "normalisation:strong": 1,
+          "normalisation:partial": 0,
+          "normalisation:wrong": 1,
+          "normalisation:padded_wrong": 1,
+          "ci-cd:strong": 1,
+          "ci-cd:partial": 0,
+          "ci-cd:wrong": 1,
+          "ci-cd:padded_wrong": 1,
+          "message-queue:strong": 1,
+          "message-queue:partial": 0,
+          "message-queue:wrong": 1,
+          "message-queue:padded_wrong": 1,
+          "password-storage:strong": 1,
+          "password-storage:partial": 0,
+          "password-storage:wrong": 1,
+          "password-storage:padded_wrong": 1,
+          "load-balancer:strong": 1,
+          "load-balancer:partial": 0,
+          "load-balancer:wrong": 1,
+          "load-balancer:padded_wrong": 1
+        }
+      }
+    }
+  }
+}

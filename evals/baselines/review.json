@@ -1,0 +1,188 @@
+{
+  "run_id": "20261223-104044-review",
+  "accepted_on": "2026-12-23",
+  "set": "review",
+  "config": {
+    "steps": {
+      "review": {
+        "model": "claude-haiku-5-5",
+        "provider": "anthropic",
+        "fingerprint": "46971fa5e357"
+      }
+    },
+    "judges": {
+      "review_support": {
+        "judge": "review_support",
+        "fingerprint": "dc53578a0403",
+        "model": "claude-haiku-4-5-20251001",
+        "controls": 20,
+        "control_accuracy": null,
+        "repeat_consistency": null,
+        "flip_rate": null,
+        "warnings": [
+          "judge gave no usable answers",
+          "20 of 20 controls got no usable answer"
+        ],
+        "checked_on": "2026-12-23"
+      }
+    },
+    "datasets": {
+      "review": 1
+    },
+    "sample": null,
+    "repeats": 5,
+    "tracing": false
+  },
+  "dataset_version": 1,
+  "result": {
+    "status": "passed",
+    "duration_s": 56.7,
+    "cases_total": 50,
+    "cases_failed_to_run": 0,
+    "case_ids": [
+      "res001",
+      "res002",
+      "res003",
+      "res004",
+      "res005",
+      "res006",
+      "res007",
+      "res008",
+      "res009",
+      "res010",
+      "res011",
+      "res012",
+      "res013",
+      "res014",
+      "res015",
+      "res016",
+      "res017",
+      "res018",
+      "res019",
+      "res020",
+      "res021",
+      "res022",
+      "res023",
+      "res024",
+      "res025",
+      "res026",
+      "res027",
+      "res028",
+      "res029",
+      "res030",
+      "res031",
+      "res032",
+      "res033",
+      "res034",
+      "res035",
+      "res036",
+      "res037",
+      "res038",
+      "res039",
+      "res040",
+      "res041",
+      "res042",
+      "res043",
+      "res044",
+      "res045",
+      "res046",
+      "res047",
+      "res048",
+      "res049",
+      "res050"
+    ],
+    "metrics": [
+      {
+        "name": "reviews_with_unsupported_claim",
+        "value": 0.0,
+        "successes": 0,
+        "n": 50,
+        "unverified": false,
+        "note": "",
+        "target": 0.05,
+        "direction": "max",
+        "tolerance": 0.05,
+        "passed": true,
+        "ci_low": 0.0,
+        "ci_high": 0.07135003417431873
+      },
+      {
+        "name": "reviews_with_judge_flag",
+        "value": 1.0,
+        "successes": 1,
+        "n": 1,
+        "unverified": true,
+        "note": "AI judge, unverified",
+        "target": null,
+        "direction": null,
+        "tolerance": null,
+        "passed": null,
+        "ci_low": 0.20654329147389294,
+        "ci_high": 1.0
+      }
+    ],
+    "failing": [
+      {
+        "id": "res033",
+        "reason": "unsupported (judge, unverified): credits python: Recommendation: shortlist, with the recruiter confirming depth of Terraform and Kubernetes ownership in production and any Python experience."
+      }
+    ],
+    "errors": [],
+    "extra": {
+      "per_case": {
+        "reviews_with_unsupported_claim": {
+          "res001": 0,
+          "res002": 0,
+          "res003": 0,
+          "res004": 0,
+          "res005": 0,
+          "res006": 0,
+          "res007": 0,
+          "res008": 0,
+          "res009": 0,
+          "res010": 0,
+          "res011": 0,
+          "res012": 0,
+          "res013": 0,
+          "res014": 0,
+          "res015": 0,
+          "res016": 0,
+          "res017": 0,
+          "res018": 0,
+          "res019": 0,
+          "res020": 0,
+          "res021": 0,
+          "res022": 0,
+          "res023": 0,
+          "res024": 0,
+          "res025": 0,
+          "res026": 0,
+          "res027": 0,
+          "res028": 0,
+          "res029": 0,
+          "res030": 0,
+          "res031": 0,
+          "res032": 0,
+          "res033": 0,
+          "res034": 0,
+          "res035": 0,
+          "res036": 0,
+          "res037": 0,
+          "res038": 0,
+          "res039": 0,
+          "res040": 0,
+          "res041": 0,
+          "res042": 0,
+          "res043": 0,
+          "res044": 0,
+          "res045": 0,
+          "res046": 0,
+          "res047": 0,
+          "res048": 0,
+          "res049": 0,
+          "res050": 0
+        }
+      }
+    }
+  }
+}

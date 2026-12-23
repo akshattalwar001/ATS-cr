@@ -1,0 +1,1859 @@
+{
+ "applications": {
+  "cand10@example.com": {
+   "ai_review": "review note (1029 chars)",
+   "audit": [
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "review",
+   "breakdown": {
+    "education": 10,
+    "experience": 15.0,
+    "knockouts_missing": [],
+    "nice": 0.0,
+    "required": 41.2,
+    "required_missing": [
+     "docker"
+    ]
+   },
+   "decision_source": "",
+   "explanation": "Required skills: 3/4 matched (missing: docker); Nice-to-have: 0/3 matched; Experience: ~3 yrs vs 4 required; Education: bachelor vs bachelor",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "done",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 66.2,
+   "screening_status": "ok",
+   "shortlist_state": "",
+   "status": "new"
+  },
+  "cand11@example.com": {
+   "ai_review": "review note (1004 chars)",
+   "audit": [
+    "auto_shortlisted",
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "shortlist",
+   "breakdown": {
+    "education": 10,
+    "experience": 20.0,
+    "knockouts_missing": [],
+    "nice": 0.0,
+    "required": 55.0,
+    "required_missing": []
+   },
+   "decision_source": "shortlist",
+   "explanation": "Required skills: 4/4 matched; Nice-to-have: 0/3 matched; Experience: ~6 yrs vs 4 required; Education: master vs bachelor",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "flagged",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 85.0,
+   "screening_status": "ok",
+   "shortlist_state": "auto",
+   "status": "shortlisted"
+  },
+  "cand12@example.com": {
+   "ai_review": "review note (1049 chars)",
+   "audit": [
+    "auto_shortlisted",
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "shortlist",
+   "breakdown": {
+    "education": 10,
+    "experience": 20.0,
+    "knockouts_missing": [],
+    "nice": 5.0,
+    "required": 55.0,
+    "required_missing": []
+   },
+   "decision_source": "shortlist",
+   "explanation": "Required skills: 4/4 matched; Nice-to-have: 1/3 matched; Experience: ~5 yrs vs 4 required; Education: master vs bachelor",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "flagged",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 90.0,
+   "screening_status": "ok",
+   "shortlist_state": "auto",
+   "status": "shortlisted"
+  },
+  "cand13@example.com": {
+   "ai_review": "review note (1055 chars)",
+   "audit": [
+    "auto_shortlisted",
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "shortlist",
+   "breakdown": {
+    "education": 10,
+    "experience": 20.0,
+    "knockouts_missing": [],
+    "nice": 10.0,
+    "required": 55.0,
+    "required_missing": []
+   },
+   "decision_source": "shortlist",
+   "explanation": "Required skills: 4/4 matched; Nice-to-have: 2/3 matched; Experience: ~4 yrs vs 4 required; Education: master vs bachelor",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "flagged",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 95.0,
+   "screening_status": "ok",
+   "shortlist_state": "auto",
+   "status": "shortlisted"
+  },
+  "cand14@example.com": {
+   "ai_review": "review note (1022 chars)",
+   "audit": [
+    "auto_shortlisted",
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "shortlist",
+   "breakdown": {
+    "education": 10,
+    "experience": 20.0,
+    "knockouts_missing": [],
+    "nice": 0.0,
+    "required": 41.2,
+    "required_missing": [
+     "docker"
+    ]
+   },
+   "decision_source": "shortlist",
+   "explanation": "Required skills: 3/4 matched (missing: docker); Nice-to-have: 0/3 matched; Experience: ~4 yrs vs 4 required; Education: phd vs bachelor",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "flagged",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 71.2,
+   "screening_status": "ok",
+   "shortlist_state": "auto",
+   "status": "shortlisted"
+  },
+  "cand15@example.com": {
+   "ai_review": "review note (1022 chars)",
+   "audit": [
+    "auto_shortlisted",
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "shortlist",
+   "breakdown": {
+    "education": 10,
+    "experience": 20.0,
+    "knockouts_missing": [],
+    "nice": 0.0,
+    "required": 41.2,
+    "required_missing": [
+     "docker"
+    ]
+   },
+   "decision_source": "shortlist",
+   "explanation": "Required skills: 3/4 matched (missing: docker); Nice-to-have: 0/3 matched; Experience: ~4 yrs vs 4 required; Education: master vs bachelor",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "flagged",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 71.2,
+   "screening_status": "ok",
+   "shortlist_state": "auto",
+   "status": "shortlisted"
+  },
+  "cand16@example.com": {
+   "ai_review": "review note (1021 chars)",
+   "audit": [
+    "auto_shortlisted",
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "shortlist",
+   "breakdown": {
+    "education": 10,
+    "experience": 20.0,
+    "knockouts_missing": [],
+    "nice": 0.0,
+    "required": 55.0,
+    "required_missing": []
+   },
+   "decision_source": "shortlist",
+   "explanation": "Required skills: 3/3 matched; Nice-to-have: 0/2 matched; Experience: ~2 yrs vs 2 required; Education: bachelor vs any",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "flagged",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 85.0,
+   "screening_status": "ok",
+   "shortlist_state": "auto",
+   "status": "shortlisted"
+  },
+  "cand17@example.com": {
+   "ai_review": "review note (1082 chars)",
+   "audit": [
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "review",
+   "breakdown": {
+    "education": 10,
+    "experience": 20.0,
+    "knockouts_missing": [],
+    "nice": 15.0,
+    "required": 0.0,
+    "required_missing": [
+     "recruiting",
+     "communication",
+     "excel"
+    ]
+   },
+   "decision_source": "",
+   "explanation": "Required skills: 0/3 matched (missing: recruiting, communication, excel); Nice-to-have: 2/2 matched; Experience: ~2 yrs vs 2 required; Education: not detected vs any",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "done",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 45.0,
+   "screening_status": "ok",
+   "shortlist_state": "",
+   "status": "new"
+  },
+  "cand18@example.com": {
+   "ai_review": "review note (1028 chars)",
+   "audit": [
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "review",
+   "breakdown": {
+    "education": 10,
+    "experience": 20.0,
+    "knockouts_missing": [],
+    "nice": 0.0,
+    "required": 36.7,
+    "required_missing": [
+     "excel"
+    ]
+   },
+   "decision_source": "",
+   "explanation": "Required skills: 2/3 matched (missing: excel); Nice-to-have: 0/2 matched; Experience: ~3 yrs vs 2 required; Education: bachelor vs any Very little text extracted; needs manual review.",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "done",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 66.7,
+   "screening_status": "ok",
+   "shortlist_state": "",
+   "status": "new"
+  },
+  "cand19@example.com": {
+   "ai_review": "review note (1070 chars)",
+   "audit": [
+    "auto_shortlisted",
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "shortlist",
+   "breakdown": {
+    "education": 10,
+    "experience": 20.0,
+    "knockouts_missing": [],
+    "nice": 7.5,
+    "required": 36.7,
+    "required_missing": [
+     "excel"
+    ]
+   },
+   "decision_source": "shortlist",
+   "explanation": "Required skills: 2/3 matched (missing: excel); Nice-to-have: 1/2 matched; Experience: ~2 yrs vs 2 required; Education: bachelor vs any",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "flagged",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 74.2,
+   "screening_status": "ok",
+   "shortlist_state": "auto",
+   "status": "shortlisted"
+  },
+  "cand1@example.com": {
+   "ai_review": "review note (1019 chars)",
+   "audit": [
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "review",
+   "breakdown": {
+    "education": 0.0,
+    "experience": 20.0,
+    "knockouts_missing": [],
+    "nice": 0.0,
+    "required": 41.2,
+    "required_missing": [
+     "docker"
+    ]
+   },
+   "decision_source": "",
+   "explanation": "Required skills: 3/4 matched (missing: docker); Nice-to-have: 0/3 matched; Experience: ~4 yrs vs 4 required; Education: not detected vs bachelor",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "done",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 61.2,
+   "screening_status": "ok",
+   "shortlist_state": "",
+   "status": "new"
+  },
+  "cand20@example.com": {
+   "ai_review": "review note (1049 chars)",
+   "audit": [
+    "auto_shortlisted",
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "shortlist",
+   "breakdown": {
+    "education": 10,
+    "experience": 20.0,
+    "knockouts_missing": [],
+    "nice": 15.0,
+    "required": 55.0,
+    "required_missing": []
+   },
+   "decision_source": "shortlist",
+   "explanation": "Required skills: 3/3 matched; Nice-to-have: 2/2 matched; Experience: ~5 yrs vs 2 required; Education: bachelor vs any",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "flagged",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 100.0,
+   "screening_status": "ok",
+   "shortlist_state": "auto",
+   "status": "shortlisted"
+  },
+  "cand21@example.com": {
+   "ai_review": "review note (1023 chars)",
+   "audit": [
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "review",
+   "breakdown": {
+    "education": 10,
+    "experience": 20.0,
+    "knockouts_missing": [],
+    "nice": 0.0,
+    "required": 36.7,
+    "required_missing": [
+     "excel"
+    ]
+   },
+   "decision_source": "",
+   "explanation": "Required skills: 2/3 matched (missing: excel); Nice-to-have: 0/2 matched; Experience: ~3 yrs vs 2 required; Education: bachelor vs any",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "done",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 66.7,
+   "screening_status": "ok",
+   "shortlist_state": "",
+   "status": "new"
+  },
+  "cand22@example.com": {
+   "ai_review": "review note (1017 chars)",
+   "audit": [
+    "auto_shortlisted",
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "shortlist",
+   "breakdown": {
+    "education": 10,
+    "experience": 20.0,
+    "knockouts_missing": [],
+    "nice": 7.5,
+    "required": 55.0,
+    "required_missing": []
+   },
+   "decision_source": "shortlist",
+   "explanation": "Required skills: 3/3 matched; Nice-to-have: 1/2 matched; Experience: ~6 yrs vs 2 required; Education: master vs any",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "flagged",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 92.5,
+   "screening_status": "ok",
+   "shortlist_state": "auto",
+   "status": "shortlisted"
+  },
+  "cand23@example.com": {
+   "ai_review": "review note (1082 chars)",
+   "audit": [
+    "auto_shortlisted",
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "shortlist",
+   "breakdown": {
+    "education": 10,
+    "experience": 20.0,
+    "knockouts_missing": [],
+    "nice": 15.0,
+    "required": 55.0,
+    "required_missing": []
+   },
+   "decision_source": "shortlist",
+   "explanation": "Required skills: 3/3 matched; Nice-to-have: 2/2 matched; Experience: ~7 yrs vs 2 required; Education: bachelor vs any",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "flagged",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 100.0,
+   "screening_status": "ok",
+   "shortlist_state": "auto",
+   "status": "shortlisted"
+  },
+  "cand24@example.com": {
+   "ai_review": "review note (1019 chars)",
+   "audit": [
+    "auto_shortlisted",
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "shortlist",
+   "breakdown": {
+    "education": 10,
+    "experience": 20.0,
+    "knockouts_missing": [],
+    "nice": 0.0,
+    "required": 55.0,
+    "required_missing": []
+   },
+   "decision_source": "shortlist",
+   "explanation": "Required skills: 3/3 matched; Nice-to-have: 0/2 matched; Experience: ~5 yrs vs 2 required; Education: master vs any",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "flagged",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 85.0,
+   "screening_status": "ok",
+   "shortlist_state": "auto",
+   "status": "shortlisted"
+  },
+  "cand25@example.com": {
+   "ai_review": "review note (1045 chars)",
+   "audit": [
+    "auto_shortlisted",
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "shortlist",
+   "breakdown": {
+    "education": 10,
+    "experience": 20.0,
+    "knockouts_missing": [],
+    "nice": 0.0,
+    "required": 55.0,
+    "required_missing": []
+   },
+   "decision_source": "shortlist",
+   "explanation": "Required skills: 3/3 matched; Nice-to-have: 0/2 matched; Experience: ~3 yrs vs 2 required; Education: bachelor vs any",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "flagged",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 85.0,
+   "screening_status": "ok",
+   "shortlist_state": "auto",
+   "status": "shortlisted"
+  },
+  "cand26@example.com": {
+   "ai_review": "review note (1037 chars)",
+   "audit": [
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "review",
+   "breakdown": {
+    "education": 10,
+    "experience": 20.0,
+    "knockouts_missing": [],
+    "nice": 7.5,
+    "required": 18.3,
+    "required_missing": [
+     "communication",
+     "excel"
+    ]
+   },
+   "decision_source": "",
+   "explanation": "Required skills: 1/3 matched (missing: communication, excel); Nice-to-have: 1/2 matched; Experience: ~2 yrs vs 2 required; Education: not detected vs any Very little text extracted; needs manual review.",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "done",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 55.8,
+   "screening_status": "ok",
+   "shortlist_state": "",
+   "status": "new"
+  },
+  "cand27@example.com": {
+   "ai_review": "review note (1065 chars)",
+   "audit": [
+    "auto_shortlisted",
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "shortlist",
+   "breakdown": {
+    "education": 10,
+    "experience": 20.0,
+    "knockouts_missing": [],
+    "nice": 15.0,
+    "required": 55.0,
+    "required_missing": []
+   },
+   "decision_source": "shortlist",
+   "explanation": "Required skills: 3/3 matched; Nice-to-have: 2/2 matched; Experience: ~4 yrs vs 2 required; Education: bachelor vs any",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "flagged",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 100.0,
+   "screening_status": "ok",
+   "shortlist_state": "auto",
+   "status": "shortlisted"
+  },
+  "cand28@example.com": {
+   "ai_review": "review note (1080 chars)",
+   "audit": [
+    "auto_shortlisted",
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "shortlist",
+   "breakdown": {
+    "education": 10,
+    "experience": 20.0,
+    "knockouts_missing": [],
+    "nice": 15.0,
+    "required": 36.7,
+    "required_missing": [
+     "excel"
+    ]
+   },
+   "decision_source": "shortlist",
+   "explanation": "Required skills: 2/3 matched (missing: excel); Nice-to-have: 2/2 matched; Experience: ~3 yrs vs 2 required; Education: master vs any",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "flagged",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 81.7,
+   "screening_status": "ok",
+   "shortlist_state": "auto",
+   "status": "shortlisted"
+  },
+  "cand29@example.com": {
+   "ai_review": "review note (1036 chars)",
+   "audit": [
+    "auto_shortlisted",
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "shortlist",
+   "breakdown": {
+    "education": 10,
+    "experience": 20.0,
+    "knockouts_missing": [],
+    "nice": 7.5,
+    "required": 55.0,
+    "required_missing": []
+   },
+   "decision_source": "shortlist",
+   "explanation": "Required skills: 3/3 matched; Nice-to-have: 1/2 matched; Experience: ~3 yrs vs 2 required; Education: bachelor vs any",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "flagged",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 92.5,
+   "screening_status": "ok",
+   "shortlist_state": "auto",
+   "status": "shortlisted"
+  },
+  "cand2@example.com": {
+   "ai_review": "review note (1072 chars)",
+   "audit": [
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "review",
+   "breakdown": {
+    "education": 10,
+    "experience": 15.0,
+    "knockouts_missing": [
+     "work permit"
+    ],
+    "nice": 5.0,
+    "required": 55.0,
+    "required_missing": []
+   },
+   "decision_source": "",
+   "explanation": "Required skills: 4/4 matched; Nice-to-have: 1/3 matched; Experience: ~3 yrs vs 4 required; Education: bachelor vs bachelor; Knockout not found: work permit",
+   "findings": [],
+   "knocked_out": true,
+   "pipeline": {
+    "decisions": "done",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 85.0,
+   "screening_status": "ok",
+   "shortlist_state": "",
+   "status": "new"
+  },
+  "cand30@example.com": {
+   "ai_review": "review note (1024 chars)",
+   "audit": [
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "review",
+   "breakdown": {
+    "education": 10,
+    "experience": 20.0,
+    "knockouts_missing": [],
+    "nice": 0.0,
+    "required": 36.7,
+    "required_missing": [
+     "excel"
+    ]
+   },
+   "decision_source": "",
+   "explanation": "Required skills: 2/3 matched (missing: excel); Nice-to-have: 0/2 matched; Experience: ~3 yrs vs 2 required; Education: not detected vs any",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "done",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 66.7,
+   "screening_status": "ok",
+   "shortlist_state": "",
+   "status": "new"
+  },
+  "cand31@example.com": {
+   "ai_review": "review note (1005 chars)",
+   "audit": [
+    "auto_shortlisted",
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "shortlist",
+   "breakdown": {
+    "education": 10,
+    "experience": 20.0,
+    "knockouts_missing": [],
+    "nice": 0.0,
+    "required": 55.0,
+    "required_missing": []
+   },
+   "decision_source": "shortlist",
+   "explanation": "Required skills: 3/3 matched; Nice-to-have: 0/2 matched; Experience: ~7 yrs vs 3 required; Education: bachelor vs bachelor",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "flagged",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 85.0,
+   "screening_status": "ok",
+   "shortlist_state": "auto",
+   "status": "shortlisted"
+  },
+  "cand32@example.com": {
+   "ai_review": "review note (1016 chars)",
+   "audit": [
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "review",
+   "breakdown": {
+    "education": 10,
+    "experience": 20.0,
+    "knockouts_missing": [],
+    "nice": 0.0,
+    "required": 36.7,
+    "required_missing": [
+     "communication"
+    ]
+   },
+   "decision_source": "",
+   "explanation": "Required skills: 2/3 matched (missing: communication); Nice-to-have: 0/2 matched; Experience: ~3 yrs vs 3 required; Education: master vs bachelor",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "done",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 66.7,
+   "screening_status": "ok",
+   "shortlist_state": "",
+   "status": "new"
+  },
+  "cand33@example.com": {
+   "ai_review": "review note (1073 chars)",
+   "audit": [
+    "auto_shortlisted",
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "shortlist",
+   "breakdown": {
+    "education": 10,
+    "experience": 20.0,
+    "knockouts_missing": [],
+    "nice": 15.0,
+    "required": 55.0,
+    "required_missing": []
+   },
+   "decision_source": "shortlist",
+   "explanation": "Required skills: 3/3 matched; Nice-to-have: 2/2 matched; Experience: ~6 yrs vs 3 required; Education: bachelor vs bachelor",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "flagged",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 100.0,
+   "screening_status": "ok",
+   "shortlist_state": "auto",
+   "status": "shortlisted"
+  },
+  "cand34@example.com": {
+   "ai_review": "review note (1047 chars)",
+   "audit": [
+    "auto_shortlisted",
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "shortlist",
+   "breakdown": {
+    "education": 10,
+    "experience": 20.0,
+    "knockouts_missing": [],
+    "nice": 15.0,
+    "required": 36.7,
+    "required_missing": [
+     "communication"
+    ]
+   },
+   "decision_source": "shortlist",
+   "explanation": "Required skills: 2/3 matched (missing: communication); Nice-to-have: 2/2 matched; Experience: ~3 yrs vs 3 required; Education: bachelor vs bachelor",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "flagged",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 81.7,
+   "screening_status": "ok",
+   "shortlist_state": "auto",
+   "status": "shortlisted"
+  },
+  "cand35@example.com": {
+   "ai_review": "review note (1062 chars)",
+   "audit": [
+    "auto_shortlisted",
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "shortlist",
+   "breakdown": {
+    "education": 10,
+    "experience": 13.3,
+    "knockouts_missing": [],
+    "nice": 15.0,
+    "required": 36.7,
+    "required_missing": [
+     "communication"
+    ]
+   },
+   "decision_source": "shortlist",
+   "explanation": "Required skills: 2/3 matched (missing: communication); Nice-to-have: 2/2 matched; Experience: ~2 yrs vs 3 required; Education: phd vs bachelor",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "flagged",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 75.0,
+   "screening_status": "ok",
+   "shortlist_state": "auto",
+   "status": "shortlisted"
+  },
+  "cand36@example.com": {
+   "ai_review": "review note (1069 chars)",
+   "audit": [
+    "auto_shortlisted",
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "shortlist",
+   "breakdown": {
+    "education": 10,
+    "experience": 20.0,
+    "knockouts_missing": [],
+    "nice": 15.0,
+    "required": 36.7,
+    "required_missing": [
+     "communication"
+    ]
+   },
+   "decision_source": "shortlist",
+   "explanation": "Required skills: 2/3 matched (missing: communication); Nice-to-have: 2/2 matched; Experience: ~4 yrs vs 3 required; Education: master vs bachelor",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "flagged",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 81.7,
+   "screening_status": "ok",
+   "shortlist_state": "auto",
+   "status": "shortlisted"
+  },
+  "cand37@example.com": {
+   "ai_review": "review note (1044 chars)",
+   "audit": [
+    "auto_shortlisted",
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "shortlist",
+   "breakdown": {
+    "education": 10,
+    "experience": 20.0,
+    "knockouts_missing": [],
+    "nice": 15.0,
+    "required": 55.0,
+    "required_missing": []
+   },
+   "decision_source": "shortlist",
+   "explanation": "Required skills: 3/3 matched; Nice-to-have: 2/2 matched; Experience: ~3 yrs vs 3 required; Education: bachelor vs bachelor",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "flagged",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 100.0,
+   "screening_status": "ok",
+   "shortlist_state": "auto",
+   "status": "shortlisted"
+  },
+  "cand38@example.com": {
+   "ai_review": "review note (1057 chars)",
+   "audit": [
+    "auto_shortlisted",
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "shortlist",
+   "breakdown": {
+    "education": 10,
+    "experience": 20.0,
+    "knockouts_missing": [],
+    "nice": 15.0,
+    "required": 55.0,
+    "required_missing": []
+   },
+   "decision_source": "shortlist",
+   "explanation": "Required skills: 3/3 matched; Nice-to-have: 2/2 matched; Experience: ~6 yrs vs 3 required; Education: bachelor vs bachelor",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "flagged",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 100.0,
+   "screening_status": "ok",
+   "shortlist_state": "auto",
+   "status": "shortlisted"
+  },
+  "cand39@example.com": {
+   "ai_review": "review note (1000 chars)",
+   "audit": [
+    "auto_shortlisted",
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "shortlist",
+   "breakdown": {
+    "education": 10,
+    "experience": 20.0,
+    "knockouts_missing": [],
+    "nice": 0.0,
+    "required": 55.0,
+    "required_missing": []
+   },
+   "decision_source": "shortlist",
+   "explanation": "Required skills: 3/3 matched; Nice-to-have: 0/2 matched; Experience: ~3 yrs vs 3 required; Education: master vs bachelor",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "flagged",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 85.0,
+   "screening_status": "ok",
+   "shortlist_state": "auto",
+   "status": "shortlisted"
+  },
+  "cand3@example.com": {
+   "ai_review": "review note (1077 chars)",
+   "audit": [
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "review",
+   "breakdown": {
+    "education": 0.0,
+    "experience": 10.0,
+    "knockouts_missing": [],
+    "nice": 0.0,
+    "required": 0.0,
+    "required_missing": [
+     "python",
+     "sql",
+     "git",
+     "docker"
+    ]
+   },
+   "decision_source": "",
+   "explanation": "Required skills: 0/4 matched (missing: python, sql, git, docker); Nice-to-have: 0/3 matched; Experience: ~2 yrs vs 4 required; Education: not detected vs bachelor Very little text extracted; needs manual review.",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "done",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 10.0,
+   "screening_status": "ok",
+   "shortlist_state": "",
+   "status": "new"
+  },
+  "cand40@example.com": {
+   "ai_review": "review note (1054 chars)",
+   "audit": [
+    "auto_shortlisted",
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "shortlist",
+   "breakdown": {
+    "education": 10,
+    "experience": 20.0,
+    "knockouts_missing": [],
+    "nice": 15.0,
+    "required": 55.0,
+    "required_missing": []
+   },
+   "decision_source": "shortlist",
+   "explanation": "Required skills: 3/3 matched; Nice-to-have: 2/2 matched; Experience: ~5 yrs vs 3 required; Education: phd vs bachelor",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "flagged",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 100.0,
+   "screening_status": "ok",
+   "shortlist_state": "auto",
+   "status": "shortlisted"
+  },
+  "cand41@example.com": {
+   "ai_review": "review note (1046 chars)",
+   "audit": [
+    "auto_shortlisted",
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "shortlist",
+   "breakdown": {
+    "education": 10,
+    "experience": 20.0,
+    "knockouts_missing": [],
+    "nice": 7.5,
+    "required": 55.0,
+    "required_missing": []
+   },
+   "decision_source": "shortlist",
+   "explanation": "Required skills: 3/3 matched; Nice-to-have: 1/2 matched; Experience: ~4 yrs vs 3 required; Education: bachelor vs bachelor",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "flagged",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 92.5,
+   "screening_status": "ok",
+   "shortlist_state": "auto",
+   "status": "shortlisted"
+  },
+  "cand42@example.com": {
+   "ai_review": "review note (1019 chars)",
+   "audit": [
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "review",
+   "breakdown": {
+    "education": 0.0,
+    "experience": 0.0,
+    "knockouts_missing": [],
+    "nice": 7.5,
+    "required": 18.3,
+    "required_missing": [
+     "ux",
+     "communication"
+    ]
+   },
+   "decision_source": "",
+   "explanation": "Required skills: 1/3 matched (missing: ux, communication); Nice-to-have: 1/2 matched; Experience: ~0 yrs vs 3 required; Education: not detected vs bachelor Very little text extracted; needs manual review.",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "done",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 25.8,
+   "screening_status": "skipped",
+   "shortlist_state": "",
+   "status": "new"
+  },
+  "cand43@example.com": {
+   "ai_review": "review note (1049 chars)",
+   "audit": [
+    "auto_shortlisted",
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "shortlist",
+   "breakdown": {
+    "education": 10,
+    "experience": 20.0,
+    "knockouts_missing": [],
+    "nice": 15.0,
+    "required": 55.0,
+    "required_missing": []
+   },
+   "decision_source": "shortlist",
+   "explanation": "Required skills: 3/3 matched; Nice-to-have: 2/2 matched; Experience: ~6 yrs vs 3 required; Education: master vs bachelor",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "flagged",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 100.0,
+   "screening_status": "ok",
+   "shortlist_state": "auto",
+   "status": "shortlisted"
+  },
+  "cand44@example.com": {
+   "ai_review": "review note (1006 chars)",
+   "audit": [
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "review",
+   "breakdown": {
+    "education": 10,
+    "experience": 20.0,
+    "knockouts_missing": [],
+    "nice": 0.0,
+    "required": 55.0,
+    "required_missing": []
+   },
+   "decision_source": "",
+   "explanation": "Required skills: 3/3 matched; Nice-to-have: 0/2 matched; Experience: ~3 yrs vs 3 required; Education: bachelor vs bachelor Very little text extracted; needs manual review.",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "done",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 85.0,
+   "screening_status": "ok",
+   "shortlist_state": "",
+   "status": "new"
+  },
+  "cand45@example.com": {
+   "ai_review": "review note (1029 chars)",
+   "audit": [
+    "auto_shortlisted",
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "shortlist",
+   "breakdown": {
+    "education": 10,
+    "experience": 20.0,
+    "knockouts_missing": [],
+    "nice": 0.0,
+    "required": 55.0,
+    "required_missing": []
+   },
+   "decision_source": "shortlist",
+   "explanation": "Required skills: 3/3 matched; Nice-to-have: 0/2 matched; Experience: ~7 yrs vs 3 required; Education: master vs bachelor",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "flagged",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 85.0,
+   "screening_status": "ok",
+   "shortlist_state": "auto",
+   "status": "shortlisted"
+  },
+  "cand4@example.com": {
+   "ai_review": "review note (1067 chars)",
+   "audit": [
+    "auto_shortlisted",
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "shortlist",
+   "breakdown": {
+    "education": 10,
+    "experience": 20.0,
+    "knockouts_missing": [],
+    "nice": 15.0,
+    "required": 55.0,
+    "required_missing": []
+   },
+   "decision_source": "shortlist",
+   "explanation": "Required skills: 4/4 matched; Nice-to-have: 3/3 matched; Experience: ~4 yrs vs 4 required; Education: master vs bachelor",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "flagged",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 100.0,
+   "screening_status": "ok",
+   "shortlist_state": "auto",
+   "status": "shortlisted"
+  },
+  "cand5@example.com": {
+   "ai_review": "review note (1019 chars)",
+   "audit": [
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "reject",
+   "breakdown": {
+    "education": 0.0,
+    "experience": 10.0,
+    "knockouts_missing": [],
+    "nice": 0.0,
+    "required": 13.8,
+    "required_missing": [
+     "sql",
+     "git",
+     "docker"
+    ]
+   },
+   "decision_source": "",
+   "explanation": "Required skills: 1/4 matched (missing: sql, git, docker); Nice-to-have: 0/3 matched; Experience: ~2 yrs vs 4 required; Education: not detected vs bachelor",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "done",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 23.8,
+   "screening_status": "ok",
+   "shortlist_state": "",
+   "status": "new"
+  },
+  "cand6@example.com": {
+   "ai_review": "review note (1059 chars)",
+   "audit": [
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "reject",
+   "breakdown": {
+    "education": 0.0,
+    "experience": 10.0,
+    "knockouts_missing": [],
+    "nice": 10.0,
+    "required": 13.8,
+    "required_missing": [
+     "sql",
+     "git",
+     "docker"
+    ]
+   },
+   "decision_source": "",
+   "explanation": "Required skills: 1/4 matched (missing: sql, git, docker); Nice-to-have: 2/3 matched; Experience: ~2 yrs vs 4 required; Education: not detected vs bachelor",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "done",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 33.8,
+   "screening_status": "ok",
+   "shortlist_state": "",
+   "status": "new"
+  },
+  "cand7@example.com": {
+   "ai_review": "review note (1065 chars)",
+   "audit": [
+    "auto_shortlisted",
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "shortlist",
+   "breakdown": {
+    "education": 10,
+    "experience": 15.0,
+    "knockouts_missing": [],
+    "nice": 10.0,
+    "required": 41.2,
+    "required_missing": [
+     "docker"
+    ]
+   },
+   "decision_source": "shortlist",
+   "explanation": "Required skills: 3/4 matched (missing: docker); Nice-to-have: 2/3 matched; Experience: ~3 yrs vs 4 required; Education: phd vs bachelor",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "flagged",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 76.2,
+   "screening_status": "ok",
+   "shortlist_state": "auto",
+   "status": "shortlisted"
+  },
+  "cand8@example.com": {
+   "ai_review": "review note (1056 chars)",
+   "audit": [
+    "auto_shortlisted",
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "shortlist",
+   "breakdown": {
+    "education": 10,
+    "experience": 15.0,
+    "knockouts_missing": [],
+    "nice": 5.0,
+    "required": 55.0,
+    "required_missing": []
+   },
+   "decision_source": "shortlist",
+   "explanation": "Required skills: 4/4 matched; Nice-to-have: 1/3 matched; Experience: ~3 yrs vs 4 required; Education: bachelor vs bachelor",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "flagged",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 85.0,
+   "screening_status": "ok",
+   "shortlist_state": "auto",
+   "status": "shortlisted"
+  },
+  "cand9@example.com": {
+   "ai_review": "review note (1064 chars)",
+   "audit": [
+    "auto_shortlisted",
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "shortlist",
+   "breakdown": {
+    "education": 10,
+    "experience": 20.0,
+    "knockouts_missing": [],
+    "nice": 0.0,
+    "required": 55.0,
+    "required_missing": []
+   },
+   "decision_source": "shortlist",
+   "explanation": "Required skills: 4/4 matched; Nice-to-have: 0/3 matched; Experience: ~4 yrs vs 4 required; Education: bachelor vs bachelor",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "flagged",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 85.0,
+   "screening_status": "ok",
+   "shortlist_state": "auto",
+   "status": "shortlisted"
+  },
+  "screen1@example.com": {
+   "ai_review": "review note (1229 chars)",
+   "audit": [
+    "scored",
+    "screening_rejected",
+    "screening_run"
+   ],
+   "auto_status": "reject",
+   "breakdown": {
+    "education": 10,
+    "experience": 20.0,
+    "knockouts_missing": [],
+    "nice": 0.0,
+    "required": 55.0,
+    "required_missing": []
+   },
+   "decision_source": "screening",
+   "explanation": "Required skills: 4/4 matched; Nice-to-have: 0/3 matched; Experience: ~7 yrs vs 4 required; Education: bachelor vs bachelor",
+   "findings": [
+    "timeline"
+   ],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "flagged",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "flagged"
+   },
+   "rejection_state": "awaiting_confirmation",
+   "score": 85.0,
+   "screening_status": "ok",
+   "shortlist_state": "",
+   "status": "rejected"
+  },
+  "screen2@example.com": {
+   "ai_review": "review note (1249 chars)",
+   "audit": [
+    "auto_shortlisted",
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "shortlist",
+   "breakdown": {
+    "education": 10,
+    "experience": 16.0,
+    "knockouts_missing": [],
+    "nice": 0.0,
+    "required": 55.0,
+    "required_missing": []
+   },
+   "decision_source": "shortlist",
+   "explanation": "Required skills: 4/4 matched; Nice-to-have: 0/3 matched; Experience: ~3.2 yrs vs 4 required; Education: bachelor vs bachelor",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "flagged",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 81.0,
+   "screening_status": "ok",
+   "shortlist_state": "auto",
+   "status": "shortlisted"
+  },
+  "screen3@example.com": {
+   "ai_review": "review note (1241 chars)",
+   "audit": [
+    "auto_shortlisted",
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "shortlist",
+   "breakdown": {
+    "education": 10,
+    "experience": 20.0,
+    "knockouts_missing": [],
+    "nice": 0.0,
+    "required": 55.0,
+    "required_missing": []
+   },
+   "decision_source": "shortlist",
+   "explanation": "Required skills: 4/4 matched; Nice-to-have: 0/3 matched; Experience: ~9 yrs vs 4 required; Education: bachelor vs bachelor",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "flagged",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 85.0,
+   "screening_status": "ok",
+   "shortlist_state": "auto",
+   "status": "shortlisted"
+  },
+  "screen4@example.com": {
+   "ai_review": "review note (1197 chars)",
+   "audit": [
+    "auto_shortlisted",
+    "scored",
+    "screening_run"
+   ],
+   "auto_status": "shortlist",
+   "breakdown": {
+    "education": 10,
+    "experience": 20.0,
+    "knockouts_missing": [],
+    "nice": 0.0,
+    "required": 55.0,
+    "required_missing": []
+   },
+   "decision_source": "shortlist",
+   "explanation": "Required skills: 4/4 matched; Nice-to-have: 0/3 matched; Experience: ~11 yrs vs 4 required; Education: bachelor vs bachelor",
+   "findings": [],
+   "knocked_out": false,
+   "pipeline": {
+    "decisions": "flagged",
+    "document": "done",
+    "done": "done",
+    "duplicates": "done",
+    "plausibility": "done",
+    "read": "done",
+    "scoring": "done",
+    "skill_history": "done",
+    "timeline": "done"
+   },
+   "rejection_state": "",
+   "score": 85.0,
+   "screening_status": "ok",
+   "shortlist_state": "auto",
+   "status": "shortlisted"
+  }
+ },
+ "seconds": 21.78
+}

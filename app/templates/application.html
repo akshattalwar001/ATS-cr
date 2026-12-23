@@ -17,6 +17,16 @@
   </div>
 </div>
 
+{% if resume == "started" %}<div class="notice ok rise" style="margin-bottom:22px">Processing resumed. It continues from the step where it stopped; this page shows the progress.</div>
+{% elif resume == "already_running" %}<div class="notice rise" style="margin-bottom:22px">Processing is already running for this application.</div>
+{% elif resume == "not_needed" %}<div class="notice rise" style="margin-bottom:22px">Processing has already finished for this application.</div>
+{% endif %}
+{% if processing_unfinished and resume != "started" %}
+<div class="notice rise" style="margin-bottom:22px">
+  <b>Processing stopped before it finished.</b> The steps already done are kept; resuming continues from the step where it stopped.
+  <form method="post" action="/recruiter/applications/{{ a.id }}/resume-processing" style="margin-top:12px"><button class="btn">Resume processing</button></form>
+</div>
+{% endif %}
 {% if not pipeline_finished %}
 <div class="card rise" id="pl-strip" data-url="/recruiter/applications/{{ a.id }}/pipeline" data-keys="{{ stage_list|map(attribute='key')|join(',') }}" style="margin-bottom:22px">
   <h2 style="margin:0 0 4px">Still being processed</h2>

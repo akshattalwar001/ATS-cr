@@ -1,16 +1,16 @@
 <!--
 Sync Impact Report (remove before commit)
-- Version change: 3.1.0 -> 3.2.0 (MINOR: new consent basis in Data Protection Constraints)
+- Version change: 3.2.0 -> 3.2.1 (PATCH: wording only, no principle changes meaning)
 - Modified principles:
-  - I. Masked Data Only: local OCR of uploaded JPEG resumes stated (wording, no new allowance).
-  - III. Explainable, Safe Scoring: routes into scoring now name recruiter upload (wording).
-- Modified sections: Data Protection Constraints: recruiter-confirmation consent basis for
-  resumes a recruiter uploads directly (specs/010).
+  - I. Masked Data Only: the list of AI calls no longer names a provider (every AI step now runs on
+    Claude through app/claude_client.py, specs/011).
+  - IV. Third-Party Failures Never Block the Pipeline: the thin-module list names app/claude_client.py
+    and the lazily imported LangGraph graphs instead of Groq/CrewAI.
 - Added sections: none
 - Removed sections: none
-- Source: specs/010-upload-resumes-for-job plan review, approved by the project owner 2026-12-22.
-- Follow-up TODOs: update CLAUDE.md (workflow step 2, invariants) in the same commit, per
-  Governance.
+- Source: specs/011-claude-langgraph-migration plan (Constitution Check), 2026-12-23. Needs the project
+  owner's approval before merging, per Governance.
+- Follow-up TODOs: CLAUDE.md updated in the same change.
 -->
 # ATS-cr Constitution
 
@@ -18,7 +18,7 @@ Sync Impact Report (remove before commit)
 
 ### I. Masked Data Only
 
-- Scoring and every AI call (Anthropic score, Groq review, interview agents) MUST receive
+- Scoring and every AI call (AI score, AI review, plausibility notes, job autofill, interview agents) MUST receive
   only text that has passed through `parser.mask_identity()`; raw resumes MUST NOT reach them.
 - Text in an uploaded JPEG resume MUST be read by local OCR on the server; the image MUST NOT
   be sent to an AI or any outside service. Its text is then masked like any resume text.
@@ -74,8 +74,8 @@ extraction failure must not silently reject anyone.
 - `llm.llm_score()` returns `None` and `review.generate_review()` returns `""` on any failure;
   a third-party outage MUST NOT block or fail scoring.
 - Live network calls (Microsoft Graph, LLM providers, the speech server) MUST sit behind thin
-  modules (`graph_client.py`, `llm.py`, `review.py`, `interview/voice.py`, lazily imported
-  CrewAI) so tests can stub them.
+  modules (`graph_client.py`, `claude_client.py`, `interview/voice.py`, and the lazily imported
+  LangGraph graphs in `orchestration/` and `interview/graph.py`) so tests can stub them.
 - A failing interview step MUST set `status="error"` with `error_step` so `/retry` re-runs only
   that step; a failed summary still completes the interview.
 
@@ -154,4 +154,4 @@ Rationale: hiring decisions must be reviewable after the fact.
 - Review: every change that touches scoring, AI calls, candidate data or interviews MUST be
   checked against Principles I to VI before merge.
 
-**Version**: 3.2.0 | **Ratified**: 2026-12-15 | **Last Amended**: 2026-12-22
+**Version**: 3.2.1 | **Ratified**: 2026-12-15 | **Last Amended**: 2026-12-23

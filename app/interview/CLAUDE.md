@@ -13,7 +13,7 @@ Loaded when working under this folder. Project-wide invariants stay in the root 
   - `prefetch_next` writes the next question while the candidate is still answering.
   - A failing step sets `status="error"` and `error_step`, and `/retry` re-runs only that step.
   - If only the summary fails, the interview still completes.
-- **`agents/`:** four single-agent CrewAI crews, each with no tools, no memory and a typed output. They run on Groq by default (`INTERVIEW_LLM_PROVIDER=claude` switches to Anthropic). CrewAI is imported lazily so tests can stub `engine._run_*`.
+- **`graph.py` + `agents/` (specs/011):** one LangGraph graph with four nodes, one per agent, on Claude through `app/claude_client.py`. Each agent module builds a (system, prompt) pair and has a typed output model; no tools, no memory, no checkpointer (the session rows are the state). Preparation, Evaluation and Overall use the strong tier (Sonnet), Follow-up the fast tier (Haiku); `ATS_MODEL_INTERVIEW_<AGENT>` overrides. `engine._run_*` call `graph.run(...)`; LangGraph is imported lazily so tests can stub `engine._run_*`. Interview set-up refuses with 503 when no Anthropic key is configured.
   - **Preparation:** question 1, its reference answer, and a posting-only summary (`research_notes`).
   - **Follow-up:** each next question, from the previous question. It never sees answers.
   - **Evaluation:** marks 3–6 criteria met or not met. Score and verdict are computed in Python.

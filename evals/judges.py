@@ -48,7 +48,7 @@ def _call_model(system: str, user: str) -> str:
     client = anthropic.Anthropic()
     for attempt in range(4):
         try:
-            msg = client.messages.create(model=model(), max_tokens=800, temperature=0, system=system,
+            msg = client.messages.create(model=model(), max_tokens=800, system=system,   # SDK 2.x: no temperature
                                          messages=[{"role": "user", "content": user}])
             return msg.content[0].text
         except anthropic.RateLimitError:

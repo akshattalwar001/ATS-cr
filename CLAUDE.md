@@ -16,7 +16,7 @@ Resumes are scored by fixed, explainable rules against the job the recruiter def
 This is how the product is used end to end. Each step names the code that implements it.
 
 1. **Recruiter creates a job** at `/recruiter/jobs/new` (`POST /recruiter/jobs/save`). The job holds everything scoring needs: title, description, required, nice-to-have and knockout skills, minimum years, education level, shortlist and reject thresholds, the `use_llm` toggle, and the AI interview difficulty. Only jobs with `is_open` set receive applications.
-   - **Autofill (optional, New job only):** the recruiter pastes a posting or notes and clicks **Fill the form** (`POST /recruiter/jobs/autofill`). Groq fills only the empty fields (title, location, description, skill lists, must-have keywords, minimum years, education). It never sets thresholds, toggles or interview difficulty, never saves, and the pasted text is never stored or traced. See `app/job_autofill.py` below.
+   - **Autofill (optional, New job only):** the recruiter pastes a posting or notes and clicks **Fill the form** (`POST /recruiter/jobs/autofill`). Claude fills only the empty fields (title, location, description, skill lists, must-have keywords, minimum years, education). It never sets thresholds, toggles or interview difficulty, never saves, and the pasted text is never stored or traced. See `app/job_autofill.py` below.
 2. **Resumes arrive in one of three ways.** All feed the same pipeline (`pipeline.process_application`):
    - **Careers form:** the candidate applies directly to a job (`POST /jobs/{id}/apply`; consent required; deduplicated by candidate and job).
    - **Hiring mailbox:** the recruiter clicks **Fetch email resumes** on the dashboard, which opens a panel (specs/009). In it they pick one open job, or "All open jobs", and how many new applicants to bring in (1–100, default 10), then **Start fetch** (`POST /recruiter/fetch-email`, form `job`, `limit`). The command line `python -m app.email_intake poll` still fetches for all open jobs with no limit. Each email is filed under one of the **open jobs** by `app/job_match.py`, which compares the email **subject** with each job **title**:
@@ -87,8 +87,9 @@ There is no build or lint step and no frontend bundler. After changing `app/stat
 | Setting | Purpose |
 |---|---|
 | `DATABASE_URL` | SQLite by default (`ats.db`); `postgres://` URLs are rewritten to the `psycopg` driver |
-| `GROQ_API_KEY`, `ATS_GROQ_MODEL` | AI resume review, and the interview agents by default |
-| `ANTHROPIC_API_KEY` | Optional LLM score per job (`use_llm`); interview agents when `INTERVIEW_LLM_PROVIDER=claude` |
+| `ANTHROPIC_API_KEY` | Every AI step runs on Claude (specs/011): AI review, job autofill, plausibility notes, the optional per-job AI score (`use_llm`) and AI interviews. Without it AI steps are skipped and interviews cannot be set up |
+| `ATS_CLAUDE_FAST_MODEL`, `ATS_CLAUDE_STRONG_MODEL`, `ATS_MODEL_<STEP>` | Model tiers (fast default `claude-haiku-5-5`: review, autofill, plausibility, AI score, interview follow-ups; strong default `claude-sonnet-5-6`: interview questions and grading) and per-step overrides. `GROQ_API_KEY`, `ATS_GROQ_MODEL` and `INTERVIEW_LLM_PROVIDER` are no longer used (startup logs a note if set) |
+| `ATS_RESUME_ON_STARTUP` | `0` stops unfinished processing runs from resuming automatically at startup (default on; tests set 0) |
 | `GRAPH_*`, `INTAKE_MAILBOX` | Microsoft Graph mailbox access for intake and invitations; `GRAPH_FETCH_LIMIT` (default 100, 1–500) caps how many unread messages, or latest group conversations, one fetch reads |
 | `INVITE_SEND` | `1` sends every candidate email (interview invitations and rejection notices) through Graph; otherwise they are written to `outbox/` |
 | `PUBLIC_BASE_URL` | Base of the interview link in invitation emails |
@@ -117,14 +118,24 @@ There is no build or lint step and no frontend bundler. After changing `app/stat
 
 See `evals/CLAUDE.md` (loads when working in that folder).
 
+### Claude client (`app/claude_client.py`, specs/011)
+
+- The only module that imports `anthropic`. `text()`, `structured()` (`messages.parse` with a Pydantic model, one retry when the schema is not met) and `astructured()`. Any failure raises `ClaudeError` with a Quality page outcome (`skipped`, `rate_limited`, `unreadable`, `failed`); callers keep their fail-silent results.
+- Fast tier (Haiku) with effort `low`, strong tier (Sonnet) with effort `medium` and server-side refusal fallback. No `temperature` (rejected; thinking is always on). The SDK retries 429/5xx.
+- Callers open the `ai_span` and pass it as `span=`; usage and model go on it, content only with `ATS_TRACING_CONTENT=1` and never for autofill. Tests use the `fake_claude` fixture (`tests/conftest.py`).
+
 ### Scoring pipeline
 
-Kept separate from the web layer so the careers form and email intake share it. `process_application(app_id)` runs as a background task and opens its own DB session.
+Kept separate from the web layer so the careers form and email intake share it. `process_application(app_id)` runs as a background task. Since specs/011 it runs a checkpointed LangGraph graph (`app/orchestration/processing.py`): `read -> scoring -> screening -> decisions -> review -> finish`, each node with its own DB session, same stages and writes as before.
+
+- **Checkpoints** (`app/orchestration/checkpoints.py`): LangGraph's SqliteSaver or PostgresSaver on the app database (tables created when the saver is first built), thread `application-<id>`, written synchronously after each node, masked text and step results only, deleted when the run finishes, on re-score and with the candidate.
+- **Resume**: a stopped run leaves `Application.processing_state="running"`. `resume_application()` continues from the first unfinished node (finished nodes never re-run); at startup `resume_unfinished()` drops orphan checkpoints and resumes runs one at a time; the candidate page offers **Resume processing** (`POST /recruiter/applications/{id}/resume-processing`). An unreadable or missing checkpoint restarts from `read`. One run per application at a time (`app/orchestration/__init__.py`, single worker). Audited as `processing_resumed` (`auto` or recruiter, and the node) and `processing_restarted`.
+- `tests/processing_snapshot.py` and `tests/data/processing_baseline.json` prove the graph gives the same outcomes as the old sequential pipeline on the demo data.
 
 1. `parser.extract_text` reads PDF, DOCX or TXT. `parse_resume` finds skills (`SKILL_ALIASES`), years of experience and education. `mask_identity` removes name, email, phone and demographic details. Only masked text reaches scoring and any AI.
 2. `scoring.rule_score` gives a deterministic 0–100 score: required skills 55, nice-to-have 15, experience 20, education 10. A missed knockout keyword routes to review. `decide` maps the score to shortlist, review or reject using the job's thresholds.
-3. `llm.llm_score` (Anthropic, per-job `use_llm`) is averaged in when available; it returns `None` on any failure.
-4. `review.generate_review` (Groq) writes the narrative; it returns `""` on any failure and retries 429/5xx, honouring `Retry-After`.
+3. `llm.llm_score` (Claude, per-job `use_llm`) is averaged in when available; it returns `None` on any failure.
+4. `review.generate_review` (Claude) writes the narrative, after screening and automatic decisions; it returns `""` on any failure.
 5. Near-empty extracted text (`MIN_WORDS`) goes to review, not a low score.
 
 ### Email intake
@@ -146,7 +157,7 @@ See `app/screening/CLAUDE.md` (loads when working in that folder).
 
 ### Job form autofill (`app/job_autofill.py`, specs/008)
 
-- Thin module around one Groq call (same key and model as `review.py`, JSON mode, temperature 0, at most one quick retry). `extract_job_fields()` never raises; `clean_fields()` and `merge()` are pure and unit-tested.
+- Thin module around one Claude call (`claude_client.structured`, fast tier, `record_content=False` so the pasted text is never traced). `extract_job_fields()` never raises; `clean_fields()` and `merge()` are pure and unit-tested.
 - The route re-renders `job_form.html` from a values dict `v` (`_job_form_values()` in `main.py`, also used by New and Edit). AI-filled fields show an "AI" chip. Fewer than 30 words makes no AI call; text over 20,000 characters is cut.
 - Audited as `job_autofill` (outcome and filled field names, never the text); AI step `job_autofill` on the Quality page.
 
@@ -180,7 +191,7 @@ See `app/interview/CLAUDE.md` (loads when working in that folder).
 - **`Recruiter`**
 - **`Job`:** all scoring configuration, with skill lists stored as JSON, plus `interview_difficulty` for AI interviews.
 - **`Candidate`:** `consent_basis` is `careers_form`, `email_implied` or `recruiter_upload` (empty for older rows); a reused candidate keeps the basis it was created with.
-- **`Application`:** `auto_status` is the machine suggestion and `status` is the decision, kept separate on purpose. Email intake sets `job_match` (`exact` or `close`) and `match_subject`; the candidate page shows "Matched by close subject" for close matches. A recruiter upload sets `uploaded_by`. `status` is set by a recruiter, by integrity screening when it rejects automatically, or by automatic shortlisting when it shortlists (each recorded as automated, overturnable by a recruiter).
+- **`Application`:** `auto_status` is the machine suggestion and `status` is the decision, kept separate on purpose. Email intake sets `job_match` (`exact` or `close`) and `match_subject`; the candidate page shows "Matched by close subject" for close matches. A recruiter upload sets `uploaded_by`. `processing_state` (`""`, `running`, `done`) tracks the processing run (specs/011). `status` is set by a recruiter, by integrity screening when it rejects automatically, or by automatic shortlisting when it shortlists (each recorded as automated, overturnable by a recruiter).
 - **`InterviewSession` / `InterviewTurn`:** interview state; deleted along with their application.
 - **`AuditLog`:** append-only.
 - **`AICall`:** one AI call (step, outcome, duration); no prompt or resume text. Pruned after 180 days at startup. Written only by `ai_calls.record()`.
@@ -204,7 +215,7 @@ Every new feature or behaviour change goes through the full Spec Kit cycle by in
 
 ## Conventions
 
-- Keep live network calls (Graph, LLMs, speech server) behind thin modules so tests can stub them; new tests must run offline.
+- Keep live network calls (Graph, LLMs, speech server) behind thin modules so tests can stub them; new tests must run offline. Only `app/claude_client.py` imports `anthropic`; LangGraph is imported only in `app/orchestration/` and `app/interview/graph.py`.
 - Only `app/tracing.py` imports OpenTelemetry; other code calls its functions.
 - Record user-visible actions with `audit()`.
 - Pages are server-rendered Jinja2 using the shared stylesheet; there is no client-side framework.

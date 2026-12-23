@@ -10,6 +10,7 @@ os.environ.setdefault("UPLOAD_DIR", f"{_tmp}/up")
 import pytest  # noqa: E402
 
 from app import ai_calls, llm, review  # noqa: E402
+from app.claude_client import ClaudeError  # noqa: E402
 from app.db import Base, SessionLocal, engine  # noqa: E402
 from app.models import AICall  # noqa: E402
 from app.screening import plausibility  # noqa: E402
@@ -51,64 +52,53 @@ def test_skipped_without_keys():
     assert _last("plausibility") == "skipped"
 
 
-@pytest.mark.parametrize("resp,expected,outcome", [
-    (Resp(200, {"choices": [{"message": {"content": " Good fit. "}}]}), "Good fit.", "ok"),
-    (Resp(429, headers={"retry-after": "60"}), "", "rate_limited"),
-    (Resp(500, headers={"retry-after": "60"}), "", "failed"),
+@pytest.mark.parametrize("answer,expected,outcome", [
+    (" Good fit. ".strip(), "Good fit.", "ok"),
+    (ClaudeError("slow down", "rate_limited"), "", "rate_limited"),
+    (ClaudeError("server error", "failed"), "", "failed"),
+    (ClaudeError("stopped", "unreadable"), "", "unreadable"),
 ])
-def test_review_outcomes(monkeypatch, resp, expected, outcome):
-    import httpx
-    monkeypatch.setenv("GROQ_API_KEY", "k")
-    monkeypatch.setattr(httpx, "post", lambda *a, **k: resp)
+def test_review_outcomes(fake_claude, answer, expected, outcome):
+    fake_claude.answers["review"] = answer
     assert review.generate_review(SECRET_TEXT, JOB, 50, {}, "") == expected
     assert _last("review") == outcome
 
 
-def test_review_network_error_is_failed(monkeypatch):
-    import httpx
-    monkeypatch.setenv("GROQ_API_KEY", "k")
-
-    def boom(*a, **k):
-        raise httpx.ConnectError("down")
-    monkeypatch.setattr(httpx, "post", boom)
+def test_review_unexpected_error_is_failed(fake_claude):
+    fake_claude.answers["review"] = RuntimeError("down")
     assert review.generate_review(SECRET_TEXT, JOB, 50, {}, "") == ""
     assert _last("review") == "failed"
 
 
-def test_plausibility_unreadable_and_ok(monkeypatch):
-    import httpx
-    monkeypatch.setenv("GROQ_API_KEY", "k")
-    monkeypatch.setattr(httpx, "post", lambda *a, **k: Resp(200, {"choices": [{"message": {"content": "no json"}}]}))
+def test_plausibility_unreadable_and_ok(fake_claude):
+    fake_claude.answers["plausibility"] = ClaudeError("bad output", "unreadable")
     with pytest.raises(plausibility.PlausibilityUnavailable):
         plausibility.plausibility_notes(SECRET_TEXT, "Dev")
     assert _last("plausibility") == "unreadable"
-    monkeypatch.setattr(httpx, "post", lambda *a, **k: Resp(200, {"choices": [{"message": {"content": '{"notes": []}'}}]}))
+    fake_claude.answers["plausibility"] = {"notes": []}
     assert plausibility.plausibility_notes(SECRET_TEXT, "Dev") == []
     assert _last("plausibility") == "ok"
 
 
-def test_llm_score_ok_unreadable_failed(monkeypatch):
-    import anthropic
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
-    reply = {"text": '{"score": 72, "reason": "fits"}'}
-
-    class Client:
-        def __init__(self, *a, **k):
-            self.messages = self
-
-        def create(self, **k):
-            if reply["text"] is None:
-                raise RuntimeError("down")
-            return SimpleNamespace(content=[SimpleNamespace(text=reply["text"])])
-    monkeypatch.setattr(anthropic, "Anthropic", Client)
+def test_llm_score_ok_unreadable_failed(fake_claude):
+    fake_claude.answers["llm_score"] = {"score": 72, "reason": "fits"}
     assert llm.llm_score(SECRET_TEXT, JOB) == {"score": 72.0, "reason": "fits"}
     assert _last("llm_score") == "ok"
-    reply["text"] = "not json"
+    fake_claude.answers["llm_score"] = ClaudeError("not json", "unreadable")
     assert llm.llm_score(SECRET_TEXT, JOB) is None
     assert _last("llm_score") == "unreadable"
-    reply["text"] = None
+    fake_claude.answers["llm_score"] = ClaudeError("down", "failed")
     assert llm.llm_score(SECRET_TEXT, JOB) is None
     assert _last("llm_score") == "failed"
+
+
+def test_masked_text_only_reaches_claude(fake_claude):
+    fake_claude.answers.update(review="ok", llm_score={"score": 1, "reason": "r"}, plausibility={"notes": []})
+    review.generate_review(SECRET_TEXT, JOB, 50, {}, "")
+    llm.llm_score(SECRET_TEXT, JOB)
+    plausibility.plausibility_notes(SECRET_TEXT, "Dev")
+    assert [c["step"] for c in fake_claude.calls] == ["review", "llm_score", "plausibility"]
+    assert all(SECRET_TEXT[:40] in c["prompt"] for c in fake_claude.calls)
 
 
 def test_record_never_raises_and_ignores_unknown(monkeypatch):

@@ -30,7 +30,7 @@ def setup_module():
 
 @pytest.fixture
 def agents(monkeypatch):
-    """Stand-ins for the four CrewAI agent teams; records how often each ran."""
+    """Stand-ins for the four interview agents; records how often each ran."""
     calls = {"prep": 0, "followup": 0, "eval": 0, "overall": 0, "fail_prep": False}
 
     async def prep(company, role, difficulty, posting, context=None, competency=""):
@@ -274,3 +274,10 @@ def test_job_form_saves_interview_difficulty(recruiter):
         assert r.status_code == 400
     finally:
         _set_job_difficulty("medium")
+
+
+@pytest.fixture(autouse=True)
+def _claude_configured(monkeypatch):
+    """Interview set-up needs the Anthropic key (specs/011); agent calls themselves are stubbed."""
+    from app import claude_client
+    monkeypatch.setattr(claude_client, "available", lambda: True)

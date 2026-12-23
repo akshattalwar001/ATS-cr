@@ -1,9 +1,13 @@
-"""Evaluation Team: scores the user's answer against the reference answer and returns feedback."""
+"""Evaluation: grades one answer against the reference answer and returns feedback.
 
-from crewai import Agent, Crew, Task
+Resume-blind: it receives the question, answer, reference answer, difficulty and research notes only.
+`build()` returns the (system, prompt) pair; app/interview/graph.py runs it on Claude (specs/011).
+Score and verdict are computed in Python from the criteria (postprocess), not asked of the model.
+"""
+
 from pydantic import BaseModel, Field
 
-from ._shared import DIFFICULTY_RUBRIC, STYLE_GUIDE, build_llm, kickoff, model_for, unwrap
+from ._shared import DIFFICULTY_RUBRIC, STYLE_GUIDE
 
 # Score/verdict boundaries live in one place so the LLM-derived checklist and
 # the Python-derived verdict can't drift from each other.
@@ -22,7 +26,7 @@ class EvaluationOutput(BaseModel):
     # (the same answer can score +/-15 points run to run). Checking discrete,
     # concrete criteria is a much lower-variance judgment, and it makes the
     # resulting score auditable -- score/verdict are computed from this list
-    # in Python (see run()), not asked of the model directly.
+    # in Python (see postprocess()), not asked of the model directly.
     criteria: list[Criterion] = Field(min_length=3, max_length=6)
     # Lists, not prose blobs: the frontends render these as bullets, and asking
     # the model for discrete points up front beats splitting a paragraph on
@@ -42,59 +46,52 @@ def _score_and_verdict(criteria: list[dict]) -> tuple[int, str]:
     return score, "incorrect"
 
 
-async def run(
-    question: str, answer: str, correct_answer: str, difficulty: str, research_notes: str
-) -> dict:
-    """Evaluate the user's answer against the reference answer and return feedback.
+def build(question: str, answer: str, correct_answer: str, difficulty: str, research_notes: str) -> tuple[str, str]:
+    """Grade the user's answer against the reference answer.
 
-    No web-search access here -- research is Preparation's job. Company research notes
-    (if any were gathered) are given as plain text for context. `difficulty` calibrates
-    how strictly the answer is graded (see DIFFICULTY_RUBRIC) -- a shallow answer to a
+    No web access. Research notes (if any) are given as plain text for context. `difficulty`
+    calibrates how strictly the answer is graded (see DIFFICULTY_RUBRIC) -- a shallow answer to a
     "hard" question and the same answer to an "easy" question should not grade the same.
     """
-    agent = Agent(
-        role="Mock Interview Evaluator",
-        goal="Grade a candidate's interview answer against the reference answer and give constructive feedback.",
-        backstory=(
-            "An experienced technical interviewer who evaluates answers for correctness, "
-            f"completeness, and relevance. {STYLE_GUIDE}"
-        ),
-        llm=build_llm(model_for("evaluation"), temperature=0.3),
+    system = (
+        "You are a Mock Interview Evaluator: an experienced technical interviewer who evaluates "
+        "answers for correctness, completeness, and relevance. Your goal: grade a candidate's "
+        "interview answer against the reference answer and give constructive feedback. "
+        f"{STYLE_GUIDE}"
     )
-    task = Task(
-        description=(
-            f"<question>{question}</question>\n"
-            f"<difficulty_tier name=\"{difficulty}\">{DIFFICULTY_RUBRIC[difficulty]}</difficulty_tier>\n"
-            f"<reference_answer>{correct_answer}</reference_answer>\n"
-            f"<candidate_answer>{answer}</candidate_answer>\n"
-            f"<research_notes>\n{research_notes or '(no research notes available)'}\n</research_notes>\n\n"
-            "First, derive 3-6 concrete, checkable criteria a complete answer to "
-            "<question> would satisfy at the <difficulty_tier> level -- base these on "
-            "what <reference_answer> actually covers, not a generic checklist. Then mark "
-            "each criterion met or not met strictly by what <candidate_answer> states, not "
-            "what it implies or what a strong candidate would probably know. Calibrate to "
-            "<difficulty_tier> -- don't add a criterion demanding hard-tier depth for an "
-            "easy-tier question."
-        ),
-        expected_output=(
-            "`headline` (one sentence, max 12 words, summarizing the answer's quality), "
-            "`criteria` (3-6 items, each `criterion` a short specific checkable statement "
-            "and `met` true/false based only on <candidate_answer>), "
-            "`strengths` (2-3 items, what the candidate got right), "
-            "`gaps` (2-3 items, the ones that matter most -- not an exhaustive list; "
-            "empty only if truly nothing is missing), "
-            "`suggestion` (one concrete, actionable improvement). Each item in `strengths`, "
-            "`gaps`, and `criterion` is a single standalone point of at most 20 words -- no "
-            "numbering, no leading bullet characters, no sentences packed with semicolons. "
-            "Put each kind of content in its own field -- do not restate the headline "
-            "inside `strengths`/`gaps`/`suggestion`, and do not output a verdict or score "
-            "field -- those are computed from `criteria`, not written by you."
-        ),
-        agent=agent,
-        output_pydantic=EvaluationOutput,
+    prompt = (
+        f"<question>{question}</question>\n"
+        f"<difficulty_tier name=\"{difficulty}\">{DIFFICULTY_RUBRIC[difficulty]}</difficulty_tier>\n"
+        f"<reference_answer>{correct_answer}</reference_answer>\n"
+        f"<candidate_answer>{answer}</candidate_answer>\n"
+        f"<research_notes>\n{research_notes or '(no research notes available)'}\n</research_notes>\n\n"
+        "First, derive 3-6 concrete, checkable criteria a complete answer to "
+        "<question> would satisfy at the <difficulty_tier> level -- base these on "
+        "what <reference_answer> actually covers, not a generic checklist. Then mark "
+        "each criterion met or not met strictly by what <candidate_answer> states, not "
+        "what it implies or what a strong candidate would probably know. Calibrate to "
+        "<difficulty_tier> -- don't add a criterion demanding hard-tier depth for an "
+        "easy-tier question.\n\n"
+        "Fill `headline` (one sentence, max 12 words, summarizing the answer's quality), "
+        "`criteria` (3-6 items, each `criterion` a short specific checkable statement "
+        "and `met` true/false based only on <candidate_answer>), "
+        "`strengths` (2-3 items, what the candidate got right), "
+        "`gaps` (2-3 items, the ones that matter most -- not an exhaustive list; "
+        "empty only if truly nothing is missing), "
+        "`suggestion` (one concrete, actionable improvement). Each item in `strengths`, "
+        "`gaps`, and `criterion` is a single standalone point of at most 20 words -- no "
+        "numbering, no leading bullet characters, no sentences packed with semicolons. "
+        "Put each kind of content in its own field -- do not restate the headline "
+        "inside `strengths`/`gaps`/`suggestion`. There is no verdict or score field: "
+        "those are computed from `criteria`, not written by you."
     )
-    crew = Crew(agents=[agent], tasks=[task], memory=False, tracing=False)
-    result = await kickoff(crew, "Evaluation")
-    data = unwrap(result, "Evaluation")
+    return system, prompt
+
+
+def postprocess(out: EvaluationOutput) -> dict:
+    data = out.model_dump()
     score, verdict = _score_and_verdict(data["criteria"])
     return {**data, "score": score, "verdict": verdict}
+
+
+OUTPUT = EvaluationOutput

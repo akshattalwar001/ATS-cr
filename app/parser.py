@@ -81,23 +81,44 @@ def _skill_in_text(skill: str, text: str) -> bool:
 
 
 def estimate_years(text: str) -> float:
+    """Years of experience from dated ranges (merged so overlaps count once) or a stated "N years".
+
+    Month-level ranges ("Jan 2018 - Dec 2021", "05/2022 - Present") count whole months, end month included,
+    using the same date tokens as the timeline check. Year-only ranges ("2015 - 2020") keep year arithmetic.
+    """
     from datetime import date
-    this_year = date.today().year
-    spans = []
-    for a, b in RANGE_RE.findall(text):
-        start = int(a)
-        end = this_year if b.lower() in ("present", "current") else int(b)
-        if end >= start:
-            spans.append((start, end))
+
+    from .screening.timeline import RANGE_RE as DATED_RANGE_RE, _parse_tok
+    today = date.today()
+    spans = []   # (start, end) in months; end exclusive
+    for a, b in DATED_RANGE_RE.findall(text):
+        start = _parse_tok(a)
+        if start is None:
+            continue
+        sy, sm = start
+        if b.strip().lower() in ("present", "current", "now", "ongoing", "till date"):
+            end = (today.year, today.month) if sm else (today.year, None)
+        else:
+            end = _parse_tok(b)
+            if end is None:
+                continue
+        ey, em = end
+        if sm and em:
+            s_idx, e_idx = sy * 12 + sm - 1, ey * 12 + em        # whole months, end month included
+        else:
+            s_idx, e_idx = sy * 12, ey * 12                       # year-only: year arithmetic, as before
+        if e_idx >= s_idx:
+            spans.append((s_idx, e_idx))
     merged = 0
     last_end = None
-    for s, e in sorted(spans):
-        if last_end is None or s > last_end:
-            merged += e - s
-            last_end = e
-        elif e > last_end:
-            merged += e - last_end
-            last_end = e
+    for s_, e_ in sorted(spans):
+        if last_end is None or s_ > last_end:
+            merged += e_ - s_
+            last_end = e_
+        elif e_ > last_end:
+            merged += e_ - last_end
+            last_end = e_
+    merged = round(merged / 12, 1)
     stated = [int(m) for m in YEARS_RE.findall(text)]
     return float(max([merged] + stated)) if (merged or stated) else 0.0
 

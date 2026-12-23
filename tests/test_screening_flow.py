@@ -332,27 +332,17 @@ def test_plausibility_failure_keeps_factual_findings_and_marks_partial(monkeypat
     assert a.screening_status == "partial" and kinds(aid) == ["timeline"] and a.status == "rejected"
 
 
-def test_plausibility_without_a_key_returns_no_notes(monkeypatch):
-    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+def test_plausibility_without_a_key_returns_no_notes():
     assert plausibility.plausibility_notes("masked text", "Engineer") == []
 
 
-def test_plausibility_parses_notes_and_signals_failure(monkeypatch):
-    import httpx
-    monkeypatch.setenv("GROQ_API_KEY", "k")
-
-    class R:
-        status_code = 200
-        headers = {}
-        def raise_for_status(self): pass
-        def json(self): return {"choices": [{"message": {"content": 'x {"notes":[{"quote":"sole owner of revenue","reason":"Too large for the role."}]} y'}}]}
-    monkeypatch.setattr(httpx, "post", lambda *a, **k: R())
+def test_plausibility_parses_notes_and_signals_failure(fake_claude):
+    from app.claude_client import ClaudeError
+    fake_claude.answers["plausibility"] = {"notes": [{"quote": "sole owner of revenue", "reason": "Too large for the role."}]}
     notes = plausibility.plausibility_notes("masked", "Engineer")
     assert len(notes) == 1 and notes[0].factual is False and notes[0].evidence["quote"] == "sole owner of revenue"
 
-    def down(*a, **k):
-        raise httpx.ConnectError("no network")
-    monkeypatch.setattr(httpx, "post", down)
+    fake_claude.answers["plausibility"] = ClaudeError("no network", "failed")
     with pytest.raises(plausibility.PlausibilityUnavailable):
         plausibility.plausibility_notes("masked", "Engineer")
 

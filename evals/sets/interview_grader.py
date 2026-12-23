@@ -35,17 +35,18 @@ class InterviewGrader:
         return {"interview_evaluation": sum(len(_tiers(c)) for c in cases) * opts.repeats}
 
     def fingerprints(self) -> dict:
+        from app import claude_client
         from app.interview.agents import evaluation
-        from app.interview.agents._shared import model_for
         from ..fingerprint import fingerprint
-        model = model_for("evaluation")
-        return {"interview_evaluation": {"model": model, "temperature": 0.3,
-                                         "fingerprint": fingerprint(evaluation.run, model, 0.3)}}
+        model = claude_client.model_for("interview_evaluation")
+        return {"interview_evaluation": {"model": model, "provider": "anthropic",
+                                         "fingerprint": fingerprint(evaluation.build, model)}}
 
     async def _grade(self, ctx, case, tier):
-        from app.interview.agents import evaluation
-        return await ctx.call(evaluation.run, case.input["question"], case.input["answer"],
-                              case.input["reference_answer"], tier, "")
+        from app.interview import graph   # the same LangGraph node the product runs (specs/011)
+        return await ctx.call(graph.run, "evaluation", question=case.input["question"],
+                              answer=case.input["answer"], correct_answer=case.input["reference_answer"],
+                              difficulty=tier, research_notes="")
 
     async def run(self, cases, opts, ctx) -> SetResult:
         result = SetResult(name=self.name)

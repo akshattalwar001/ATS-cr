@@ -5,8 +5,9 @@ answers through queues. Over HTTP each step is instead a background job that rea
 and writes the interview's state in the database, so a session survives server
 restarts and many candidates can interview at once.
 
-The agents need CrewAI, which is imported only when a step actually runs; tests
-replace the four `_run_*` functions below.
+The agents run as nodes of one LangGraph graph on Claude (app/interview/graph.py,
+specs/011), imported only when a step actually runs; tests replace the four `_run_*`
+functions below.
 """
 import asyncio
 import secrets
@@ -34,13 +35,9 @@ OVERALL_UNAVAILABLE = {
 
 
 def _agent_span(step: str, agent: str):
-    """GenAI invoke_agent span for one interview agent call (specs/006)."""
-    try:
-        from .agents._shared import model_for, provider
-        prov, model = provider(), model_for("evaluation" if agent == "overall" else agent)
-    except Exception:
-        prov, model = "unknown", "unknown"
-    return tracing.ai_span(step, {"claude": "anthropic"}.get(prov, prov), model, operation="invoke_agent", agent=agent)
+    """GenAI invoke_agent span for one interview agent call (specs/006); provider is always Anthropic."""
+    from .. import claude_client
+    return tracing.ai_span(step, "anthropic", claude_client.model_for(step), operation="invoke_agent", agent=agent)
 
 
 def _traced_step(step: str):
@@ -61,35 +58,38 @@ def new_token() -> str:
 
 
 async def _run_preparation(company, role, difficulty, posting, context=None, competency="") -> dict:
-    from .agents import preparation
+    from . import graph
     with _agent_span("interview_preparation", "preparation") as sp, ai_calls.timed("interview_preparation"):
-        out = await preparation.run(company, role, difficulty, posting,
-                                    candidate_context=context, competency=competency)
+        out = await graph.run("preparation", span=sp, company=company, role=role, difficulty=difficulty,
+                              job_posting=posting, candidate_context=context, competency=competency)
         sp.content({"role": role, "difficulty": difficulty, "competency": competency, "context": context}, out)
         return out
 
 
 async def _run_followup(question, company, role, difficulty, notes, posting, context=None, competency="") -> dict:
-    from .agents import followup
+    from . import graph
     with _agent_span("interview_followup", "followup") as sp, ai_calls.timed("interview_followup"):
-        out = await followup.run(question, company, role, difficulty, notes, posting,
-                                 candidate_context=context, competency=competency)
+        out = await graph.run("followup", span=sp, previous_question=question, company=company, role=role,
+                              difficulty=difficulty, research_notes=notes, job_posting=posting,
+                              candidate_context=context, competency=competency)
         sp.content({"previous_question": question, "difficulty": difficulty, "competency": competency}, out)
         return out
 
 
 async def _run_evaluation(question, answer, reference, difficulty, notes) -> dict:
-    from .agents import evaluation
+    from . import graph
     with _agent_span("interview_evaluation", "evaluation") as sp, ai_calls.timed("interview_evaluation"):
-        out = await evaluation.run(question, answer, reference, difficulty, notes)
+        out = await graph.run("evaluation", span=sp, question=question, answer=answer, correct_answer=reference,
+                              difficulty=difficulty, research_notes=notes)
         sp.content({"question": question, "answer": answer, "reference": reference, "difficulty": difficulty}, out)
         return out
 
 
 async def _run_overall(company, role, difficulty, transcript) -> dict:
-    from .agents import overall_evaluation
+    from . import graph
     with _agent_span("interview_overall", "overall") as sp, ai_calls.timed("interview_overall"):
-        out = await overall_evaluation.run(company, role, difficulty, transcript)
+        out = await graph.run("overall", span=sp, company=company, role=role, difficulty=difficulty,
+                              transcript=transcript)
         sp.content({"transcript": transcript}, out)
         return out
 

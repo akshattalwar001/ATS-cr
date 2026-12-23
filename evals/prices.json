@@ -1,19 +1,56 @@
 {
-  "_note": "Approximate USD per million tokens, entered by hand. Check provider pricing pages and update the date when it changes. Used only for the pre-run estimate.",
-  "updated": "2026-12-22",
+  "_note": "Approximate USD per million tokens, entered by hand. Check provider pricing pages and update the date when it changes. Used only for the pre-run estimate. Output token counts include room for thinking, which is always on for the Claude models the app uses (specs/011).",
+  "updated": "2026-12-23",
   "models": {
-    "openai/gpt-oss-120b": {"input": 0.15, "output": 0.75},
-    "claude-haiku-4-5-20251001": {"input": 1.0, "output": 5.0},
-    "default": {"input": 1.0, "output": 5.0}
+    "claude-haiku-5-5": {
+      "input": 0.1,
+      "output": 0.5
+    },
+    "claude-sonnet-5-6": {
+      "input": 2.0,
+      "output": 10.0
+    },
+    "claude-haiku-4-5-20251001": {
+      "input": 1.0,
+      "output": 5.0
+    },
+    "default": {
+      "input": 2.0,
+      "output": 10.0
+    }
   },
   "tokens_per_call": {
-    "llm_score": {"input": 2000, "output": 120},
-    "review": {"input": 2200, "output": 300},
-    "plausibility": {"input": 2000, "output": 400},
-    "interview_preparation": {"input": 2500, "output": 700},
-    "interview_followup": {"input": 2500, "output": 600},
-    "interview_evaluation": {"input": 1500, "output": 600},
-    "interview_overall": {"input": 3000, "output": 800},
-    "judge": {"input": 2000, "output": 150}
+    "llm_score": {
+      "input": 2000,
+      "output": 240
+    },
+    "review": {
+      "input": 2200,
+      "output": 600
+    },
+    "plausibility": {
+      "input": 2000,
+      "output": 800
+    },
+    "interview_preparation": {
+      "input": 2500,
+      "output": 1400
+    },
+    "interview_followup": {
+      "input": 2500,
+      "output": 1200
+    },
+    "interview_evaluation": {
+      "input": 1500,
+      "output": 1200
+    },
+    "interview_overall": {
+      "input": 3000,
+      "output": 1600
+    },
+    "judge": {
+      "input": 2000,
+      "output": 150
+    }
   }
 }

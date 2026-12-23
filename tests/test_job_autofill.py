@@ -1,4 +1,4 @@
-"""Job form autofill from pasted text (specs/008-job-form-autofill). Offline: Groq is stubbed."""
+"""Job form autofill from pasted text (specs/008-job-form-autofill). Offline: Claude is stubbed (specs/011)."""
 import os
 import tempfile
 
@@ -41,8 +41,8 @@ def logged_in():
 
 
 @pytest.fixture
-def groq_on(monkeypatch):
-    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+def claude_on(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
 
 
 def _count(model, **kw):
@@ -102,81 +102,52 @@ def test_merge_keeps_typed_years():
     assert merged["min_years"] == "2" and filled == []
 
 
-# ---------- the Groq call ----------
+# ---------- the Claude call ----------
 
-class _Resp:
-    def __init__(self, status=200, payload=None, headers=None):
-        self.status_code, self._payload, self.headers = status, payload, headers or {}
-
-    def raise_for_status(self):
-        if self.status_code >= 400:
-            raise RuntimeError(self.status_code)
-
-    def json(self):
-        return self._payload
+EMPTY = {"title": "", "location": "", "description": "", "required_skills": [], "nice_skills": [],
+         "knockouts": [], "min_years": None, "education_level": ""}
 
 
-def _reply(content):
-    return _Resp(payload={"choices": [{"message": {"content": content}}], "usage": {}, "model": "m"})
-
-
-def test_extract_ok_parses_and_cleans(monkeypatch, groq_on):
-    import httpx
-    seen = {}
-
-    def post(url, headers, json, timeout):
-        seen["body"] = json
-        return _reply('Here you go: {"title": "Data Engineer", "min_years": "4+", "education_level": "phd"}')
-    monkeypatch.setattr(httpx, "post", post)
+def test_extract_ok_parses_and_cleans(fake_claude):
+    fake_claude.answers["job_autofill"] = {**EMPTY, "title": "Data Engineer", "min_years": 4, "education_level": "phd"}
     before = _count(AICall, step="job_autofill", outcome="ok")
     r = job_autofill.extract_job_fields(POSTING)
     assert r.outcome == "ok" and r.fields == {"title": "Data Engineer", "min_years": 4.0, "education_level": "phd"}
-    assert seen["body"]["response_format"] == {"type": "json_object"}
-    assert POSTING in seen["body"]["messages"][1]["content"]
+    call = fake_claude.calls[-1]
+    assert call["schema"] is job_autofill.AutofillFields and call["system"] == job_autofill.SYSTEM
+    assert POSTING in call["prompt"]
     assert _count(AICall, step="job_autofill", outcome="ok") == before + 1
 
 
-def test_extract_unreadable(monkeypatch, groq_on):
-    import httpx
-    monkeypatch.setattr(httpx, "post", lambda *a, **k: _reply("sorry, I can't"))
+def test_extract_unreadable(fake_claude):
+    from app.claude_client import ClaudeError
+    fake_claude.answers["job_autofill"] = ClaudeError("sorry, I can't", "unreadable")
     assert job_autofill.extract_job_fields(POSTING).outcome == "unreadable"
 
 
-def test_extract_server_error_fails_softly(monkeypatch, groq_on):
-    import httpx
-    monkeypatch.setattr(httpx, "post", lambda *a, **k: _Resp(500, headers={"retry-after": "0"}))
-    monkeypatch.setattr("time.sleep", lambda s: None)
+def test_extract_server_error_fails_softly(fake_claude):
+    from app.claude_client import ClaudeError
+    fake_claude.answers["job_autofill"] = ClaudeError("server error", "failed")
     before = _count(AICall, step="job_autofill", outcome="failed")
     assert job_autofill.extract_job_fields(POSTING).outcome == "failed"
     assert _count(AICall, step="job_autofill", outcome="failed") == before + 1
 
 
-def test_extract_long_rate_limit_does_not_wait(monkeypatch, groq_on):
-    import httpx
-    monkeypatch.setattr(httpx, "post", lambda *a, **k: _Resp(429, headers={"retry-after": "3600"}))
-    monkeypatch.setattr("time.sleep", lambda s: pytest.fail("should not sleep"))
+def test_extract_rate_limit(fake_claude):
+    from app.claude_client import ClaudeError
+    fake_claude.answers["job_autofill"] = ClaudeError("slow down", "rate_limited")
     assert job_autofill.extract_job_fields(POSTING).outcome == "rate_limited"
 
 
-def test_extract_exception_fails_softly(monkeypatch, groq_on):
-    import httpx
-
-    def boom(*a, **k):
-        raise httpx.ConnectError("down")
-    monkeypatch.setattr(httpx, "post", boom)
+def test_extract_exception_fails_softly(fake_claude):
+    fake_claude.answers["job_autofill"] = RuntimeError("down")
     assert job_autofill.extract_job_fields(POSTING).outcome == "failed"
 
 
-def test_extract_truncates_long_text(monkeypatch, groq_on):
-    import httpx
-    seen = {}
-
-    def post(url, headers, json, timeout):
-        seen["n"] = len(json["messages"][1]["content"])
-        return _reply("{}")
-    monkeypatch.setattr(httpx, "post", post)
+def test_extract_truncates_long_text(fake_claude):
+    fake_claude.answers["job_autofill"] = dict(EMPTY)
     r = job_autofill.extract_job_fields("word " * 10_000)
-    assert r.truncated and seen["n"] < job_autofill.MAX_CHARS + 100
+    assert r.truncated and len(fake_claude.calls[-1]["prompt"]) < job_autofill.MAX_CHARS + 100
 
 
 def test_extract_without_key_is_skipped():
@@ -190,7 +161,7 @@ def test_route_requires_login():
     assert r.status_code == 303 and r.headers["location"] == "/recruiter/login"
 
 
-def test_route_fills_empty_fields_and_saves_nothing(monkeypatch, logged_in, groq_on):
+def test_route_fills_empty_fields_and_saves_nothing(monkeypatch, logged_in, claude_on):
     monkeypatch.setattr(job_autofill, "extract_job_fields",
                         lambda text: job_autofill.AutofillResult("ok", dict(AI_FIELDS)))
     jobs = _count(Job)
@@ -209,7 +180,7 @@ def test_route_fills_empty_fields_and_saves_nothing(monkeypatch, logged_in, groq
     assert "Berlin" not in row.detail                      # FR-010: no pasted text in the audit
 
 
-def test_route_keeps_settings_ai_must_not_touch(monkeypatch, logged_in, groq_on):
+def test_route_keeps_settings_ai_must_not_touch(monkeypatch, logged_in, claude_on):
     monkeypatch.setattr(job_autofill, "extract_job_fields",
                         lambda text: job_autofill.AutofillResult("ok", dict(AI_FIELDS)))
     r = client.post("/recruiter/jobs/autofill", data=_form(shortlist_threshold="80", interview_difficulty="hard",
@@ -219,13 +190,13 @@ def test_route_keeps_settings_ai_must_not_touch(monkeypatch, logged_in, groq_on)
     assert 'name="auto_shortlist" checked' not in r.text
 
 
-def test_route_too_short_makes_no_ai_call(monkeypatch, logged_in, groq_on):
+def test_route_too_short_makes_no_ai_call(monkeypatch, logged_in, claude_on):
     monkeypatch.setattr(job_autofill, "extract_job_fields", lambda text: pytest.fail("AI called"))
     r = client.post("/recruiter/jobs/autofill", data=_form(source_text="hello world", title="Keep me"))
     assert "at least 30 words" in r.text and 'value="Keep me"' in r.text
 
 
-def test_route_failure_keeps_typed_values(monkeypatch, logged_in, groq_on):
+def test_route_failure_keeps_typed_values(monkeypatch, logged_in, claude_on):
     monkeypatch.setattr(job_autofill, "extract_job_fields", lambda text: job_autofill.AutofillResult("failed"))
     r = client.post("/recruiter/jobs/autofill", data=_form(title="Mine", required_skills="Go, Rust"))
     assert "isn&#39;t available right now" in r.text or "isn't available right now" in r.text
@@ -237,11 +208,11 @@ def test_route_without_key_is_unavailable(logged_in):
     assert "set up (no AI key)" in r.text
 
 
-def test_route_rejects_existing_job(logged_in, groq_on):
+def test_route_rejects_existing_job(logged_in, claude_on):
     assert client.post("/recruiter/jobs/autofill", data=_form(job_id="5")).status_code == 400
 
 
-def test_new_page_shows_card_edit_page_does_not(logged_in, groq_on):
+def test_new_page_shows_card_edit_page_does_not(logged_in, claude_on):
     assert "Fill the form" in client.get("/recruiter/jobs/new").text
     db = SessionLocal()
     job = Job(title="Existing", required_skills=["x"])

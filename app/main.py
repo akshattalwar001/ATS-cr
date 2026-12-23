@@ -1,6 +1,9 @@
 import hashlib
 import hmac
+import logging
 import os
+import threading
+from contextlib import asynccontextmanager
 import secrets
 import uuid
 from datetime import datetime, timezone
@@ -19,7 +22,7 @@ from .models import Recruiter, Job, Candidate, Application, AuditLog, Processing
 from .web import BASE, NeedLogin, audit, current_user, templates
 from .interview.routes import router as interview_router
 from .interview.engine import DIFFICULTIES
-from .pipeline import process_application
+from .pipeline import is_unfinished, process_application, resume_application
 from .llm import llm_available
 from . import bulk_upload, job_autofill, mailer, progress, runs, shortlisting
 from .resume_format import format_resume
@@ -32,7 +35,36 @@ UPLOAD_DIR.mkdir(exist_ok=True)
 ALLOWED_EXT = {".pdf", ".docx", ".txt"}
 MAX_BYTES = 5 * 1024 * 1024
 
-app = FastAPI(title="ATS", docs_url=None, redoc_url=None, openapi_url=None)
+log = logging.getLogger(__name__)
+_REMOVED_SETTINGS = ("GROQ_API_KEY", "ATS_GROQ_MODEL", "INTERVIEW_LLM_PROVIDER")
+
+
+def _startup_processing() -> None:
+    """specs/011: checkpoint tables, a note about removed settings, and resuming unfinished runs.
+
+    Runs from the app's startup hook only (never at import), so tests that import the app start nothing.
+    Never raises.
+    """
+    try:
+        from .orchestration import checkpoints
+        checkpoints.setup()
+        old = [n for n in _REMOVED_SETTINGS if os.getenv(n)]
+        if old:
+            log.warning("These settings are no longer used (AI now runs on Claude): %s", ", ".join(old))
+        if os.getenv("ATS_RESUME_ON_STARTUP", "1") != "0":
+            from .pipeline import resume_unfinished
+            threading.Thread(target=resume_unfinished, name="resume-processing", daemon=True).start()
+    except Exception:
+        log.exception("startup processing hook failed")
+
+
+@asynccontextmanager
+async def _lifespan(_app):
+    _startup_processing()
+    yield
+
+
+app = FastAPI(title="ATS", docs_url=None, redoc_url=None, openapi_url=None, lifespan=_lifespan)
 app.add_middleware(SessionMiddleware, secret_key=os.getenv("SECRET_KEY", "dev-only-change-me"))
 app.mount("/static", StaticFiles(directory=str(BASE / "static")), name="static")
 SVG_HEADERS = {"Cache-Control": "public, max-age=3600"}
@@ -117,6 +149,7 @@ def _ensure_schema():
                 "ALTER TABLE applications ADD COLUMN trace_id VARCHAR(32) DEFAULT ''",
                 "ALTER TABLE applications ADD COLUMN trace_span_id VARCHAR(16) DEFAULT ''",
                 "ALTER TABLE applications ADD COLUMN uploaded_by VARCHAR(255) DEFAULT ''",
+                "ALTER TABLE applications ADD COLUMN processing_state VARCHAR(16) DEFAULT ''",
                 "ALTER TABLE candidates ADD COLUMN consent_basis VARCHAR(20) DEFAULT ''"]:
         try:
             with engine.begin() as conn:
@@ -607,7 +640,24 @@ def application_detail(app_id: int, request: Request, db: Session = Depends(get_
         "pipeline_finished": progress.finished(a), "stage_list": progress.stages_view(a),
         "check": rows.get(tab), "findings": findings,
         "is_text": a.resume_path.lower().endswith((".txt", ".md")),
-        "notice": request.query_params.get("notice", "")})
+        "notice": request.query_params.get("notice", ""),
+        "processing_unfinished": is_unfinished(a), "resume": request.query_params.get("resume", "")})
+
+
+@app.post("/recruiter/applications/{app_id}/resume-processing")
+def resume_processing(app_id: int, bg: BackgroundTasks, db: Session = Depends(get_db),
+                      user: str = Depends(current_user)):
+    """Continue an application whose processing stopped partway (specs/011, contracts/routes.md)."""
+    from . import orchestration
+    a = db.get(Application, app_id)
+    if not a:
+        raise HTTPException(404)
+    if a.processing_state != "running":
+        return RedirectResponse(_app_url(app_id, resume="not_needed"), status_code=303)
+    if orchestration.is_active(app_id):
+        return RedirectResponse(_app_url(app_id, resume="already_running"), status_code=303)
+    bg.add_task(resume_application, app_id, user)   # audits processing_resumed itself
+    return RedirectResponse(_app_url(app_id, resume="started"), status_code=303)
 
 
 def _source_label(a: Application) -> str:
@@ -828,8 +878,10 @@ def delete_candidate(cand_id: int, db: Session = Depends(get_db), user: str = De
     c = db.get(Candidate, cand_id)
     if not c:
         raise HTTPException(404)
+    from .orchestration import checkpoints
     for a in c.applications:
         Path(a.resume_path).unlink(missing_ok=True)
+        checkpoints.delete(a.id)          # specs/011 FR-021: a checkpoint never outlives its application
     audit(db, user, "candidate_deleted", detail=f"id={cand_id}")
     db.delete(c)
     db.commit()

@@ -11,6 +11,7 @@ os.environ.setdefault("UPLOAD_DIR", f"{_tmp}/up")
 import pytest  # noqa: E402
 
 import app.pipeline as pipeline  # noqa: E402
+from app.orchestration import processing  # noqa: E402
 from app import progress  # noqa: E402
 from app.db import Base, SessionLocal, engine  # noqa: E402
 from app.models import Application, AuditLog, Candidate, Job  # noqa: E402
@@ -41,7 +42,7 @@ def _new_app(text: str) -> int:
 def test_crash_marks_unfinished_stages_failed(monkeypatch):
     def boom(*a, **k):
         raise RuntimeError("scoring blew up")
-    monkeypatch.setattr(pipeline, "rule_score", boom)
+    monkeypatch.setattr(processing, "rule_score", boom)   # the scoring step lives in the graph (specs/011)
     aid = _new_app(OVERLAP_RESUME)
     with pytest.raises(RuntimeError):
         pipeline.process_application(aid)
@@ -55,7 +56,7 @@ def test_crash_marks_unfinished_stages_failed(monkeypatch):
 def test_store_failure_never_shows_passed(monkeypatch):
     def fail_store(*a, **k):
         raise RuntimeError("database write failed")
-    monkeypatch.setattr(pipeline, "store_and_decide", fail_store)
+    monkeypatch.setattr(processing, "store_and_decide", fail_store)
     aid = _new_app(OVERLAP_RESUME)
     pipeline.process_application(aid)
     with SessionLocal() as db:
