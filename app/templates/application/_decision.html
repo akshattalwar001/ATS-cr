@@ -1,0 +1,67 @@
+{# The decision, in one place on every tab (specs/015 FR-011, FR-012). Included by application.html. #}
+<div class="card">
+  <span class="eyebrow">Decision</span>
+  <p class="state">{{ {"new":"Undecided","shortlisted":"Shortlisted","hold":"On hold","rejected":"Rejected"}[a.status] }}</p>
+  <p class="mut small">{% if a.decided_by_human %}Decided by a person{% elif a.decision_source in ("screening", "shortlist") %}Set automatically; you can overturn it{% endif %}</p>
+  {% if a.score is not none %}<p class="small mt-s">Score <b>{{ '%g'|format(a.score) }}</b> · suggested {{ ui.suggestion(a.auto_status) }}</p>{% endif %}
+</div>
+<div class="card">
+{% if a.shortlist_state == "auto" %}
+<div class="notice ok">
+  <b>Shortlisted automatically.</b> The score of {{ '%g'|format(a.score) }} is at or above this job's shortlist threshold of {{ '%g'|format(a.job.shortlist_threshold) }}, no knockout was missed, and screening found nothing to verify.
+  {% if a.auto_shortlisted_at %}Shortlisted {{ a.auto_shortlisted_at.strftime("%d %b %Y, %H:%M") }}.{% endif %}
+  The candidate has not been told. Confirm it, or overturn it.
+  <div class="inline-form">
+    <form method="post" action="/recruiter/applications/{{ a.id }}/shortlist/confirm"><input type="hidden" name="tab" value="{{ tab }}"><button class="btn ok wide">Confirm shortlist</button></form>
+    <form class="inline-form" method="post" action="/recruiter/applications/{{ a.id }}/shortlist/overturn">
+      <input type="hidden" name="tab" value="{{ tab }}">
+      <select name="status" aria-label="Status after overturning"><option value="new">Undecided</option><option value="hold">On hold</option><option value="rejected">Rejected</option></select>
+      <input name="note" placeholder="Reason (optional)" aria-label="Reason for overturning">
+      <button class="btn wide">Overturn</button>
+    </form>
+  </div>
+</div>
+{% elif a.shortlist_state == "confirmed" %}
+<div class="notice">The system shortlisted this candidate and {{ a.shortlist_reviewed_by }} confirmed it. The system will not change it.</div>
+{% elif a.shortlist_state == "overturned" %}
+<div class="notice">A recruiter overturned an automatic shortlist{% if a.shortlist_reviewed_by %} ({{ a.shortlist_reviewed_by }}){% endif %}. The system will not shortlist this application again.</div>
+{% endif %}
+{% if a.decision_source == "screening" %}
+<div class="notice err">
+  <b>Rejected automatically by resume screening.</b>
+  {% if a.rejection_state == "awaiting_confirmation" %}
+  A factual finding triggered this{% for r in summary.rows if r.factual and r.flagged %}{{ ": " if loop.first else ", " }}<a href="?tab={{ r.key }}">{{ r.label }}</a>{% endfor %}. It has taken effect, but the candidate has not been told. Confirm to send them the notice, or overturn it.
+  {% else %}
+  Confirmed by {{ a.rejection_reviewed_by }}{% if a.rejection_reviewed_at %} on {{ a.rejection_reviewed_at.strftime("%d %b %Y, %H:%M") }}{% endif %}.
+  Candidate notice:
+  {% if a.notice_mode == "sent" %}emailed{% elif a.notice_mode == "dry_run" %}saved to the outbox folder, not delivered (sending is off){% elif a.notice_mode == "failed" %}<b>not sent</b>{% else %}pending{% endif %}.
+  {% endif %}
+  {% if notice == "failed" %}<div class="mt-s">The notice could not be sent. Check the mail settings and the candidate's email address, then resend it.</div>{% endif %}
+  <div class="inline-form">
+    {% if a.rejection_state == "awaiting_confirmation" %}
+    <form method="post" action="/recruiter/applications/{{ a.id }}/screening/confirm"><input type="hidden" name="tab" value="{{ tab }}"><button class="btn bad wide">Confirm rejection and notify candidate</button></form>
+    {% elif a.notice_mode == "failed" %}
+    <form method="post" action="/recruiter/applications/{{ a.id }}/screening/resend-notice"><input type="hidden" name="tab" value="{{ tab }}"><button class="btn wide">Resend notice</button></form>
+    {% endif %}
+    <form class="inline-form" method="post" action="/recruiter/applications/{{ a.id }}/screening/overturn">
+      <input type="hidden" name="tab" value="{{ tab }}">
+      <select name="status" aria-label="Status after overturning"><option value="new">Undecided</option><option value="hold">On hold</option><option value="shortlisted">Shortlisted</option></select>
+      <input name="note" placeholder="Reason (optional)" aria-label="Reason for overturning">
+      <button class="btn wide">Overturn</button>
+    </form>
+  </div>
+</div>
+{% elif a.rejection_state == "overturned" %}
+<div class="notice">A recruiter overturned an automated rejection{% if a.rejection_reviewed_by %} ({{ a.rejection_reviewed_by }}){% endif %}. Screening will not reject this application again.</div>
+{% endif %}
+  <form class="mt" method="post" action="/recruiter/applications/{{ a.id }}/decide">
+    <h2>Your decision</h2>
+    <label class="f"><span>Notes</span><textarea name="notes" rows="3">{{ a.notes }}</textarea></label>
+    <div class="grid2">
+      <button class="btn ok" name="status" value="shortlisted">Shortlist</button>
+      <button class="btn" name="status" value="hold">Put on hold</button>
+      <button class="btn bad" name="status" value="rejected">Reject</button>
+      <button class="btn ghost" name="status" value="new">Reset</button>
+    </div>
+  </form>
+</div>

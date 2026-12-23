@@ -1,0 +1,16 @@
+{# Shared pieces (specs/015): the same state has the same words and look on every page (data-model.md). #}
+{% set STATUS_WORDS = {"new": "Undecided", "shortlisted": "Shortlisted", "hold": "On hold", "rejected": "Rejected"} %}
+{% set SUGGEST_WORDS = {"shortlist": "Shortlist", "review": "Review", "reject": "Reject", "pending": "Pending"} %}
+
+{% macro status(value) %}<span class="chip {{ value }}">{{ STATUS_WORDS[value] }}</span>{% endmacro %}
+
+{% macro suggestion(value) %}<span class="chip {{ value }}">{{ SUGGEST_WORDS[value] }}</span>{% endmacro %}
+
+{% macro avatar(name, large=false) %}{% set p = name.split() %}<span class="avatar{{ ' lg' if large }}" aria-hidden="true">{{ p[0][:1]|upper }}{{ p[-1][:1]|upper if p|length > 1 }}</span>{% endmacro %}
+
+{# score with the job's two thresholds; `a` needs score and auto_status #}
+{% macro score(a, job) %}{% if a.score is not none %}<div class="scorecell"><span class="score">{{ '%g'|format(a.score) }}</span>
+  <div class="meter {{ a.auto_status }}" aria-hidden="true" style="--v:{{ a.score }};--r:{{ job.reject_threshold }};--s:{{ job.shortlist_threshold }}"><span class="fill"></span><span class="tick r"></span><span class="tick s"></span></div></div>
+{%- else %}<span class="dim">Scoring…</span>{% endif %}{% endmacro %}
+
+{% macro empty(title, text) %}<div class="empty"><b>{{ title }}</b>{{ text }}</div>{% endmacro %}

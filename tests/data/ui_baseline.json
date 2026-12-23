@@ -1,0 +1,246 @@
+{
+ "groups": {
+  "shell": {
+   "forms": [],
+   "fields": [],
+   "links": [
+    "/",
+    "/recruiter",
+    "/recruiter/audit",
+    "/recruiter/interviews",
+    "/recruiter/login",
+    "/recruiter/logout",
+    "/recruiter/quality",
+    "/recruiter/shortlisted",
+    "/recruiter/skills"
+   ]
+  },
+  "dashboard": {
+   "forms": [
+    "get /recruiter",
+    "post /recruiter/fetch-email",
+    "post /recruiter/seed-demo",
+    "post /recruiter/upload-resumes"
+   ],
+   "fields": [
+    "back",
+    "confirm",
+    "files",
+    "job",
+    "limit",
+    "q"
+   ],
+   "links": [
+    "/recruiter",
+    "/recruiter/applications/{{ a.id }}",
+    "/recruiter/jobs/new",
+    "/recruiter/jobs/{{ a.job.id }}",
+    "/recruiter/jobs/{{ j.id }}",
+    "/recruiter/quality",
+    "/recruiter/screening",
+    "/recruiter/shortlisted"
+   ]
+  },
+  "candidate_list": {
+   "forms": [
+    "get ",
+    "post /recruiter/jobs/{{ job.id }}/rescore"
+   ],
+   "fields": [
+    "exp",
+    "match",
+    "max_score",
+    "min_score",
+    "skill",
+    "sort",
+    "view"
+   ],
+   "links": [
+    "/recruiter",
+    "/recruiter/applications/{{ a.id }}",
+    "/recruiter/applications/{{ p.a.id }}",
+    "/recruiter/jobs/{{ job.id }}/edit",
+    "?view={{ view }}",
+    "?{{ filters.query(v) }}"
+   ]
+  },
+  "candidate": {
+   "forms": [
+    "post /recruiter/applications/{{ a.id }}/decide",
+    "post /recruiter/applications/{{ a.id }}/resume-processing",
+    "post /recruiter/applications/{{ a.id }}/screening/confirm",
+    "post /recruiter/applications/{{ a.id }}/screening/overturn",
+    "post /recruiter/applications/{{ a.id }}/screening/resend-notice",
+    "post /recruiter/applications/{{ a.id }}/shortlist/confirm",
+    "post /recruiter/applications/{{ a.id }}/shortlist/overturn",
+    "post /recruiter/candidates/{{ a.candidate_id }}/delete",
+    "post /recruiter/candidates/{{ a.candidate_id }}/withdraw-other-roles",
+    "post /recruiter/findings/{{ f.id }}/check",
+    "post /recruiter/interviews/{{ s.id }}/invite"
+   ],
+   "fields": [
+    "back",
+    "next",
+    "note",
+    "notes",
+    "status",
+    "status=hold",
+    "status=new",
+    "status=rejected",
+    "status=shortlisted",
+    "tab"
+   ],
+   "links": [
+    "/recruiter/applications/{{ a.id }}/resume?download=1",
+    "/recruiter/applications/{{ a.id }}?tab=resume",
+    "/recruiter/applications/{{ a.id }}?tab=resume&amp;view=original",
+    "/recruiter/applications/{{ a.id }}?tab={{ r.key }}",
+    "/recruiter/applications/{{ a.id }}{{ '?tab=' ~ t.key if t.key != 'overview' }}",
+    "/recruiter/applications/{{ f.related_application_id }}",
+    "/recruiter/interviews/new?application_id={{ a.id }}",
+    "/recruiter/interviews/{{ s.id }}",
+    "/recruiter/jobs/{{ a.job_id }}",
+    "?tab=resume",
+    "?tab=skill_history",
+    "?tab=timeline",
+    "?tab={{ r.key }}"
+   ]
+  },
+  "job_form": {
+   "forms": [
+    "formaction /recruiter/jobs/autofill",
+    "post /recruiter/jobs/save"
+   ],
+   "fields": [
+    "auto_shortlist",
+    "description",
+    "education_level",
+    "interview_difficulty",
+    "is_open",
+    "job_id",
+    "knockouts",
+    "location",
+    "min_years",
+    "nice_skills",
+    "reject_threshold",
+    "required_skills",
+    "shortlist_threshold",
+    "sk_alts",
+    "sk_components",
+    "sk_key",
+    "sk_name",
+    "sk_orig_components",
+    "sk_orig_name",
+    "sk_proposed",
+    "source_text",
+    "title",
+    "use_llm",
+    "whole_skills"
+   ],
+   "links": [
+    "/recruiter/skills",
+    "{{ '/recruiter/jobs/' ~ job.id if job else '/recruiter' }}"
+   ]
+  },
+  "public": {
+   "forms": [
+    "post /jobs/{{ job.id }}/apply"
+   ],
+   "fields": [
+    "consent",
+    "consider_other_roles",
+    "email",
+    "name",
+    "phone",
+    "resume"
+   ],
+   "links": [
+    "/",
+    "/jobs/{{ j.id }}"
+   ]
+  },
+  "interview_room": {
+   "forms": [
+    "formaction /interview/{{ s.token }}/finish",
+    "post /interview/{{ s.token }}/answer",
+    "post /interview/{{ s.token }}/begin",
+    "post /interview/{{ s.token }}/retry"
+   ],
+   "fields": [
+    "agree",
+    "answer"
+   ],
+   "links": []
+  },
+  "interviews": {
+   "forms": [
+    "post /recruiter/interviews",
+    "post /recruiter/interviews/{{ s.id }}/invite"
+   ],
+   "fields": [
+    "application_id",
+    "company",
+    "job_id",
+    "max_questions",
+    "personalise",
+    "role"
+   ],
+   "links": [
+    "/recruiter/applications/{{ s.application_id }}",
+    "/recruiter/interviews",
+    "/recruiter/interviews/new",
+    "/recruiter/interviews/{{ s.id }}",
+    "/recruiter/jobs/{{ a.job.id }}/edit",
+    "{{ '/recruiter/applications/%d' % a.id if a else '/recruiter/interviews' }}"
+   ]
+  },
+  "other": {
+   "forms": [
+    "formaction /recruiter/skills/cleanup/reject",
+    "formaction /recruiter/skills/remove",
+    "get /recruiter/quality",
+    "get /recruiter/shortlisted",
+    "get /recruiter/skills",
+    "post ",
+    "post /recruiter/skills/cleanup/approve",
+    "post /recruiter/skills/merge",
+    "post /recruiter/skills/save"
+   ],
+   "fields": [
+    "alt_names",
+    "components",
+    "days",
+    "email",
+    "job",
+    "keep",
+    "key",
+    "name",
+    "new",
+    "password",
+    "problem",
+    "q",
+    "remove",
+    "source"
+   ],
+   "links": [
+    "/recruiter",
+    "/recruiter/applications/{{ a.id }}",
+    "/recruiter/applications/{{ it.application_id }}",
+    "/recruiter/applications/{{ r.application_id }}",
+    "/recruiter/jobs/{{ a.job.id }}",
+    "/recruiter/jobs/{{ j.id }}",
+    "/recruiter/shortlisted",
+    "/recruiter/skills",
+    "/recruiter/skills/cleanup",
+    "{{ c.esco_uri }}"
+   ]
+  }
+ },
+ "texts": {
+  "careers_screening_notice": "Software helps us sort and screen applications. Some applications can be declined by automated screening; a person reviews every such decision and will look again if you ask.",
+  "consent": "I agree to how my data is used. You store my application and use automated scoring and screening to help sort it. Some applications can be declined by automated screening; a person reviews every such decision, and I can ask for another review.",
+  "consider_other_roles": "Also consider me for other roles at {{ company }} (optional). Keep my application on file. The skills matched from my resume are compared automatically with {{ company }}'s other open jobs, and recruiters for those jobs can see them and contact me. I can withdraw this at any time by applying again without this box ticked, or by asking the recruiter.",
+  "interview_notice": "Your answers are scored by an AI interviewer and read by the hiring team, who make every decision. Only the hiring team can see your answers and the interview report.",
+  "interview_notice_personalised": "Your resume is used to help write some of the questions, so they can ask about projects you described. Your name, email address and phone number are removed first, and sections such as hobbies, volunteering and languages are left out. Your answers are scored by an AI interviewer and read by the hiring team, who make every decision. Only the hiring team can see your answers and the interview report."
+ }
+}

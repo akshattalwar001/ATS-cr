@@ -1,13 +1,9 @@
 {% extends "app.html" %}{% block title %}Jobs{% endblock %}
+{% import "_ui.html" as ui %}
 {% block content %}
-<div class="head rise">
-  <div><span class="eyebrow">Workspace</span><h1>Jobs</h1></div>
+<div class="head">
+  <div><h1>Jobs</h1></div>
   <div class="acts">
-    <form method="post" action="/recruiter/seed-demo" style="display:inline"
-          onsubmit="var v = prompt('This deletes ALL jobs, candidates, interviews and uploaded resumes, then loads the demo data (3 jobs, 45 candidates). Type RESET to continue.'); if (v !== 'RESET') return false; this.confirm.value = v;">
-      <input type="hidden" name="confirm" value="">
-      <button class="btn ghost" type="submit">Reset to demo data</button>
-    </form>
     <details class="fetch-panel"{% if fetch_error %} open{% endif %}>
       <summary class="btn">Fetch email resumes</summary>
       <div class="fetch-pop" role="group" aria-label="Fetch email resumes">
@@ -37,17 +33,17 @@
 </div>
 
 {% if request.query_params.get("seeding") %}
-<div class="notice ok rise" style="margin-bottom:18px">Loading demo data. Scoring takes a minute or so; reload this page to see the jobs and candidates fill in. The login is now recruiter@example.com / recruiter123.</div>
+<div class="notice ok mb">Loading demo data. Scoring takes a minute or so; reload this page to see the jobs and candidates fill in. The login is now recruiter@example.com / recruiter123.</div>
 {% endif %}
 {% if awaiting %}
-<div class="notice err rise" style="margin-bottom:18px"><b>{{ awaiting }} automated rejection{{ "s" if awaiting != 1 }} awaiting confirmation.</b>
+<div class="notice err mb"><b>{{ awaiting }} automated rejection{{ "s" if awaiting != 1 }} awaiting confirmation.</b>
   Resume screening rejected {{ "them" if awaiting != 1 else "it" }}; the candidate has not been told yet. <a href="/recruiter/screening">Review {{ "them" if awaiting != 1 else "it" }}</a></div>
 {% endif %}
 {% if fetched %}
-<div class="card rise" style="--i:1;margin-bottom:26px;padding:14px 18px">{{ fetched }}</div>
+<div class="notice mb">{{ fetched }}</div>
 {% endif %}
 
-<form class="search rise" method="get" action="/recruiter" role="search" style="--i:1">
+<form class="search" method="get" action="/recruiter" role="search">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3-3"/></svg>
   <input name="q" value="{{ q }}" placeholder="Search applicants by name, email, skill or role" aria-label="Search applications">
   <button class="btn" type="submit">Search</button>
@@ -55,58 +51,64 @@
 </form>
 
 {% if results is not none %}
-<div class="card rise" style="--i:2;padding:0;margin-bottom:26px">
+<div class="card flush mb">
   <div class="tbl-head"><b>{{ results|length }}</b> result{{ "" if results|length == 1 else "s" }} for &ldquo;{{ q }}&rdquo;</div>
   <div class="tbl-wrap"><table class="tbl">
     <thead><tr><th>Candidate</th><th>Role</th><th class="num">Score</th><th>Suggested</th><th>Decision</th></tr></thead>
     <tbody>
     {% for a in results %}
-    {% set p = a.candidate.name.split() %}
     <tr>
-      <td><a class="who" href="/recruiter/applications/{{ a.id }}">
-        <span class="avatar">{{ p[0][:1]|upper }}{{ p[-1][:1]|upper if p|length > 1 }}</span>
-        <span style="min-width:0"><span class="n">{{ a.candidate.name }}</span><small>{{ a.candidate.email }}</small></span></a></td>
+      <td><a class="who" href="/recruiter/applications/{{ a.id }}">{{ ui.avatar(a.candidate.name) }}
+        <span><span class="n">{{ a.candidate.name }}</span><small>{{ a.candidate.email }}</small></span></a></td>
       <td><a class="mut" href="/recruiter/jobs/{{ a.job.id }}">{{ a.job.title }}</a></td>
-      <td class="num mono">{% if a.score is not none %}{{ '%g'|format(a.score) }}{% else %}<span class="dim">…</span>{% endif %}</td>
-      <td><span class="chip {{ a.auto_status }}">{{ {"shortlist":"Shortlist","review":"Review","reject":"Reject","pending":"Pending"}[a.auto_status] }}</span></td>
-      <td><span class="chip {{ a.status }}">{{ {"new":"Undecided","shortlisted":"Shortlisted","hold":"On hold","rejected":"Rejected"}[a.status] }}</span></td>
+      <td class="num">{% if a.score is not none %}{{ '%g'|format(a.score) }}{% else %}<span class="dim">…</span>{% endif %}</td>
+      <td>{{ ui.suggestion(a.auto_status) }}</td>
+      <td>{{ ui.status(a.status) }}</td>
     </tr>
     {% else %}
-    <tr><td colspan="5"><div class="empty"><b>No matches</b>No applications match &ldquo;{{ q }}&rdquo;. Try a name, email, skill or role.</div></td></tr>
+    <tr><td colspan="5">{{ ui.empty("No matches", "Try a name, email, skill or role.") }}</td></tr>
     {% endfor %}
     </tbody>
   </table></div>
 </div>
 {% endif %}
 
+{# figures that need a recruiter come first #}
 <div class="stats">
-  <div class="stat rise" style="--i:1"><span class="eyebrow">Applicants</span><b>{{ stats.values()|sum(attribute='total') }}</b></div>
-  <div class="stat rise" style="--i:2"><span class="eyebrow">Need your review</span><b style="color:var(--warn)">{{ stats.values()|sum(attribute='to_review') }}</b></div>
-  <div class="stat rise" style="--i:3"><span class="eyebrow">Reject queue</span><b style="color:var(--bad)">{{ stats.values()|sum(attribute='reject_queue') }}</b></div>
-  <a class="stat rise" style="--i:4;display:block" href="/recruiter/shortlisted"><span class="eyebrow">Shortlisted</span><b style="color:var(--ok)">{{ shortlisted_total }}</b>{% if shortlisted_unconfirmed %}<small class="mut">{{ shortlisted_unconfirmed }} by the system, not confirmed</small>{% endif %}</a>
-  <a class="stat rise" style="--i:5;display:block" href="/recruiter/quality"><span class="eyebrow">Quality</span><b>Overturns</b><small class="mut">How often you overturn automatic decisions</small></a>
-  <div class="stat rise" style="--i:5"><span class="eyebrow">Open roles</span><b>{{ jobs|selectattr('is_open')|list|length }}</b></div>
+  <div class="stat warn"><span class="eyebrow">Need your review</span><b>{{ stats.values()|sum(attribute='to_review') }}</b></div>
+  <div class="stat bad"><span class="eyebrow">Reject queue</span><b>{{ stats.values()|sum(attribute='reject_queue') }}</b></div>
+  <a class="stat ok" href="/recruiter/shortlisted"><span class="eyebrow">Shortlisted</span><b>{{ shortlisted_total }}</b>{% if shortlisted_unconfirmed %}<small>{{ shortlisted_unconfirmed }} by the system, not confirmed</small>{% endif %}</a>
+  <div class="stat"><span class="eyebrow">Applicants</span><b>{{ stats.values()|sum(attribute='total') }}</b></div>
+  <div class="stat"><span class="eyebrow">Open roles</span><b>{{ jobs|selectattr('is_open')|list|length }}</b></div>
 </div>
+<p class="small mut mb"><a class="lnk" href="/recruiter/quality">Quality</a>: how often you overturn automatic decisions</p>
 
-<div class="card rise" style="--i:5;padding:0">
+<div class="card flush">
   <div class="tbl-wrap"><table class="tbl">
     <thead><tr><th>Role</th><th>Status</th><th class="num">Applicants</th><th class="num">To review</th><th class="num">Reject queue</th><th>Scoring</th></tr></thead>
     <tbody>
     {% for j in jobs %}
     <tr>
       <td><a class="who" href="/recruiter/jobs/{{ j.id }}"><span><span class="n">{{ j.title }}</span><small>{{ j.location or "Flexible" }}</small></span></a></td>
-      <td><span class="chip {{ 'shortlist' if j.is_open else 'new' }}">{{ "Open" if j.is_open else "Closed" }}</span></td>
-      <td class="num mono">{{ stats[j.id].total }}</td>
-      <td class="num mono" {% if stats[j.id].to_review %}style="color:var(--warn)"{% endif %}>{{ stats[j.id].to_review }}</td>
-      <td class="num mono" {% if stats[j.id].reject_queue %}style="color:var(--bad)"{% endif %}>{{ stats[j.id].reject_queue }}</td>
-      <td><span class="chip plain">{{ "Rules + Claude" if j.use_llm else "Rules" }}</span></td>
+      <td><span class="chip {{ 'shortlisted' if j.is_open else 'new' }}">{{ "Open" if j.is_open else "Closed" }}</span></td>
+      <td class="num">{{ stats[j.id].total }}</td>
+      <td class="num">{{ stats[j.id].to_review }}</td>
+      <td class="num">{{ stats[j.id].reject_queue }}</td>
+      <td class="mut">{{ "Rules + Claude" if j.use_llm else "Rules" }}</td>
     </tr>
     {% else %}
-    <tr><td colspan="6"><div class="empty"><b>No jobs yet</b>Create your first job to start receiving applications.</div></td></tr>
+    <tr><td colspan="6">{{ ui.empty("No jobs yet", "Create your first job to start receiving applications.") }}</td></tr>
     {% endfor %}
     </tbody>
   </table></div>
 </div>
-<p class="dim rise" style="--i:6;margin-top:16px;font-size:13px">Claude scoring: {{ "API key found." if llm_ok else "no API key set, so jobs use rules only." }}</p>
+<p class="dim small mt">Claude scoring: {{ "API key found." if llm_ok else "no API key set, so jobs use rules only." }}</p>
 
+<section class="mt" aria-label="Demo data">
+  <form method="post" action="/recruiter/seed-demo"
+        onsubmit="var v = prompt('This deletes ALL jobs, candidates, interviews and uploaded resumes, then loads the demo data (3 jobs, 45 candidates). Type RESET to continue.'); if (v !== 'RESET') return false; this.confirm.value = v;">
+    <input type="hidden" name="confirm" value="">
+    <span class="dim small">Demo data: </span><button class="btn ghost sm" type="submit">Reset to demo data</button>
+  </form>
+</section>
 {% endblock %}

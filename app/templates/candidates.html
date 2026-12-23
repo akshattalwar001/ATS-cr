@@ -1,7 +1,8 @@
 {% extends "app.html" %}{% block title %}{{ job.title }}{% endblock %}
+{% import "_ui.html" as ui %}
 {% block content %}
-<div class="head rise">
-  <div><span class="eyebrow"><a href="/recruiter" style="color:inherit">Jobs</a> / {{ "Open" if job.is_open else "Closed" }}</span><h1>{{ job.title }}</h1></div>
+<div class="head">
+  <div><span class="eyebrow"><a class="lnk" href="/recruiter">Jobs</a> / {{ "Open" if job.is_open else "Closed" }}</span><h1>{{ job.title }}</h1></div>
   <div class="acts">
     {% if job.is_open %}{% set fixed_job = job %}{% include "_upload_panel.html" %}{% endif %}
     <form method="post" action="/recruiter/jobs/{{ job.id }}/rescore"><button class="btn">Re-score all</button></form>
@@ -9,14 +10,14 @@
   </div>
 </div>
 
-{% if job.threshold_review_due %}<div class="notice rise" style="margin-bottom:18px"><b>Check this job's thresholds.</b> Scores now come from skill matching by meaning, with new weights (required skills 50, nice-to-have 10, relevant experience 20, education 10, outcomes 10). The shortlist ({{ '%g'|format(job.shortlist_threshold) }}) and reject ({{ '%g'|format(job.reject_threshold) }}) thresholds were set for the old score. <a href="/recruiter/jobs/{{ job.id }}/edit">Review them</a>; this notice goes when the job is saved.</div>{% endif %}
-{% if upload_error and not job.is_open %}<div class="notice err rise" style="margin-bottom:18px">{{ upload_error }}</div>{% endif %}
-<nav class="seg rise" style="--i:1" aria-label="Filter candidates">
+{% if job.threshold_review_due %}<div class="notice warn mb"><b>Check this job's thresholds.</b> Scores now come from skill matching by meaning, with new weights (required skills 50, nice-to-have 10, relevant experience 20, education 10, outcomes 10). The shortlist ({{ '%g'|format(job.shortlist_threshold) }}) and reject ({{ '%g'|format(job.reject_threshold) }}) thresholds were set for the old score. <a href="/recruiter/jobs/{{ job.id }}/edit">Review them</a>; this notice goes when the job is saved.</div>{% endif %}
+{% if upload_error and not job.is_open %}<div class="notice err mb">{{ upload_error }}</div>{% endif %}
+<nav class="seg" aria-label="Filter candidates">
 {% for v,l in [("all","All"),("review","Needs review"),("reject_queue","Reject queue"),("shortlisted","Shortlisted"),("hold","On hold"),("rejected","Rejected")] %}
-<a class="{{ 'on' if view==v }}" href="?{{ filters.query(v) }}">{{ l }} <i>{{ counts[v] }}</i></a>{% endfor %}
+<a class="{{ 'on' if view==v }}" href="?{{ filters.query(v) }}"{% if view==v %} aria-current="page"{% endif %}>{{ l }} <i>{{ counts[v] }}</i></a>{% endfor %}
 </nav>
 
-<form class="card rise filters" style="--i:2" method="get" aria-label="Sort and filter candidates">
+<form class="card filters" method="get" aria-label="Sort and filter candidates">
   <input type="hidden" name="view" value="{{ view }}">
   <div class="flt">
     <label><span>Sort by score</span><select name="sort"><option value="desc">Highest first</option><option value="asc" {{ "selected" if filters.sort == "asc" }}>Lowest first</option></select></label>
@@ -24,54 +25,50 @@
     <fieldset><legend>Score</legend>
       <input type="number" name="min_score" min="0" max="100" step="any" placeholder="min" aria-label="Lowest score" value="{{ '%g'|format(filters.min_score) if filters.min_score is not none }}">
       <input type="number" name="max_score" min="0" max="100" step="any" placeholder="max" aria-label="Highest score" value="{{ '%g'|format(filters.max_score) if filters.max_score is not none }}"></fieldset>
-    <div class="flt-act"><button class="btn">Apply</button>{% if filters.active or filters.sort != "desc" or filters.exp != "most" %}<a class="lnk" href="?view={{ view }}">Clear filters</a>{% endif %}</div>
+    {% if skill_keys %}
+    <div><span class="lbl">Skills asked for</span>
+      <details class="skill-dd">
+        <summary>Skills{% if filters.skills %} ({{ filters.skills|length }} picked){% endif %}</summary>
+        <fieldset aria-label="Skills">
+          {% for s in skill_keys %}<label class="pick"><input type="checkbox" name="skill" value="{{ s }}" {{ "checked" if s in filters.skills }}><span>{{ s }}</span></label>{% endfor %}
+        </fieldset>
+      </details>
+    </div>
+    <label><span>Match</span><select name="match" aria-label="How many of the picked skills"><option value="any">Any of these</option><option value="all" {{ "selected" if filters.match == "all" }}>All of these</option></select></label>
+    {% endif %}
+    <div class="flt-act"><button class="btn primary">Apply</button>{% if filters.active or filters.sort != "desc" or filters.exp != "most" %}<a class="lnk" href="?view={{ view }}">Clear filters</a>{% endif %}</div>
   </div>
-  {% if skill_keys %}
-  <div class="flt-skills">
-    <details class="skill-dd">
-      <summary>Skills{% if filters.skills %} ({{ filters.skills|length }} picked){% endif %}</summary>
-      <fieldset aria-label="Skills">
-        {% for s in skill_keys %}<label class="pick"><input type="checkbox" name="skill" value="{{ s }}" {{ "checked" if s in filters.skills }}><span>{{ s }}</span></label>{% endfor %}
-      </fieldset>
-    </details>
-    <select name="match" aria-label="How many of the picked skills"><option value="any">Any of these</option><option value="all" {{ "selected" if filters.match == "all" }}>All of these</option></select>
-  </div>
-  {% endif %}
   {% if filters.active %}<p class="mut hint">Showing {{ apps|length }} of {{ total }}.{% if hidden %} {{ hidden }} hidden because the information a filter needs is not available.{% endif %}</p>{% endif %}
 </form>
 
-<div class="card rise" style="--i:3;padding:0">
+<div class="card flush">
   <div class="tbl-wrap"><table class="tbl">
-    <thead><tr><th>Candidate</th><th style="width:230px">Score <span style="text-transform:none;letter-spacing:0;color:var(--dim)">(ticks: reject / shortlist)</span></th><th>Suggested</th><th>Decision</th></tr></thead>
+    <thead><tr><th>Candidate</th><th title="The two marks are the job's reject and shortlist thresholds">Score</th><th>Experience</th><th>Required skills</th><th>Suggested</th><th>Decision</th></tr></thead>
     <tbody>
     {% for a in apps %}
-    {% set p = a.candidate.name.split() %}
+    {% set f = facts[a.id] %}
     <tr>
-      <td><a class="who" href="/recruiter/applications/{{ a.id }}">
-        <span class="avatar">{{ p[0][:1]|upper }}{{ p[-1][:1]|upper if p|length > 1 }}</span>
-        <span style="min-width:0"><span class="n">{{ a.candidate.name }}</span><small title="{{ a.explanation }}">{{ a.explanation or a.candidate.email }}</small>
-        {% set f = facts[a.id] %}
-        <small class="rowfacts">{% if f.years is not none %}{{ '%g'|format(f.years) }} yrs{% else %}Years not available{% endif %} · {% if not f.has_skill_data %}skills not available{% elif f.required_total %}{{ f.required_matched }} of {{ f.required_total }} required skills{% else %}no required skills{% endif %}{% for s in filters.skills if s in f.matched %}{{ " · has " if loop.first else ", " }}{{ s }}{% if f.matched[s] == "inferred" %} (inferred){% endif %}{% endfor %}</small></span></a></td>
-      <td>{% if a.score is not none %}
-        <div style="display:flex;align-items:center;gap:14px"><span class="score" style="width:38px">{{ '%g'|format(a.score) }}</span>
-        <div class="meter {{ a.auto_status }}" style="flex:1;--v:{{ a.score }};--r:{{ job.reject_threshold }};--s:{{ job.shortlist_threshold }};--i:{{ loop.index0 if loop.index0 < 14 else 14 }}"><span class="fill"></span><span class="tick r"></span><span class="tick s"></span></div></div>
-        {% else %}<span class="dim mono">scoring…</span>{% endif %}</td>
-      <td><span class="chip {{ a.auto_status }}">{{ {"shortlist":"Shortlist","review":"Review","reject":"Reject","pending":"Pending"}[a.auto_status] }}</span></td>
-      <td><span class="chip {{ a.status }}">{{ {"new":"Undecided","shortlisted":"Shortlisted","hold":"On hold","rejected":"Rejected"}[a.status] }}</span></td>
+      <td><a class="who" href="/recruiter/applications/{{ a.id }}" title="{{ a.explanation }}">{{ ui.avatar(a.candidate.name) }}
+        <span><span class="n">{{ a.candidate.name }}</span><small>{{ a.candidate.email }}</small></span></a></td>
+      <td>{{ ui.score(a, job) }}</td>
+      <td class="rowfacts">{% if f.years is not none %}{{ '%g'|format(f.years) }} yrs{% else %}Years not available{% endif %}</td>
+      <td class="rowfacts">{% if not f.has_skill_data %}skills not available{% elif f.required_total %}{{ f.required_matched }} of {{ f.required_total }} required skills{% else %}no required skills{% endif %}{% if filters.skills %}<small>{% for s in filters.skills if s in f.matched %}{{ "has " if loop.first else ", " }}{{ s }}{% if f.matched[s] == "inferred" %} (inferred){% endif %}{% endfor %}</small>{% endif %}</td>
+      <td>{{ ui.suggestion(a.auto_status) }}</td>
+      <td>{{ ui.status(a.status) }}</td>
     </tr>
     {% else %}
-    <tr><td colspan="4"><div class="empty"><b>Nothing here</b>No candidates match this view.</div></td></tr>
+    <tr><td colspan="6">{{ ui.empty("Nothing here", "No candidates match this view.") }}</td></tr>
     {% endfor %}
     </tbody>
   </table></div>
+</div>
 {% if past_fit %}
-</div>
-<div class="card rise" style="--i:3;margin-top:22px">
-  <h2 style="margin-top:0">Past applicants who fit</h2>
-  <p class="mut" style="font-size:13px;margin-top:0">People who applied to other jobs, agreed to be considered for other roles, and whose matched skills cover this job's skills. Best first.</p>
-  <ul style="margin:0;padding-left:18px;font-size:13.5px">
-  {% for p in past_fit %}<li style="margin-bottom:6px"><a href="/recruiter/applications/{{ p.a.id }}">{{ p.a.candidate.name }}</a> <span class="mut">applied for {{ p.a.job.title }}</span>: {{ p.required|length }} required{% if p.required %} ({{ p.required|join(", ") }}){% endif %}{% if p.nice %}, {{ p.nice|length }} nice-to-have ({{ p.nice|join(", ") }}){% endif %}</li>{% endfor %}
+<div class="card mt">
+  <h2>Past applicants who fit</h2>
+  <p class="mut small">People who applied to other jobs, agreed to be considered for other roles, and whose matched skills cover this job's skills. Best first.</p>
+  <ul class="plain-list mt-s">
+  {% for p in past_fit %}<li><a href="/recruiter/applications/{{ p.a.id }}">{{ p.a.candidate.name }}</a> <span class="mut">applied for {{ p.a.job.title }}</span>: {{ p.required|length }} required{% if p.required %} ({{ p.required|join(", ") }}){% endif %}{% if p.nice %}, {{ p.nice|length }} nice-to-have ({{ p.nice|join(", ") }}){% endif %}</li>{% endfor %}
   </ul>
-{% endif %}
 </div>
+{% endif %}
 {% endblock %}

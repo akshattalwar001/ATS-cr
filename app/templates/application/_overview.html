@@ -1,31 +1,28 @@
-<div class="card rise glance" style="--i:1">
+<div class="card glance">
   <div>
     <span class="eyebrow">Score</span>
     {% if a.score is not none %}
-    <div class="bigscore" style="margin:12px 0 14px"><b>{{ '%g'|format(a.score) }}</b><span>/ 100</span></div>
+    <div class="bigscore"><b>{{ '%g'|format(a.score) }}</b><span>/ 100</span></div>
     <div class="meter lg {{ a.auto_status }}" style="--v:{{ a.score }};--r:{{ a.job.reject_threshold }};--s:{{ a.job.shortlist_threshold }}"><span class="fill"></span><span class="tick r"></span><span class="tick s"></span></div>
     <div class="legend"><span>reject &lt; {{ '%g'|format(a.job.reject_threshold) }}</span><span>shortlist &ge; {{ '%g'|format(a.job.shortlist_threshold) }}</span></div>
-    <p style="margin-top:12px"><span class="chip {{ a.auto_status }}">Suggested: {{ a.auto_status }}</span></p>
-    {% else %}<p class="mut" style="margin-top:12px">{{ a.explanation or "Scoring in progress. Refresh in a moment." }}</p>{% endif %}
+    <p class="mt-s"><span class="chip {{ a.auto_status }}">Suggested: {{ a.auto_status }}</span></p>
+    {% else %}<p class="mut mt-s">{{ a.explanation or "Scoring in progress. Refresh in a moment." }}</p>{% endif %}
   </div>
   <div>
     <span class="eyebrow">Required skills</span>
     {% if facts.has_skill_data and facts.required_total %}
     <p class="big"><b>{{ facts.required_matched }} of {{ facts.required_total }}</b> shown</p>
     {% if facts.required_missing %}<p class="mut hint">Missing</p><div class="tags miss">{% for s in facts.required_missing %}<span>{{ s }}</span>{% endfor %}</div>{% else %}<p class="mut hint">None missing</p>{% endif %}
-    {% else %}<p class="mut" style="margin-top:12px">{{ "This job lists no required skills." if facts.has_skill_data else "Not available. Re-score the job to see it." }}</p>{% endif %}
+    {% else %}<p class="mut mt-s">{{ "This job lists no required skills." if facts.has_skill_data else "Not available. Re-score the job to see it." }}</p>{% endif %}
   </div>
   <div>
     <span class="eyebrow">Relevant experience</span>
     {% if facts.years is not none %}<p class="big"><b>{{ '%g'|format(facts.years) }} years</b></p>
     <p class="mut hint">{% if a.job.min_years %}The job asks for {{ '%g'|format(a.job.min_years) }}. {% endif %}{% if facts.years_source == "stated" %}As stated in the resume; no dated roles.{% elif facts.years_source == "resume" %}Read from the resume.{% endif %}</p>
-    {% else %}<p class="mut" style="margin-top:12px">Not stated</p>{% endif %}
+    {% else %}<p class="mut mt-s">Not stated</p>{% endif %}
     <p class="hint"><a class="lnk" href="?tab=timeline">See work history</a> · <a class="lnk" href="?tab=skill_history">Skills over time</a></p>
   </div>
   <div>
-    <span class="eyebrow">Decision</span>
-    <p class="big"><b>{{ {"new":"Not decided","shortlisted":"Shortlisted","hold":"On hold","rejected":"Rejected"}[a.status] }}</b></p>
-    <p class="mut hint">{% if a.decided_by_human %}Decided by a person{% elif a.decision_source in ("screening", "shortlist") %}Set automatically; you can overturn it{% endif %}</p>
     <span class="eyebrow">Needs attention</span>
     <ul class="attention">
       {% if facts.knockouts_missing %}<li>Must-have not found: {{ facts.knockouts_missing|join(", ") }}</li>{% endif %}
@@ -34,24 +31,14 @@
     </ul>
   </div>
 </div>
-<form class="card rise" style="--i:3" method="post" action="/recruiter/applications/{{ a.id }}/decide">
-  <h2>Your decision</h2>
-  <label class="f" style="margin-top:0"><span>Notes</span><textarea name="notes" rows="3" style="min-height:80px">{{ a.notes }}</textarea></label>
-  <div class="btns">
-    <button class="btn ok" name="status" value="shortlisted">Shortlist</button>
-    <button class="btn" name="status" value="hold">Put on hold</button>
-    <button class="btn bad" name="status" value="rejected">Reject</button>
-    <button class="btn ghost" name="status" value="new">Reset</button>
-  </div>
-</form>
-<div class="card rise" style="--i:2">
+<div class="card">
   <div class="sc-screen" id="screening-summary">
     <span class="eyebrow">Integrity screening</span>
     <div class="sc-outcome {{ summary.outcome }}"><b>{{ summary.outcome_label }}</b>
       {% if summary.outcome == "items_to_verify" %}<span class="mut">{{ summary.open_total }} open item{{ "s" if summary.open_total != 1 }}</span>{% endif %}</div>
-    {% if a.screening_status == "partial" %}<div class="notice" style="margin:10px 0">One check could not run. The checks that ran are shown below; the others say why.</div>{% endif %}
-    {% if a.screening_status == "error" %}<div class="notice err" style="margin:10px 0">Screening stopped early for this application. Scoring is unaffected.</div>{% endif %}
-    {% if a.screening_status == "skipped" %}<div class="notice" style="margin:10px 0">Very little text was extracted, so this application is never rejected automatically. It needs a person.</div>{% endif %}
+    {% if a.screening_status == "partial" %}<div class="notice mt-s">One check could not run. The checks that ran are shown below; the others say why.</div>{% endif %}
+    {% if a.screening_status == "error" %}<div class="notice err mt-s">Screening stopped early for this application. Scoring is unaffected.</div>{% endif %}
+    {% if a.screening_status == "skipped" %}<div class="notice mt-s">Very little text was extracted, so this application is never rejected automatically. It needs a person.</div>{% endif %}
     <ul class="sc-lines">
       {% for r in summary.rows %}
       <li><a href="/recruiter/applications/{{ a.id }}?tab={{ r.key }}">
@@ -61,11 +48,11 @@
       </a></li>
       {% endfor %}
     </ul>
-    {% if summary.rows|selectattr("status", "equalto", "not_recorded")|list %}<p class="mut" style="font-size:13px;margin-top:10px">Per-check results were not recorded when this application was screened. They fill in the next time the job is re-scored.</p>{% endif %}
+    {% if summary.rows|selectattr("status", "equalto", "not_recorded")|list %}<p class="mut small mt-s">Per-check results were not recorded when this application was screened. They fill in the next time the job is re-scored.</p>{% endif %}
   </div>
 </div>
 {% if a.score is not none %}
-<details class="card rise fold" style="--i:3">
+<details class="card fold">
   <summary><h2>How the score was built</h2></summary>
     {% set b = a.breakdown or {} %}{% set na = b.not_assessed or [] %}
     {% if a.match_data %}{% set mxd = b.max or ({"required": 55.6, "nice": 11.1, "experience": 22.2, "education": 11.1, "outcomes": 0} if b.method == "keyword" else {"required": 50, "nice": 10, "experience": 20, "education": 10, "outcomes": 10}) %}
@@ -75,52 +62,52 @@
     <div class="part"><div class="top"><span>{{ l }}</span><b>{{ '%g'|format(b[k]) }} / {{ '%g'|format(mx) }}</b></div>
     <div class="meter"><span class="fill" style="--v:{{ (b[k] / mx * 100)|round(1) }}"></span></div></div>{% endif %}{% endfor %}
     {% if b.deduction and "signals" not in na %}<div class="part"><div class="top"><span>Profile signals</span><b>&minus;{{ '%g'|format(b.deduction) }}</b></div></div>{% endif %}
-    {% if a.match_data and (a.match_data.method == "keyword" or b.method == "keyword") %}<p class="mut" style="margin-top:12px;font-size:13px">Matched by keywords: AI matching was unavailable. Outcomes and profile signals were not assessed, so the assessed parts are scaled to 100 (each part &times; 100/90, shown scaled).</p>{% endif %}
-    {% if not a.match_data %}<p class="mut" style="margin-top:12px;font-size:13px">Scored with keyword matching, before skill matching by meaning. Re-score the job to update.</p>{% endif %}
-    {% if "llm_score" in b %}<p class="mut mono" style="margin-top:18px;font-size:12.5px">Rules {{ '%g'|format(b.rule_score) }} · Claude {{ '%g'|format(b.llm_score) }} · score = ({{ '%g'|format(b.rule_score) }} + {{ '%g'|format(b.llm_score) }}) / 2 = {{ '%g'|format(a.score) }}</p>
-    <p class="mut" style="font-size:12.5px;margin-top:4px">The parts above add up to the rule score. Claude's second opinion was stored with the matches, so re-scoring gives the same result.</p>{% endif %}
+    {% if a.match_data and (a.match_data.method == "keyword" or b.method == "keyword") %}<p class="mut small mt">Matched by keywords: AI matching was unavailable. Outcomes and profile signals were not assessed, so the assessed parts are scaled to 100 (each part &times; 100/90, shown scaled).</p>{% endif %}
+    {% if not a.match_data %}<p class="mut small mt">Scored with keyword matching, before skill matching by meaning. Re-score the job to update.</p>{% endif %}
+    {% if "llm_score" in b %}<p class="mut small mt">Rules {{ '%g'|format(b.rule_score) }} · Claude {{ '%g'|format(b.llm_score) }} · score = ({{ '%g'|format(b.rule_score) }} + {{ '%g'|format(b.llm_score) }}) / 2 = {{ '%g'|format(a.score) }}</p>
+    <p class="quote mt-s">The parts above add up to the rule score. Claude's second opinion was stored with the matches, so re-scoring gives the same result.</p>{% endif %}
     <p class="why">{{ a.explanation }}</p>
 {% if a.match_data %}{% set md = a.match_data %}
 <div class="matchcard">
   {% set type_label = {"direct": "Direct", "components": "Shown through related skills", "inferred": "Inferred from the work described (half credit)", "none": "Not found"} %}
   {% for kind, title in [("required", "Required skills"), ("nice", "Nice-to-have skills"), ("knockout", "Must-haves (a missing one sends the application to review)")] %}
   {% set rows = md.skills|selectattr("kind", "equalto", kind)|list %}{% if rows %}
-  <h3 style="font-size:14px;margin:16px 0 6px">{{ title }}</h3>
-  <ul class="matchlist" style="margin:0;padding-left:18px;font-size:13.5px">
-  {% for m in rows %}<li style="margin-bottom:6px"><b>{{ m.skill }}</b>: <span class="chip {{ 'shortlist' if m.type in ('direct','components') else ('review' if m.type == 'inferred' else 'reject') }}">{{ type_label[m.type] }}{% if m.component %}: {{ m.component }}{% endif %}</span>{% if m.via == "keyword" %} <span class="mut">(by keyword)</span>{% endif %}
-    {% for q in m.quotes %}<div class="mut" style="font-size:12.5px">&ldquo;{{ q }}&rdquo;</div>{% endfor %}
-    {% if m.inferred_from %}<div class="mut" style="font-size:12.5px">Inferred from:{% for q in m.inferred_from %} &ldquo;{{ q }}&rdquo;{% endfor %}</div>{% endif %}
+  <h3 class="sub-h">{{ title }}</h3>
+  <ul class="matchlist plain-list">
+  {% for m in rows %}<li><b>{{ m.skill }}</b>: <span class="chip {{ 'shortlist' if m.type in ('direct','components') else ('review' if m.type == 'inferred' else 'reject') }}">{{ type_label[m.type] }}{% if m.component %}: {{ m.component }}{% endif %}</span>{% if m.via == "keyword" %} <span class="mut">(by keyword)</span>{% endif %}
+    {% for q in m.quotes %}<div class="quote">&ldquo;{{ q }}&rdquo;</div>{% endfor %}
+    {% if m.inferred_from %}<div class="quote">Inferred from:{% for q in m.inferred_from %} &ldquo;{{ q }}&rdquo;{% endfor %}</div>{% endif %}
   </li>{% endfor %}</ul>{% endif %}{% endfor %}
 
-  <h3 style="font-size:14px;margin:16px 0 6px">Relevant experience</h3>
+  <h3 class="sub-h">Relevant experience</h3>
   {% set exp = md.experience or {} %}{% set ps = exp.per_skill or {} %}{% set miny = a.job.min_years or 0 %}
-  <p class="mut" style="font-size:13px;margin:0 0 6px">About {{ '%.1f'|format((exp.overall_months or 0) / 12) }} relevant years{% if exp.source == "stated" %} (no dated roles: years stated in the resume){% endif %}{% if miny %}, against {{ '%g'|format(miny) }} required. The experience points average, over the required skills, each skill's years (times its recency weight) divided by {{ '%g'|format(miny) }}, up to 1{% endif %}. A skill counts fully if used in the last 2 years, then 10% less per year, never below half.</p>
+  <p class="mut small mt-s">About {{ '%.1f'|format((exp.overall_months or 0) / 12) }} relevant years{% if exp.source == "stated" %} (no dated roles: years stated in the resume){% endif %}{% if miny %}, against {{ '%g'|format(miny) }} required. The experience points average, over the required skills, each skill's years (times its recency weight) divided by {{ '%g'|format(miny) }}, up to 1{% endif %}. A skill counts fully if used in the last 2 years, then 10% less per year, never below half.</p>
   {% set exp_skills = md.skills|selectattr("kind", "in", ["required", "nice"])|list %}
-  {% if exp_skills %}<ul style="margin:0 0 8px;padding-left:18px;font-size:13.5px">{% for m in exp_skills %}{% set v = ps.get(m.skill) %}<li><b>{{ m.skill }}</b> <span class="mut">({{ "required" if m.kind == "required" else "nice-to-have" }})</span>: {% if v %}{{ '%.1f'|format(v.months / 12) }} yrs{% if v.last_used %}, last used {{ v.last_used[1] }}/{{ v.last_used[0] }}{% endif %}, weight {{ '%g'|format(v.recency) }}{% if miny and m.kind == "required" %}; counts {{ '%.2f'|format([1, (v.months / 12 * v.recency) / miny]|min) }} of 1{% endif %}{% else %}0 yrs <span class="mut">(no relevant dated role shows it)</span>{% if miny and m.kind == "required" %}; counts 0 of 1{% endif %}{% endif %}</li>{% endfor %}</ul>{% endif %}
-  {% if md.roles %}<ul style="margin:0;padding-left:18px;font-size:13px">{% for r in md.roles %}<li>{{ r.title }} <span class="mono dim">{{ r.date_text }}</span>: {% if r.quote_verified is defined and not r.quote_verified %}<span class="mut">not counted: the supporting line was not found in the resume</span>{% elif not r.relevant %}<span class="mut">not counted, not relevant to this job's skills</span>{% elif r.dates_verified is defined and not r.dates_verified %}<span class="mut">not counted: its dates were not found in the resume</span>{% elif not r.months %}<span class="mut">not counted: its dates could not be read</span>{% else %}<b>counted</b> ({{ r.months }} months{% if r.skills %}; shows {{ r.skills|join(", ") }}{% endif %}){% endif %}{% if r.quote %}<div class="mut" style="font-size:12.5px">&ldquo;{{ r.quote }}&rdquo;</div>{% endif %}</li>{% endfor %}</ul>{% endif %}
+  {% if exp_skills %}<ul class="plain-list mt-s">{% for m in exp_skills %}{% set v = ps.get(m.skill) %}<li><b>{{ m.skill }}</b> <span class="mut">({{ "required" if m.kind == "required" else "nice-to-have" }})</span>: {% if v %}{{ '%.1f'|format(v.months / 12) }} yrs{% if v.last_used %}, last used {{ v.last_used[1] }}/{{ v.last_used[0] }}{% endif %}, weight {{ '%g'|format(v.recency) }}{% if miny and m.kind == "required" %}; counts {{ '%.2f'|format([1, (v.months / 12 * v.recency) / miny]|min) }} of 1{% endif %}{% else %}0 yrs <span class="mut">(no relevant dated role shows it)</span>{% if miny and m.kind == "required" %}; counts 0 of 1{% endif %}{% endif %}</li>{% endfor %}</ul>{% endif %}
+  {% if md.roles %}<ul class="plain-list mt-s">{% for r in md.roles %}<li>{{ r.title }} <span class="mono dim">{{ r.date_text }}</span>: {% if r.quote_verified is defined and not r.quote_verified %}<span class="mut">not counted: the supporting line was not found in the resume</span>{% elif not r.relevant %}<span class="mut">not counted, not relevant to this job's skills</span>{% elif r.dates_verified is defined and not r.dates_verified %}<span class="mut">not counted: its dates were not found in the resume</span>{% elif not r.months %}<span class="mut">not counted: its dates could not be read</span>{% else %}<b>counted</b> ({{ r.months }} months{% if r.skills %}; shows {{ r.skills|join(", ") }}{% endif %}){% endif %}{% if r.quote %}<div class="quote">&ldquo;{{ r.quote }}&rdquo;</div>{% endif %}</li>{% endfor %}</ul>{% endif %}
 
   {% set outs = md.outcomes|selectattr("verified")|list %}
-  {% if outs %}<h3 style="font-size:14px;margin:16px 0 6px">Outcomes credited</h3><ul style="margin:0;padding-left:18px;font-size:13.5px">{% for o in outs %}<li>&ldquo;{{ o.quote }}&rdquo; <span class="mut">({{ o.need }})</span></li>{% endfor %}</ul>{% endif %}
+  {% if outs %}<h3 class="sub-h">Outcomes credited</h3><ul class="plain-list">{% for o in outs %}<li>&ldquo;{{ o.quote }}&rdquo; <span class="mut">({{ o.need }})</span></li>{% endfor %}</ul>{% endif %}
   {% set sigs = md.signals|selectattr("verified")|list %}
-  {% if sigs %}<h3 style="font-size:14px;margin:16px 0 6px">Profile signals</h3><ul style="margin:0;padding-left:18px;font-size:13.5px">{% for g in sigs %}<li>{{ {"stuffing": "Keyword stuffing", "incoherence": "Scattered profile"}[g.kind] }}: {{ g.reason }} (&minus;{{ g.severity }})<div class="mut" style="font-size:12.5px">&ldquo;{{ g.quote }}&rdquo;</div></li>{% endfor %}</ul><p class="mut" style="font-size:12.5px">Signals lower the score only; they never reject anyone.</p>{% endif %}
+  {% if sigs %}<h3 class="sub-h">Profile signals</h3><ul class="plain-list">{% for g in sigs %}<li>{{ {"stuffing": "Keyword stuffing", "incoherence": "Scattered profile"}[g.kind] }}: {{ g.reason }} (&minus;{{ g.severity }})<div class="quote">&ldquo;{{ g.quote }}&rdquo;</div></li>{% endfor %}</ul><p class="quote">Signals lower the score only; they never reject anyone.</p>{% endif %}
 
-  {% if md.narrowed %}<p class="mut" style="margin-top:12px;font-size:13px">{% for fam, parts in md.narrowed.items() %}<b>{{ fam }}</b> is counted without {{ parts|join(", ") }}, listed separately for this job. {% endfor %}</p>{% endif %}
+  {% if md.narrowed %}<p class="mut small mt">{% for fam, parts in md.narrowed.items() %}<b>{{ fam }}</b> is counted without {{ parts|join(", ") }}, listed separately for this job. {% endfor %}</p>{% endif %}
   {% set disc = md.skills|selectattr("discarded")|list %}
-  {% if disc %}{% set ndisc = disc|map(attribute="discarded")|map("length")|sum %}<details style="margin-top:14px"><summary class="mut" style="font-size:13px">Not counted: {{ ndisc }} line{{ "s" if ndisc != 1 }} the AI cited</summary>
-  <ul style="font-size:12.5px">{% for m in disc %}{% set reasons = m.discard_reasons or [] %}{% for q in m.discarded %}<li><b>{{ m.skill }}</b>: &ldquo;{{ q }}&rdquo; <span class="mut">({{ reasons[loop.index0] if loop.index0 < reasons|length else "not found in the resume" }})</span></li>{% endfor %}{% endfor %}</ul></details>{% endif %}
+  {% if disc %}{% set ndisc = disc|map(attribute="discarded")|map("length")|sum %}<details class="mt"><summary class="mut small">Not counted: {{ ndisc }} line{{ "s" if ndisc != 1 }} the AI cited</summary>
+  <ul class="plain-list mt-s">{% for m in disc %}{% set reasons = m.discard_reasons or [] %}{% for q in m.discarded %}<li><b>{{ m.skill }}</b>: &ldquo;{{ q }}&rdquo; <span class="mut">({{ reasons[loop.index0] if loop.index0 < reasons|length else "not found in the resume" }})</span></li>{% endfor %}{% endfor %}</ul></details>{% endif %}
 </div>
 {% endif %}
 </details>
 {% endif %}
 {% if a.ai_review %}
-<div class="card rise" style="--i:2"><div class="aireview" style="margin-top:0">
-  <div class="hd"><svg class="spark" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2c1 6 4 9 10 10-6 1-9 4-10 10-1-6-4-9-10-10 6-1 9-4 10-10z"/></svg><span>AI review</span><span class="model">Claude</span></div>
+<div class="card"><div class="aireview">
+  <div class="hd"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2c1 6 4 9 10 10-6 1-9 4-10 10-1-6-4-9-10-10 6-1 9-4 10-10z"/></svg><span>AI review</span><span class="model">Claude</span></div>
   <p>{{ a.ai_review }}</p></div></div>
 {% endif %}
 {% if a.candidate.consider_other_roles %}
-<form method="post" action="/recruiter/candidates/{{ a.candidate_id }}/withdraw-other-roles" style="margin:0 0 14px">
+<form class="mt" method="post" action="/recruiter/candidates/{{ a.candidate_id }}/withdraw-other-roles">
   <input type="hidden" name="back" value="{{ a.id }}">
-  <p class="mut" style="font-size:13px;margin:0 0 6px">This candidate agreed to be considered for other roles{% if a.candidate.consider_other_roles_at %} on {{ a.candidate.consider_other_roles_at.strftime("%d %b %Y") }}{% endif %}.</p>
+  <p class="mut small mb">This candidate agreed to be considered for other roles{% if a.candidate.consider_other_roles_at %} on {{ a.candidate.consider_other_roles_at.strftime("%d %b %Y") }}{% endif %}.</p>
   <button class="btn ghost">Withdraw that consent</button>
 </form>
 {% endif %}

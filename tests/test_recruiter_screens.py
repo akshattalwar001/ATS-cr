@@ -50,9 +50,10 @@ def _page(c, aid, tab=""):
 def test_overview_puts_the_key_facts_before_the_detail(recruiter):
     aid = make_app(resume_text("ov", CLEAN), name="Glance Person", job_id=_job("Glance"))
     page = _page(recruiter, aid)
-    for words in ["Required skills", "Missing", "kubernetes", "Relevant experience", "Needs attention", "Not decided"]:
+    for words in ["Required skills", "Missing", "kubernetes", "Relevant experience", "Needs attention", "Undecided"]:
         assert words in page, words
-    assert page.index("Needs attention") < page.index("Your decision") < page.index("Integrity screening")
+    # specs/015: the decision panel comes first (beside the tabs, above them on narrow screens).
+    assert page.index("Your decision") < page.index("Needs attention") < page.index("Integrity screening")
     assert page.index("Integrity screening") < page.index("How the score was built")
 
 

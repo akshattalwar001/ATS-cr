@@ -2,25 +2,25 @@
 {% set up = run.kind == "upload" %}
 {% set pct = ((pr.steps_done / pr.steps_total * 100)|round|int) if pr.steps_total else (100 if run.status == "done" else 0) %}
 <div id="run-body" data-status="{{ run.status }}" data-done="{{ pr.steps_done }}">
-  <div class="card rise">
-    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap">
-      <h2 style="margin:0">
+  <div class="card">
+    <div class="split-line">
+      <h2>
         {% if run.status == "running" %}Processing resumes
         {% elif run.status == "done" %}Finished
         {% elif run.status == "failed" %}Could not finish
         {% else %}Stopped updating{% endif %}</h2>
       <span class="mono mut">{{ pct }}%{% if pr.resumes_total %} · {{ pr.resumes_done }} of {{ pr.resumes_total }} {{ "files" if up else "messages" }}{% endif %}</span>
     </div>
-    {% if run.retrieve.job_title %}<p class="mut run-scope" style="margin:6px 0 0;font-size:14px">For <b>{{ run.retrieve.job_title }}</b>{% if up %} · {{ run.retrieve.files }} file{{ "s" if run.retrieve.files != 1 }}{% endif %}{% if run.retrieve.limit %} · up to {{ run.retrieve.limit }} new applicant{{ "s" if run.retrieve.limit != 1 }}{% endif %}</p>{% endif %}
-    <div class="meter lg" style="--v:{{ pct }};margin-top:14px" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ pct }}"><span class="fill"></span></div>
+    {% if run.retrieve.job_title %}<p class="mut run-scope">For <b>{{ run.retrieve.job_title }}</b>{% if up %} · {{ run.retrieve.files }} file{{ "s" if run.retrieve.files != 1 }}{% endif %}{% if run.retrieve.limit %} · up to {{ run.retrieve.limit }} new applicant{{ "s" if run.retrieve.limit != 1 }}{% endif %}</p>{% endif %}
+    <div class="meter lg mt" style="--v:{{ pct }}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ pct }}"><span class="fill"></span></div>
     {% if run.status == "failed" %}
-    <div class="notice err" style="margin-top:14px">{{ summary }}</div>
+    <div class="notice err mt" role="alert">{{ summary }}</div>
     {% elif run.status == "stalled" %}
-    <div class="notice err" style="margin-top:14px">Nothing has been recorded for over 10 minutes. The {{ "upload" if up else "fetch" }} may have stopped. Resumes already scored are kept. You can start a new fetch.</div>
+    <div class="notice err mt" role="alert">Nothing has been recorded for over 10 minutes. The {{ "upload" if up else "fetch" }} may have stopped. Resumes already scored are kept. You can start a new fetch.</div>
     {% elif run.status == "done" %}
-    <div class="notice ok" style="margin-top:14px">{{ summary }}</div>
+    <div class="notice ok mt" role="status">{{ summary }}</div>
     {% else %}
-    <p class="mut" style="margin:14px 0 0;font-size:14px">
+    <p class="mut mt">
       {% if up %}Reading each file and finding the candidate's email address…
       {% else %}Checking the mailbox{% if run.retrieve.found %}: {{ run.retrieve.found }} matching message{{ "s" if run.retrieve.found != 1 }} so far{% endif %}…
 {% endif %}
@@ -29,13 +29,13 @@
   </div>
 
   {% for it in run["items"] %}
-  <div class="card rise pl-row" style="--i:1;margin-top:14px">
-    <div style="display:flex;justify-content:space-between;gap:12px;align-items:baseline;flex-wrap:wrap">
+  <div class="card pl-row">
+    <div class="split-line">
       <div>
-        {% if up %}<b class="mono" style="font-weight:600">{{ it.subject }}</b>{% else %}<b>{{ it.subject or "(no subject)" }}</b>{% endif %}{% if it.note %}<span class="match-close" title="Very little text could be read from this file, so it goes to review rather than being rejected.">{{ it.note }}</span>{% endif %}{% if it.match == "close" %}<span class="match-close" title="The subject is close to the job title but not exact. Check the job is right.">close match</span>{% endif %}
-        {% if it.application_id %}<span class="mut" style="margin-left:8px">{{ it.candidate }}</span>{% endif %}
+        {% if up %}<b>{{ it.subject }}</b>{% else %}<b>{{ it.subject or "(no subject)" }}</b>{% endif %}{% if it.note %}<span class="match-close" title="Very little text could be read from this file, so it goes to review rather than being rejected.">{{ it.note }}</span>{% endif %}{% if it.match == "close" %}<span class="match-close" title="The subject is close to the job title but not exact. Check the job is right.">close match</span>{% endif %}
+        {% if it.application_id %}<span class="mut gap-l">{{ it.candidate }}</span>{% endif %}
       </div>
-      <span style="display:flex;gap:8px;align-items:center">
+      <span class="flt-act">
         {% if it.application_id and it.finished %}
           {% if it.score is not none %}<span class="mono mut">Score {{ '%g'|format(it.score) }}</span>{% endif %}
           <span class="chip {{ it.decision }}">{{ {"new":"Undecided","shortlisted":"Shortlisted","hold":"On hold","rejected":"Rejected"}[it.decision] }}</span>
@@ -47,9 +47,9 @@
     </div>
     {% if it.application_id %}
       {% set stage_list = it.stage_list %}{% include "application/_pipeline.html" %}
-    {% elif it.reason %}<p class="mut" style="margin:8px 0 0;font-size:13.5px">{{ it.reason }}</p>{% endif %}
+    {% elif it.reason %}<p class="mut small mt-s">{{ it.reason }}</p>{% endif %}
   </div>
   {% else %}
-  {% if run.status == "done" %}<p class="mut" style="margin-top:18px">No new applicants for this {{ "upload" if up else "fetch" }}.</p>{% endif %}
+  {% if run.status == "done" %}<p class="mut mt">No new applicants for this {{ "upload" if up else "fetch" }}.</p>{% endif %}
   {% endfor %}
 </div>

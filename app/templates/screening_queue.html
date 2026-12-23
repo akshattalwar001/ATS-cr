@@ -1,10 +1,10 @@
 {% extends "app.html" %}{% block title %}Automated rejections{% endblock %}
 {% block content %}
-<div class="head rise">
-  <div><span class="eyebrow"><a href="/recruiter" style="color:inherit">&larr; Jobs</a></span><h1>Automated rejections awaiting confirmation</h1>
-  <p class="mut" style="margin-top:6px;font-size:14px">Resume screening rejected these applications. The rejection has taken effect, but the candidate is only told once you confirm it. You can overturn any of them.</p></div>
+<div class="head">
+  <div><span class="eyebrow"><a class="lnk" href="/recruiter">&larr; Jobs</a></span><h1>Automated rejections awaiting confirmation</h1>
+  <p class="mut mt-s">Resume screening rejected these applications. The rejection has taken effect, but the candidate is only told once you confirm it. You can overturn any of them.</p></div>
 </div>
-<div class="card rise" style="--i:1">
+<div class="card">
   {% for a in rows %}
   {% set facts = a.findings|selectattr("factual")|list %}
   <a class="iv-mini" href="/recruiter/applications/{{ a.id }}">

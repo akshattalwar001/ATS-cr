@@ -3,13 +3,14 @@
 <title>{% block title %}Careers{% endblock %} · {{ company }}</title>
 {% include "_head.html" %}{% block head %}{% endblock %}
 </head><body>
+<a class="skip" href="#content">Skip to content</a>
 <header class="pub-top"><div class="in">
-  <a class="brand" href="/" aria-label="{{ company }} careers"><img src="/brand/logo.svg" alt="{{ company }}" height="28"></a>
+  <a class="brand" href="/" aria-label="{{ company }} careers"><img src="/brand/logo.svg?v=2" alt="{{ company }}" width="165" height="34"></a>
   <span class="sp"></span>
   <a class="lnk" href="/">Open roles</a>
   {% if request.session.get('user') %}<a class="lnk" href="/recruiter">Recruiter workspace</a>
   {% else %}<a class="lnk" href="/recruiter/login">Recruiter sign in</a>{% endif %}
 </div></header>
-{% block content %}{% endblock %}
+<main id="content">{% block content %}{% endblock %}</main>
 <footer class="foot"><span>{{ company }}</span></footer>
 </body></html>

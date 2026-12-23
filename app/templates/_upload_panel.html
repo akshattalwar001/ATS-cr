@@ -7,7 +7,7 @@
     <form method="post" action="/recruiter/upload-resumes" enctype="multipart/form-data">
       {% if fixed_job %}
       <input type="hidden" name="job" value="{{ fixed_job.id }}"><input type="hidden" name="back" value="job">
-      <p class="fetch-note"><span class="eyebrow">Job</span><br>{{ fixed_job.title }}</p>
+      <p class="fetch-note"><span class="eyebrow">Job</span>{{ fixed_job.title }}</p>
       {% else %}
       <label class="fetch-field"><span class="eyebrow">Job</span>
         <select name="job">

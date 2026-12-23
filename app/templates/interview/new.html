@@ -1,20 +1,21 @@
 {% extends "app.html" %}{% block title %}New AI interview{% endblock %}
+{% import "_ui.html" as ui %}
 {% block content %}
-<div class="head rise">
-  <div><span class="eyebrow"><a href="{{ '/recruiter/applications/%d' % a.id if a else '/recruiter/interviews' }}" style="color:inherit">&larr; {{ a.candidate.name if a else "AI interviews" }}</a></span>
+<div class="head">
+  <div><span class="eyebrow"><a href="{{ '/recruiter/applications/%d' % a.id if a else '/recruiter/interviews' }}" class="lnk">&larr; {{ a.candidate.name if a else "AI interviews" }}</a></span>
   <h1>Set up AI interview</h1></div>
 </div>
 
-<form class="card rise" style="--i:1;max-width:640px" method="post" action="/recruiter/interviews">
+<form class="card form-col" method="post" action="/recruiter/interviews">
   <input type="hidden" name="application_id" value="{{ a.id if a else 0 }}">
   {% if a %}
-  <div class="who" style="margin-bottom:6px">{% set p = a.candidate.name.split() %}
-    <span class="avatar">{{ p[0][:1]|upper }}{{ p[-1][:1]|upper if p|length > 1 }}</span>
+  <div class="who mb">
+    {{ ui.avatar(a.candidate.name) }}
     <span><span class="n">{{ a.candidate.name }}</span><small>{{ a.job.title }}{% if a.score is not none %} · ATS score {{ '%g'|format(a.score) }}{% endif %}</small></span>
   </div>
   {% endif %}
   {% if not a %}
-  <label class="f" style="margin-top:0"><span>Job posting</span>
+  <label class="f flush-top"><span>Job posting</span>
     <select name="job_id" required>
       <option value="">Choose a job</option>
       {% for j in jobs %}<option value="{{ j.id }}">{{ j.title }} · {{ (j.interview_difficulty or "medium")|title }}{{ "" if j.is_open else " (closed)" }}</option>{% endfor %}
@@ -23,22 +24,22 @@
   {% endif %}
   <div class="row">
     <label class="f"><span>Company</span><input name="company" value="{{ default_company }}" required></label>
-    <label class="f"><span>Role title <em style="font-style:normal;color:var(--dim)">(optional)</em></span><input name="role" value="{{ a.job.title if a else '' }}" placeholder="Defaults to the job title"></label>
+    <label class="f"><span>Role title <em class="opt">(optional)</em></span><input name="role" value="{{ a.job.title if a else '' }}" placeholder="Defaults to the job title"></label>
   </div>
   <div class="row">
     <div class="f"><span>Difficulty</span>
-      {% if a %}<p style="margin:10px 0 0"><b>{{ (a.job.interview_difficulty or "medium")|title }}</b></p>
+      {% if a %}<p class="mt-s"><b>{{ (a.job.interview_difficulty or "medium")|title }}</b></p>
       <small>Set on the job, so every candidate for this role gets the same level. <a href="/recruiter/jobs/{{ a.job.id }}/edit">Change it on the job</a>.</small>
-      {% else %}<p style="margin:10px 0 0"><b>From the job</b></p>
+      {% else %}<p class="mt-s"><b>From the job</b></p>
       <small>Each job sets its own level, shown beside it in the list above.</small>{% endif %}</div>
     <label class="f"><span>Questions</span><input type="number" name="max_questions" value="5" min="1" max="15" required>
       <small>The interview ends after this many answers.</small></label>
   </div>
   {% if a and a.resume_text %}
-  <label class="check" style="margin-top:22px"><input type="checkbox" name="personalise" checked>
+  <label class="check"><input type="checkbox" name="personalise" checked>
     <span><b>Personalise questions from the resume.</b> Names and contact details are removed first, and only job-relevant lines are used. Questions are framed around projects the candidate describes, and recruiters can see exactly what was used in the report.</span></label>
   {% endif %}
-  <p class="dim" style="margin-top:20px;font-size:13px">You'll get a private link to send the candidate. Their answers, the interviewer's feedback and a summary report appear on the interview page.</p>
-  <p style="margin-top:22px"><button class="btn primary">Create interview</button></p>
+  <p class="dim small mt">You'll get a private link to send the candidate. Their answers, the interviewer's feedback and a summary report appear on the interview page.</p>
+  <p class="mt-l"><button class="btn primary">Create interview</button></p>
 </form>
 {% endblock %}

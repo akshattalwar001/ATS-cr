@@ -4,15 +4,15 @@
 {% set n = turn.number if turn else 0 %}
 <div class="wrap iv">
   <header class="iv-head">
-    <div class="eyebrow rise">AI interview · {{ s.company }}</div>
-    <h1 class="rise" style="--i:1">{{ s.role }}</h1>
-    <div class="iv-meta rise" style="--i:2">
+    <div class="eyebrow">AI interview · {{ s.company }}</div>
+    <h1>{{ s.role }}</h1>
+    <div class="iv-meta">
       <span class="chip plain">{{ s.difficulty|title }}</span>
       <span class="chip plain">Up to {{ s.max_questions }} question{{ "" if s.max_questions == 1 else "s" }}</span>
       {% if n and s.status != "completed" %}<span class="chip plain mono">Question {{ n }} of {{ s.max_questions }}</span>{% endif %}
     </div>
     {% if s.status not in ("ready",) %}
-    <div class="iv-steps rise" style="--i:3" aria-hidden="true">
+    <div class="iv-steps" aria-hidden="true">
       {% for i in range(1, s.max_questions + 1) %}
       <span class="{{ 'done' if i < n or s.status == 'completed' or (i == n and s.status in ('evaluating','summarizing')) else ('on' if i == n else '') }}"></span>
       {% endfor %}
@@ -21,23 +21,23 @@
   </header>
 
   {% if s.status == "ready" %}
-  <section class="card rise" style="--i:3">
-    <h2 style="font-size:20px;margin-bottom:6px">Before you start</h2>
+  <section class="card">
+    <h2 class="h-l">Before you start</h2>
     <p class="mut">This is a written interview led by an AI interviewer. It takes about {{ s.max_questions * 4 }} minutes.</p>
     <ol class="iv-how">
       <li><span><b>One question at a time.</b> Each question builds on the last. You can type your answer{{ " or record it" if voice }}.</span></li>
       <li><span><b>Take your time.</b> There is no timer. Answer in your own words, as you would to a person.</span></li>
       <li><span><b>A person decides.</b> The hiring team reads your answers and the interviewer's notes. You won't see scores.</span></li>
     </ol>
-    <form method="post" action="/interview/{{ s.token }}/begin" style="margin-top:24px">
+    <form class="mt-l" method="post" action="/interview/{{ s.token }}/begin">
       <label class="check"><input type="checkbox" name="agree" required>
         <span><b>How your information is used.</b> {{ notice }}</span></label>
-      <button class="btn primary iv-cta" style="margin-top:18px">I agree, begin interview</button>
+      <button class="btn primary iv-cta mt">I agree, begin interview</button>
     </form>
   </section>
 
   {% elif s.status in ("preparing", "evaluating", "summarizing") %}
-  <section class="card rise iv-wait" style="--i:3" role="status" aria-live="polite">
+  <section class="card iv-wait" role="status" aria-live="polite">
     <span class="iv-pulse" aria-hidden="true"></span>
     <div>
       <b>{{ {"preparing":"Preparing your first question","evaluating":"Reading your answer","summarizing":"Wrapping up your interview"}[s.status] }}</b>
@@ -48,7 +48,7 @@
   </section>
 
   {% elif s.status == "awaiting_answer" %}
-  <section class="card iv-q rise" style="--i:3">
+  <section class="card iv-q">
     <div class="iv-q-top"><span class="eyebrow">Question {{ n }}</span>
       {% if voice %}<button type="button" class="btn sm ghost" id="listen" data-src="/interview/{{ s.token }}/question.wav">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>Listen</button>{% endif %}
@@ -56,8 +56,8 @@
     <p class="iv-q-text">{{ turn.question }}</p>
   </section>
 
-  <form class="card rise" style="--i:4" method="post" action="/interview/{{ s.token }}/answer" id="answer-form">
-    <label class="f" style="margin-top:0"><span>Your answer</span>
+  <form class="card" method="post" action="/interview/{{ s.token }}/answer" id="answer-form">
+    <label class="f flush-top"><span>Your answer</span>
       <textarea name="answer" id="answer" rows="8" maxlength="{{ max_chars }}" required placeholder="Type your answer here"></textarea></label>
     {% if voice %}
     <div class="iv-rec">
@@ -73,22 +73,22 @@
   </form>
 
   {% elif s.status == "completed" %}
-  <section class="card rise iv-done" style="--i:3">
+  <section class="card iv-done">
     <span class="iv-check" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>
-    <h2 style="font-size:22px">Thank you. Your interview is complete.</h2>
+    <h2 class="h-l">Thank you. Your interview is complete.</h2>
     <p class="mut">The {{ s.company }} hiring team will review your answers and contact you by email. You can close this page.</p>
   </section>
 
   {% elif s.status == "error" %}
-  <section class="card rise" style="--i:3">
+  <section class="card">
     <div class="notice err">Something went wrong on our side. Your answers so far are saved.</div>
-    <form method="post" action="/interview/{{ s.token }}/retry" style="margin-top:16px"><button class="btn primary">Try again</button></form>
+    <form class="mt" method="post" action="/interview/{{ s.token }}/retry"><button class="btn primary">Try again</button></form>
   </section>
   {% endif %}
 
   {% set past = s.turns|selectattr("answer")|list %}
   {% if past and s.status != "completed" %}
-  <details class="iv-past rise" style="--i:5">
+  <details class="iv-past">
     <summary>Your earlier answers <span class="dim mono">{{ past|length }}</span></summary>
     {% for t in past %}
     <div class="iv-past-item"><span class="eyebrow">Question {{ t.number }}</span><p class="iv-past-q">{{ t.question }}</p><p class="mut">{{ t.answer }}</p></div>

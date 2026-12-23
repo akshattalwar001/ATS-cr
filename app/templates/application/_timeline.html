@@ -1,9 +1,9 @@
 {% from "application/_macros.html" import check_status, finding %}
-<div class="card rise" style="--i:1" id="check-timeline">
+<div class="card" id="check-timeline">
   {{ check_status(check, chip_for) }}
   {% for x in timeline.findings %}{{ finding(x.f, x.summary, kind_labels, tab) }}{% endfor %}
 </div>
-<div class="card rise" style="--i:2">
+<div class="card">
   <h2>Work history</h2>
   {% if not pipeline_finished %}<p class="mut">Processing has not finished, so some details may be missing.</p>{% endif %}
   {% if timeline.rows %}

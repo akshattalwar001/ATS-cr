@@ -1,27 +1,28 @@
 {% extends "app.html" %}{% block title %}Shortlisted{% endblock %}
+{% import "_ui.html" as ui %}
 {% block content %}
-<div class="head rise">
-  <div><span class="eyebrow"><a href="/recruiter" style="color:inherit">&larr; Jobs</a></span><h1>Shortlisted</h1>
-  <p class="mut" style="margin-top:6px;font-size:14px">Everyone shortlisted across all roles. The system shortlists clear-cut candidates itself; you can confirm or overturn each one on the candidate page.</p></div>
+<div class="head">
+  <div><span class="eyebrow"><a class="lnk" href="/recruiter">&larr; Jobs</a></span><h1>Shortlisted</h1>
+  <p class="mut mt-s">Everyone shortlisted across all roles. The system shortlists clear-cut candidates itself; you can confirm or overturn each one on the candidate page.</p></div>
 </div>
-<form class="rise" method="get" action="/recruiter/shortlisted" style="--i:1;display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:18px">
+<form class="bar-form mb" method="get" action="/recruiter/shortlisted">
   <select name="job" aria-label="Filter by job" onchange="this.form.submit()">
     <option value="0">All jobs</option>
     {% for j in jobs %}<option value="{{ j.id }}" {{ "selected" if j.id == job_id }}>{{ j.title }}</option>{% endfor %}
   </select>
-  <label class="check" style="margin:0"><input type="checkbox" name="source" value="system" {{ "checked" if source == "system" }} onchange="this.form.submit()"><span>System, not yet confirmed</span></label>
+  <label class="check flush-top"><input type="checkbox" name="source" value="system" {{ "checked" if source == "system" }} onchange="this.form.submit()"><span>System, not yet confirmed</span></label>
   {% if job_id or source %}<a class="btn ghost sm" href="/recruiter/shortlisted">Clear</a>{% endif %}
 </form>
-<div class="card rise" style="--i:2;padding:0">
+<div class="card flush">
   {% if rows %}
   <div class="tbl-wrap"><table class="tbl">
     <thead><tr><th>Candidate</th><th>Role</th><th class="num">Score</th><th>Source</th><th>Shortlisted</th></tr></thead>
     <tbody>
-    {% for r in rows %}{% set a = r.a %}{% set p = a.candidate.name.split() %}
+    {% for r in rows %}{% set a = r.a %}
     <tr>
       <td><a class="who" href="/recruiter/applications/{{ a.id }}">
-        <span class="avatar">{{ p[0][:1]|upper }}{{ p[-1][:1]|upper if p|length > 1 }}</span>
-        <span style="min-width:0"><span class="n">{{ a.candidate.name }}</span><small>{{ a.candidate.email }}</small></span></a></td>
+        {{ ui.avatar(a.candidate.name) }}
+        <span><span class="n">{{ a.candidate.name }}</span><small>{{ a.candidate.email }}</small></span></a></td>
       <td><a class="mut" href="/recruiter/jobs/{{ a.job.id }}">{{ a.job.title }}</a></td>
       <td class="num">{{ '%g'|format(a.score) if a.score is not none else "—" }}</td>
       <td><span class="chip {{ 'review' if a.shortlist_state == 'auto' else 'shortlisted' }}">{{ r.source }}</span></td>
@@ -30,6 +31,6 @@
     {% endfor %}
     </tbody>
   </table></div>
-  {% else %}<p class="mut" style="padding:22px">No shortlisted candidates{{ " match this filter" if job_id or source }}.</p>{% endif %}
+  {% else %}<p class="mut pad">No shortlisted candidates{{ " match this filter" if job_id or source }}.</p>{% endif %}
 </div>
 {% endblock %}

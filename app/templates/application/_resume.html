@@ -1,6 +1,6 @@
-<div class="card rise" style="--i:1">
-  <h2 style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">Resume
-    <span style="display:flex;gap:8px;align-items:center">
+<div class="card">
+  <h2 class="between">Resume
+    <span class="flt-act">
       <span class="seg" role="group" aria-label="Resume view">
         <a href="/recruiter/applications/{{ a.id }}?tab=resume" class="{{ 'on' if view == 'formatted' }}">Formatted</a>
         <a href="/recruiter/applications/{{ a.id }}?tab=resume&amp;view=original" class="{{ 'on' if view == 'original' }}">Original</a>
@@ -12,22 +12,22 @@
     {% if a.resume_path.endswith(".pdf") %}
     <iframe class="viewer" src="/recruiter/applications/{{ a.id }}/resume" title="Resume of {{ a.candidate.name }}"></iframe>
     {% elif a.resume_path.lower().endswith((".jpg", ".jpeg")) %}
-    <img class="viewer-img" src="/recruiter/applications/{{ a.id }}/resume" alt="Resume image of {{ a.candidate.name }}" style="max-width:100%;height:auto;border-radius:10px;border:1px solid var(--line)">
-    <p class="mut" style="font-size:13px;margin:10px 0 0">The Formatted view shows the text read from this image on our server (text recognition). Words may be misread.</p>
+    <img class="viewer-img" src="/recruiter/applications/{{ a.id }}/resume" alt="Resume image of {{ a.candidate.name }}">
+    <p class="mut small mt-s">The Formatted view shows the text read from this image on our server (text recognition). Words may be misread.</p>
     {% else %}
-    <div class="notice" style="margin-bottom:12px">This file type can't be previewed here. The text extracted from it is shown below; download the file to see the original.</div>
+    <div class="notice mb">This file type can't be previewed here. The text extracted from it is shown below; download the file to see the original.</div>
     <pre class="txt">{{ a.resume_text or "Nothing was extracted." }}</pre>
     {% endif %}
   {% else %}
     {% if not a.resume_text.strip() %}
     <div class="notice">No text could be read from this file. Use Original, or download the file.</div>
     {% else %}
-    {% if not formatted.complete %}<div class="notice" style="margin-bottom:16px">{{ formatted.note }} Nothing was removed or changed; the <a href="/recruiter/applications/{{ a.id }}?tab=resume&amp;view=original">original</a> is one click away.</div>{% endif %}
+    {% if not formatted.complete %}<div class="notice mb">{{ formatted.note }} Nothing was removed or changed; the <a href="/recruiter/applications/{{ a.id }}?tab=resume&amp;view=original">original</a> is one click away.</div>{% endif %}
     <div class="fmt-resume">
       {% for s in formatted.sections %}
       <section class="fmt-sec" id="sec-{{ s.key }}">
         <h3>{{ s.label }}</h3>
-        {% for t in s.titles if s.key == "other" and s.titles|length %}{% if loop.first %}<p class="dim" style="font-size:12.5px;margin:0 0 6px">{{ s.titles|join(" · ") }}</p>{% endif %}{% endfor %}
+        {% for t in s.titles if s.key == "other" and s.titles|length %}{% if loop.first %}<p class="quote">{{ s.titles|join(" · ") }}</p>{% endif %}{% endfor %}
         {% for ln in s.lines %}<p>{{ ln }}</p>{% endfor %}
         {% for e in s.entries %}
         <div class="fmt-entry">

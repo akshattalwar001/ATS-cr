@@ -1,10 +1,10 @@
 {% from "application/_macros.html" import check_status, finding %}
 {% set how = {"direct": "Named in the resume", "components": "Shown through related skills", "inferred": "Inferred from the work described", "none": "Not shown in the resume"} %}
-<div class="card rise" style="--i:1" id="check-skill_history">
+<div class="card" id="check-skill_history">
   {{ check_status(check, chip_for) }}
   {% for x in skills.findings %}{{ finding(x.f, x.summary, kind_labels, tab) }}{% endfor %}
 </div>
-<div class="card rise" style="--i:2">
+<div class="card">
   <h2>Skills this job asks for</h2>
   {% if not pipeline_finished %}<p class="mut">Processing has not finished, so some details may be missing.</p>{% endif %}
   {% if not a.match_data %}<p class="notice">This application has no skill-by-skill results (it was processed before matching by meaning, or is still being processed). Re-score the job to fill them in.</p>

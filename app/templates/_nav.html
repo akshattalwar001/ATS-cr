@@ -1,0 +1,15 @@
+{# The workspace menu. app.html includes it twice: the sidebar and the narrow-screen menu. #}
+{% set path = request.url.path %}
+{% macro link(href, label, on, icon, new_tab=false) %}
+<a class="nav{{ ' on' if on }}" href="{{ href }}"{% if on %} aria-current="page"{% endif %}{% if new_tab %} target="_blank" rel="noopener"{% endif %}>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{{ icon|safe }}</svg>{{ label }}</a>
+{% endmacro %}
+<div class="sec">Hiring</div>
+{{ link("/recruiter", "Jobs", path == "/recruiter" or "/jobs" in path or "/applications" in path, '<rect x="3" y="7" width="18" height="13" rx="3"/><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7"/>') }}
+{{ link("/recruiter/shortlisted", "Shortlisted", "/shortlisted" in path, '<path d="m8 12.5 2.5 2.5L16 9.5"/><circle cx="12" cy="12" r="9"/>') }}
+{{ link("/recruiter/interviews", "AI interviews", "/interviews" in path, '<path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l.9-4.4A8 8 0 1 1 20 12z"/><path d="M9 11h6M9 14h4"/>') }}
+{{ link("/recruiter/skills", "Skill library", "/skills" in path, '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8 7.5l3 8M16 7.5l-3 8M8.5 6h7"/>') }}
+{{ link("/recruiter/audit", "Audit log", "/audit" in path, '<path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/>') }}
+{{ link("/recruiter/quality", "Quality", "/quality" in path, '<path d="M4 19h16"/><path d="M7 15v-4"/><path d="M12 15V7"/><path d="M17 15v-6"/>') }}
+<div class="sec">Public</div>
+{{ link("/", "Careers site", false, '<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/>', true) }}

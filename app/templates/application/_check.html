@@ -1,14 +1,14 @@
 {% from "application/_macros.html" import check_status, finding %}
-<div class="card rise" style="--i:1" id="check-{{ check.key }}">
+<div class="card" id="check-{{ check.key }}">
   {{ check_status(check, chip_for) }}
   {% for f in findings %}
   {% call finding(f, f.summary, kind_labels, tab) %}
-    {% if f.kind == "hidden_text" %}<p class="mut mono" style="font-size:12.5px;word-break:break-word">Hidden words: {{ f.evidence.sample }}</p>
-    {% elif f.kind == "plausibility" %}<p class="mut" style="font-size:13.5px">&ldquo;{{ f.evidence.quote }}&rdquo;</p>
+    {% if f.kind == "hidden_text" %}<p class="quote">Hidden words: {{ f.evidence.sample }}</p>
+    {% elif f.kind == "plausibility" %}<p class="mut small">&ldquo;{{ f.evidence.quote }}&rdquo;</p>
     {% endif %}
   {% endcall %}
   {% endfor %}
   {% if check.key == "document" and not is_text and a.doc_meta and (a.doc_meta.author or a.doc_meta.producer or a.doc_meta.creator or a.doc_meta.created) %}
-  <p class="mut mono" style="font-size:12.5px;border-top:1px solid var(--line);padding-top:12px;margin-top:14px">File details (information only):
+  <p class="quote finding">File details (information only):
     {% for k, l in [("producer","made with"),("creator","creator"),("author","author"),("created","created")] %}{% if a.doc_meta[k] %} {{ l }}: {{ a.doc_meta[k] }};{% endif %}{% endfor %}</p>{% endif %}
 </div>

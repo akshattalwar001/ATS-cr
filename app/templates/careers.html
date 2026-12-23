@@ -2,13 +2,13 @@
 {% block content %}
 <div class="wrap">
   <section class="hero">
-    <div class="eyebrow rise">{{ jobs|length }} open {{ "role" if jobs|length == 1 else "roles" }}</div>
-    <h1 class="rise" style="--i:1;margin-top:22px">Do your best work <em>with us.</em></h1>
-    <p class="rise" style="--i:2">Software helps us sort and screen applications. Some applications can be declined by automated screening; a person reviews every such decision and will look again if you ask.</p>
+    <div class="eyebrow">{{ jobs|length }} open {{ "role" if jobs|length == 1 else "roles" }}</div>
+    <h1>Do your best work <em>with us.</em></h1>
+    <p>Software helps us sort and screen applications. Some applications can be declined by automated screening; a person reviews every such decision and will look again if you ask.</p>
   </section>
   <section class="roles" aria-label="Open roles">
     {% for j in jobs %}
-    <a class="role rise" style="--i:{{ loop.index + 2 }}" href="/jobs/{{ j.id }}">
+    <a class="role" href="/jobs/{{ j.id }}">
       <div>
         <h2>{{ j.title }}</h2>
         <div class="meta"><span class="chip plain">{{ j.location or "Flexible" }}</span>{% if j.min_years %}<span class="chip plain">{{ j.min_years|round|int }}+ yrs</span>{% endif %}</div>

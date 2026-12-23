@@ -1,28 +1,28 @@
 {% extends "app.html" %}{% block title %}Quality{% endblock %}
 {% block content %}
-<div class="head rise">
-  <div><span class="eyebrow"><a href="/recruiter" style="color:inherit">&larr; Jobs</a></span><h1>Quality</h1>
-  <p class="mut" style="margin-top:6px;font-size:14px">How often recruiters agree with the system's automatic decisions, and how reliably the AI steps are working. Counts and rates only.</p></div>
+<div class="head">
+  <div><span class="eyebrow"><a class="lnk" href="/recruiter">&larr; Jobs</a></span><h1>Quality</h1>
+  <p class="mut mt-s">How often recruiters agree with the system's automatic decisions, and how reliably the AI steps are working. Counts and rates only.</p></div>
 </div>
-<form class="rise" method="get" action="/recruiter/quality" style="--i:1;display:flex;gap:10px;align-items:center;margin-bottom:18px">
-  <label for="days" class="mut" style="font-size:14px">Period</label>
-  <select id="days" name="days" style="width:auto" onchange="this.form.submit()">
+<form class="bar-form mb" method="get" action="/recruiter/quality">
+  <label for="days" class="mut">Period</label>
+  <select id="days" name="days" onchange="this.form.submit()">
     {% for p in q.periods %}<option value="{{ p }}" {{ "selected" if p == q.days }}>Last {{ p }} days</option>{% endfor %}
   </select>
 </form>
 
-<div class="rise" style="--i:2;display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px">
+<div class="tiles">
 {% for d in q.decisions %}
-  <div class="card" style="margin:0">
+  <div class="card">
     <span class="eyebrow">{{ d.label }}</span>
     {% if d.overturn_rate is none %}
-    <b style="display:block;font-size:22px;margin:8px 0">Not enough data</b>
+    <b class="figure none">Not enough data</b>
     <small class="mut">An overturn rate shows once {{ q.min_resolved }} decisions have been confirmed or overturned ({{ d.resolved }} so far).</small>
     {% else %}
-    <b style="display:block;font-size:30px;margin:8px 0;{{ 'color:var(--bad)' if d.alert }}">{{ (d.overturn_rate * 100)|round|int }}% overturned</b>
-    {% if d.alert %}<small style="color:var(--bad)">Above {{ (q.alert_rate * 100)|int }}%: recruiters disagree with this automatic decision often. Worth reviewing the job settings or the checks.</small>{% endif %}
+    <b class="figure{{ ' bad-text' if d.alert }}">{{ (d.overturn_rate * 100)|round|int }}% overturned</b>
+    {% if d.alert %}<small class="bad-text">Above {{ (q.alert_rate * 100)|int }}%: recruiters disagree with this automatic decision often. Worth reviewing the job settings or the checks.</small>{% endif %}
     {% endif %}
-    <table class="tbl" style="margin-top:12px">
+    <table class="tbl compact mt">
       <tbody>
         <tr><td>Made</td><td class="num">{{ d.made }}</td></tr>
         <tr><td>Confirmed by a recruiter</td><td class="num">{{ d.confirmed }}</td></tr>
@@ -35,9 +35,9 @@
 {% endfor %}
 </div>
 
-<div class="card rise" style="--i:3;padding:0;margin-top:22px">
-  <h2 style="padding:18px 18px 0">AI steps</h2>
-  {% if q.partly_unrecorded %}<p class="mut" style="padding:0 18px;font-size:13.5px">{% if q.recorded_since %}AI calls have been recorded since {{ q.recorded_since.strftime("%d %b %Y") }}; earlier days in this period are not recorded.{% else %}No AI calls recorded yet.{% endif %}</p>{% endif %}
+<div class="card flush mt">
+  <h2 class="card-h">AI steps</h2>
+  {% if q.partly_unrecorded %}<p class="mut small pad-x">{% if q.recorded_since %}AI calls have been recorded since {{ q.recorded_since.strftime("%d %b %Y") }}; earlier days in this period are not recorded.{% else %}No AI calls recorded yet.{% endif %}</p>{% endif %}
   <div class="tbl-wrap"><table class="tbl">
     <thead><tr><th>Step</th><th class="num">Calls</th><th class="num">Failed</th><th class="num">Rate-limited</th><th class="num">Typical time</th><th class="num">Slow (90%)</th></tr></thead>
     <tbody>

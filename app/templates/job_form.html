@@ -1,24 +1,24 @@
 {% extends "app.html" %}{% block title %}{{ "Edit job" if job else "New job" }}{% endblock %}
 {% block content %}
 {% set af = autofill.filled if autofill else [] %}
-{% macro ai(name) %}{% if name in af %} <span class="chip review" style="height:20px;font-size:11px;margin-left:6px" title="Filled by AI from your text. Check it.">AI</span>{% endif %}{% endmacro %}
-<div class="head rise">
+{% macro ai(name) %}{% if name in af %} <span class="chip review ai" title="Filled by AI from your text. Check it.">AI</span>{% endif %}{% endmacro %}
+<div class="head">
   <div><span class="eyebrow">{{ job.title if job else "Jobs" }}</span><h1>{{ "Edit job" if job else "New job" }}</h1></div>
 </div>
-<form method="post" action="/recruiter/jobs/save" style="max-width:760px">
+<form class="form-col" method="post" action="/recruiter/jobs/save">
 <input type="hidden" name="job_id" value="{{ job.id if job else 0 }}">
 {# Enter in a field submits with the first button in the form: keep that Save job, not Fill the form. #}
-<button type="submit" tabindex="-1" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">Save job</button>
+<button type="submit" tabindex="-1" aria-hidden="true" class="sr">Save job</button>
 
 {% if not job %}
-<div class="card rise" style="--i:0">
+<div class="card">
   <h2>Autofill from text</h2>
   {% if autofill_ok %}
-  <label class="f" style="margin-top:0"><span>Paste a job posting, an email from the hiring manager or your notes</span>
+  <label class="f flush-top"><span>Paste a job posting, an email from the hiring manager or your notes</span>
     <textarea name="source_text" rows="6" placeholder="Paste the text here, then click Fill the form.">{{ source_text }}</textarea>
     <small>AI fills only the fields below that are still empty. It never sets thresholds, toggles or interview difficulty, and nothing is saved until you click Save job. The pasted text is not stored.</small></label>
   {% if autofill %}
-  <p role="status" style="margin:12px 0 0;color:{{ 'var(--ok)' if autofill.state == 'filled' else 'var(--warn)' }}">
+  <p role="status" class="mt-s {{ 'ok-text' if autofill.state == 'filled' else 'warn-text' }}">
     {% if autofill.state == "filled" %}Filled {{ af|length }} field{{ "" if af|length == 1 else "s" }} from your text by AI ({{ autofill.labels|join(", ") }}). Check every field before saving.
     {% elif autofill.state == "nothing_found" %}No new job details were found in the text, or the fields they belong to are already filled.
     {% elif autofill.state == "too_short" %}Paste at least 30 words of the job posting or notes.
@@ -27,7 +27,7 @@
     {% if autofill.truncated %} The text was long, so only the first part was read.{% endif %}
   </p>
   {% endif %}
-  <div style="margin-top:14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+  <div class="btns center">
     <button class="btn" id="fill-btn" formaction="/recruiter/jobs/autofill" formnovalidate>Fill the form</button>
     <span id="fill-status" class="busy" role="status" hidden><i class="spin" aria-hidden="true"></i><span></span></span>
   </div>
@@ -49,22 +49,22 @@
   })();
   </script>
   {% else %}
-  <p style="margin:0;color:var(--mut)">Autofill isn't set up (no AI key). Fill the form by hand.</p>
+  <p class="mut">Autofill isn't set up (no AI key). Fill the form by hand.</p>
   {% endif %}
 </div>
 {% endif %}
 
-<div class="card rise" style="--i:1">
+<div class="card">
   <h2>The role</h2>
-  <label class="f" style="margin-top:0"><span>Title{{ ai("title") }}</span><input name="title" required value="{{ v.title }}"></label>
+  <label class="f flush-top"><span>Title{{ ai("title") }}</span><input name="title" required value="{{ v.title }}"></label>
   <label class="f"><span>Location{{ ai("location") }}</span><input name="location" value="{{ v.location }}"></label>
   <label class="f"><span>Description{{ ai("description") }}</span><textarea name="description" rows="6">{{ v.description }}</textarea></label>
   <label class="check"><input type="checkbox" name="is_open" {{ "checked" if v.is_open }}><span><b>Accepting applications</b> Shows this role on the careers site.</span></label>
 </div>
 
-<div class="card rise" style="--i:2">
+<div class="card">
   <h2>What a match looks like</h2>
-  <label class="f" style="margin-top:0"><span>Required skills{{ ai("required_skills") }}</span><input name="required_skills" value="{{ v.required_skills }}"><small>Comma separated. Worth 50 of 100 points. Matched by meaning, including the skill's components.</small></label>
+  <label class="f flush-top"><span>Required skills{{ ai("required_skills") }}</span><input name="required_skills" value="{{ v.required_skills }}"><small>Comma separated. Worth 50 of 100 points. Matched by meaning, including the skill's components.</small></label>
   <label class="f"><span>Nice-to-have skills{{ ai("nice_skills") }}</span><input name="nice_skills" value="{{ v.nice_skills }}"><small>Worth 10 points.</small></label>
   <div class="row">
     <label class="f"><span>Minimum years of experience{{ ai("min_years") }}</span><input type="number" step="0.5" min="0" name="min_years" value="{{ v.min_years }}"></label>
@@ -73,14 +73,14 @@
     </select></label>
   </div>
   <label class="f"><span>Must-have keywords{{ ai("knockouts") }}</span><input name="knockouts" value="{{ v.knockouts }}"><small>Matched by meaning. A resume missing any of these is flagged for review, for a person to confirm. Example: work permit.</small></label>
-  {% if skill_error %}<div class="notice err" style="margin-top:16px"><b>Not saved.</b> {{ skill_error }}</div>{% endif %}
+  {% if skill_error %}<div class="notice err mt" role="alert"><b>Not saved.</b> {{ skill_error }}</div>{% endif %}
   {% if skill_panel %}
-  <div class="skill-panel" style="margin-top:16px">
-    <h3 style="margin:0 0 6px;font-size:14px">Skills as matched</h3>
-    <p class="mut" style="margin:0 0 10px;font-size:13px">Each skill is matched by meaning against resumes. A skill family also counts through the single skills in it. Check the names below; your changes go into the shared skill library when you click Save job. To remove a skill from this job, take it out of the field above. To merge skills, use the <a href="/recruiter/skills" target="_blank" rel="noopener">skill library</a> (opens in a new tab, so this form is kept).</p>
+  <div class="skill-panel mt">
+    <h3 class="sub-h">Skills as matched</h3>
+    <p class="mut small">Each skill is matched by meaning against resumes. A skill family also counts through the single skills in it. Check the names below; your changes go into the shared skill library when you click Save job. To remove a skill from this job, take it out of the field above. To merge skills, use the <a href="/recruiter/skills" target="_blank" rel="noopener">skill library</a> (opens in a new tab, so this form is kept).</p>
     {% for c in skill_panel %}
-    <div class="skill-row" style="border-top:1px solid var(--line, #e5e5e5);padding:10px 0">
-      <div style="font-size:13.5px"><b>{{ c.name }}</b> <span class="mut mono" style="font-size:12px">{{ c.key }}</span> <span class="mut">({{ c.kind }}{% if c.proposed %}, new: added to the library when you save{% elif c.new %}, new: check it{% elif not c.in_library %}, not in the library: matched as written{% endif %})</span></div>
+    <div class="skill-row">
+      <div><b>{{ c.name }}</b> <span class="mut small">{{ c.key }}</span> <span class="mut">({{ c.kind }}{% if c.proposed %}, new: added to the library when you save{% elif c.new %}, new: check it{% elif not c.in_library %}, not in the library: matched as written{% endif %})</span></div>
       {% if c.in_library or c.proposed %}
       <input type="hidden" name="sk_key" value="{{ c.key }}">
       <input type="hidden" name="sk_orig_name" value="{{ c.orig_name }}">
@@ -88,13 +88,13 @@
       <input type="hidden" name="sk_proposed" value="{{ '1' if c.proposed else '0' }}">
       <input type="hidden" name="sk_alts" value="{{ (c.alt_names or [])|join(', ') }}">
       <div class="row">
-        <label class="f" style="margin-top:6px"><span>Display name</span><input name="sk_name" value="{{ c.name }}"></label>
-        <label class="f" style="margin-top:6px"><span>Skills in this family</span><input name="sk_components" value="{{ (c.components or [])|join(', ') }}"><small>Comma separated single skills. Leave empty for one skill.</small></label>
+        <label class="f"><span>Display name</span><input name="sk_name" value="{{ c.name }}"></label>
+        <label class="f"><span>Skills in this family</span><input name="sk_components" value="{{ (c.components or [])|join(', ') }}"><small>Comma separated single skills. Leave empty for one skill.</small></label>
       </div>
       {% endif %}
       {% if c.counted_without %}
-      <p class="mut" style="margin:6px 0 0;font-size:13px">{% if c.dropped %}Not scored on its own: all its skills are listed separately.{% else %}Counted without {{ c.counted_without|join(", ") }}, which {{ "is" if c.counted_without|length == 1 else "are" }} listed separately.{% endif %}</p>
-      <label class="check" style="margin-top:4px"><input type="checkbox" name="whole_skills" value="{{ c.key }}" {{ "checked" if c.whole }}><span>Count all its skills anyway</span></label>
+      <p class="mut small mt-s">{% if c.dropped %}Not scored on its own: all its skills are listed separately.{% else %}Counted without {{ c.counted_without|join(", ") }}, which {{ "is" if c.counted_without|length == 1 else "are" }} listed separately.{% endif %}</p>
+      <label class="check"><input type="checkbox" name="whole_skills" value="{{ c.key }}" {{ "checked" if c.whole }}><span>Count all its skills anyway</span></label>
       {% endif %}
     </div>
     {% endfor %}
@@ -102,24 +102,24 @@
   {% endif %}
 </div>
 
-<div class="card rise" style="--i:3">
+<div class="card">
   <h2>Sorting thresholds</h2>
   <div class="row">
-    <label class="f" style="margin-top:0"><span>Suggest shortlist at or above</span><input type="number" min="0" max="100" name="shortlist_threshold" value="{{ v.shortlist_threshold }}"></label>
-    <label class="f" style="margin-top:0"><span>Suggest reject below</span><input type="number" min="0" max="100" name="reject_threshold" value="{{ v.reject_threshold }}"></label>
+    <label class="f flush-top"><span>Suggest shortlist at or above</span><input type="number" min="0" max="100" name="shortlist_threshold" value="{{ v.shortlist_threshold }}"></label>
+    <label class="f flush-top"><span>Suggest reject below</span><input type="number" min="0" max="100" name="reject_threshold" value="{{ v.reject_threshold }}"></label>
   </div>
   <label class="check"><input type="checkbox" name="auto_shortlist" {{ "checked" if v.auto_shortlist }}><span><b>Shortlist automatically</b> Candidates at or above the shortlist threshold with no missed knockout and no screening finding are shortlisted for you. You can confirm or overturn each one.</span></label>
   <label class="check"><input type="checkbox" name="use_llm" {{ "checked" if v.use_llm }}><span><b>Add Claude scoring</b> Averages with the rule score and costs tokens per resume.{{ "" if llm_ok else " No API key is set, so this has no effect yet." }}</span></label>
 </div>
 
-<div class="card rise" style="--i:4">
+<div class="card">
   <h2>AI interview</h2>
-  <label class="f" style="margin-top:0"><span>Interview difficulty</span><select name="interview_difficulty">
+  <label class="f flush-top"><span>Interview difficulty</span><select name="interview_difficulty">
     {% for d in difficulties %}<option value="{{ d }}" {{ "selected" if d == v.interview_difficulty }}>{{ d|title }}</option>{% endfor %}</select>
     <small>Every AI interview for this job uses this level, so all candidates are held to the same bar. Interviews already created keep their level.</small></label>
 </div>
 
-<div class="rise" style="--i:5;display:flex;gap:10px;margin-top:20px">
+<div class="btns mt">
   <button class="btn primary">Save job</button>
   <a class="btn ghost" href="{{ '/recruiter/jobs/' ~ job.id if job else '/recruiter' }}">Cancel</a>
 </div>

@@ -1,36 +1,36 @@
 {% extends "app.html" %}{% block title %}Skill library{% endblock %}
 {% block content %}
-<div class="head rise"><div><span class="eyebrow">Matching</span><h1>Skill library</h1>
-  <p class="mut" style="margin-top:6px;font-size:14px">Every job skill is one of these: a single skill, or a family made of single skills. Resumes are matched by meaning. Started from ESCO (European Skills, Competences, Qualifications and Occupations), grown by your jobs.</p></div></div>
-{% if cleanup_count %}<div class="notice rise" style="margin-bottom:18px"><a href="/recruiter/skills/cleanup">Library clean-up ({{ cleanup_count }} to review)</a></div>{% endif %}
-{% if notice %}<div class="notice ok rise" style="margin-bottom:18px">{{ notice }}</div>{% endif %}
-<form class="card rise" method="get" action="/recruiter/skills" style="--i:1;display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:18px">
-  <label class="f" style="margin:0;flex:1;min-width:220px"><span>Search</span><input name="q" value="{{ q }}" placeholder="Skill or alternative name"></label>
-  <label class="check" style="margin:0"><input type="checkbox" name="new" value="1" {{ "checked" if only_new }}><span>Only new, not reviewed</span></label>
+<div class="head"><div><span class="eyebrow">Matching</span><h1>Skill library</h1>
+  <p class="mut mt-s">Every job skill is one of these: a single skill, or a family made of single skills. Resumes are matched by meaning. Started from ESCO (European Skills, Competences, Qualifications and Occupations), grown by your jobs.</p></div></div>
+{% if cleanup_count %}<div class="notice mb"><a href="/recruiter/skills/cleanup">Library clean-up ({{ cleanup_count }} to review)</a></div>{% endif %}
+{% if notice %}<div class="notice ok mb" role="status">{{ notice }}</div>{% endif %}
+<form class="card bar-form mb" method="get" action="/recruiter/skills">
+  <label class="f grow"><span>Search</span><input name="q" value="{{ q }}" placeholder="Skill or alternative name"></label>
+  <label class="check"><input type="checkbox" name="new" value="1" {{ "checked" if only_new }}><span>Only new, not reviewed</span></label>
   <button class="btn">Show</button>
 </form>
-<div class="card rise" style="--i:2;margin-bottom:18px">
-  <h2 style="margin-top:0">Merge two skills</h2>
-  <form method="post" action="/recruiter/skills/merge" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
-    <label class="f" style="margin:0"><span>Keep</span><input name="keep" placeholder="key to keep"></label>
-    <label class="f" style="margin:0"><span>Merge into it</span><input name="remove" placeholder="key to remove"></label>
+<div class="card mb">
+  <h2>Merge two skills</h2>
+  <form class="bar-form" method="post" action="/recruiter/skills/merge">
+    <label class="f"><span>Keep</span><input name="keep" placeholder="key to keep"></label>
+    <label class="f"><span>Merge into it</span><input name="remove" placeholder="key to remove"></label>
     <button class="btn">Merge</button>
   </form>
-  <p class="mut" style="font-size:12.5px;margin-bottom:0">Jobs using the removed skill are switched to the kept one. Its names become alternative names.</p>
+  <p class="mut small mt-s">Jobs using the removed skill are switched to the kept one. Its names become alternative names.</p>
 </div>
 {% for c in skills %}
-<form class="card rise" method="post" action="/recruiter/skills/save" style="--i:3;margin-bottom:12px">
+<form class="card mb" method="post" action="/recruiter/skills/save">
   <input type="hidden" name="key" value="{{ c.key }}">
-  <div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap">
-    <h3 style="margin:0">{{ c.name }} <span class="mut mono" style="font-size:12px">{{ c.key }}</span></h3>
-    <span class="mut" style="font-size:12.5px">{{ {"seed":"From the starting library","job":"Added by a job","recruiter":"Added by a recruiter"}[c.source] or c.source }}{% if not c.reviewed %} · <b>new, check it</b>{% endif %}{% if c.esco_uri %} · <a href="{{ c.esco_uri }}" target="_blank" rel="noopener">ESCO</a>{% endif %}</span>
+  <div class="split-line">
+    <h3>{{ c.name }} <span class="mut small">{{ c.key }}</span></h3>
+    <span class="mut small">{{ {"seed":"From the starting library","job":"Added by a job","recruiter":"Added by a recruiter"}[c.source] or c.source }}{% if not c.reviewed %} · <b>new, check it</b>{% endif %}{% if c.esco_uri %} · <a href="{{ c.esco_uri }}" target="_blank" rel="noopener">ESCO</a>{% endif %}</span>
   </div>
-  <div class="row" style="margin-top:10px">
+  <div class="row mt-s">
     <label class="f"><span>Display name</span><input name="name" value="{{ c.name }}"></label>
     <label class="f"><span>Also written as</span><input name="alt_names" value="{{ (c.alt_names or [])|join(', ') }}"></label>
   </div>
   <label class="f"><span>Skills in this family</span><input name="components" value="{{ (c.components or [])|join(', ') }}"><small>Single skills only; a skill that has its own list cannot be put here. Leave empty for a single skill.</small></label>
-  <div style="display:flex;gap:10px">
+  <div class="btns">
     <button class="btn">Save{% if not c.reviewed %} and mark reviewed{% endif %}</button>
     <button class="btn ghost" formaction="/recruiter/skills/remove">Remove</button>
   </div>
