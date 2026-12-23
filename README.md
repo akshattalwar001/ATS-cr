@@ -76,10 +76,7 @@ This creates 3 example jobs and about 45 fake candidates so you have something t
 python seed.py
 ```
 
-It also creates a recruiter login for you:
-
-- Email: recruiter@example.com
-- Password: recruiter123
+It deletes any existing jobs and candidates first. Recruiter logins and the audit trail are kept. If there is no login yet, it creates recruiter@example.com with a random password and prints it once, so note it down.
 
 If you would rather start empty and make your own login instead, skip this step and run:
 
@@ -173,16 +170,20 @@ python -m app.email_intake send-test you@yourcompany.com
 
 ## Resume integrity screening
 
-After a resume is scored, the app checks it for problems that can be shown as facts:
+After a resume is scored, the app checks it for problems that can be shown as facts.
 
-- roles that overlap in time, or job titles that go backwards or jump too far;
-- more years of experience with a tool than the tool has existed, or more total years than the dates cover;
+**Serious findings:**
+
+- more years of experience with a tool than the tool has existed;
 - text hidden in the file (white, tiny or off-page) that a person cannot see;
-- work history copied from another person's application, or a phone number or email shared by different people.
+- wording nearly identical to another person's application;
+- one email address used under different names.
 
-If any one of these is found, the application is **rejected automatically**. Nothing is emailed yet. The rejection appears on the dashboard under "automated rejections awaiting confirmation". A recruiter opens the candidate, reads the findings under "Items to verify", and then either **confirms** (the candidate is emailed a notice that says automated screening was used and how to ask for review) or **overturns** it (the application goes back to undecided, on hold or shortlisted, and screening will not reject it again).
+**Notes to check**, which never reject anyone: job titles that go backwards or jump far, more total years than the dates cover, and a phone number shared by different people.
 
-An AI plausibility review may add notes about claims worth asking about. These are prompts for a person and never reject anyone. Documents with almost no readable text are never rejected automatically.
+Each job has a **Reject automatically** box on the job form. It is off unless you tick it, and then every finding is only shown to you and you decide. When it is on, an application with a serious finding is **rejected automatically**. Nothing is emailed yet. The rejection appears on the dashboard under "automated rejections awaiting confirmation". A recruiter opens the candidate, reads the findings under "Items to verify", and then either **confirms** (the candidate is emailed a notice that says automated screening was used and how to ask for review) or **overturns** it (the application goes back to undecided, on hold or shortlisted, and screening will not reject it again).
+
+An AI plausibility review may add notes about claims worth asking about. These are prompts for a person and never reject anyone. Documents with almost no readable text are never rejected automatically, unless they contain hidden text.
 
 ## Automatic shortlisting and the Shortlisted tab
 
@@ -200,7 +201,8 @@ All of these go in your `.env` file. They are all optional.
 - `ANTHROPIC_API_KEY`: turns on every AI feature (Claude): the AI review, job form autofill, AI notes, the optional "Add Claude scoring" toggle on a job, and AI interviews. Without it those are skipped.
 - `ATS_CLAUDE_FAST_MODEL` and `ATS_CLAUDE_STRONG_MODEL`: which Claude models to use. Defaults to `claude-haiku-5-5` for quick steps and `claude-sonnet-5-6` for interview questions and grading. `ATS_MODEL_<STEP>` overrides one step (for example `ATS_MODEL_REVIEW`).
 - `ATS_RESUME_ON_STARTUP`: set to `0` to stop unfinished application processing from resuming automatically when the app starts. Recruiters can still click "Resume processing" on the candidate page.
-- `SECRET_KEY`: a random string used to keep login sessions secure. Set a real one before going live.
+- `SECRET_KEY`: a random string used to keep login sessions secure. At least 32 random characters. When `PUBLIC_BASE_URL` is a real address the app will not start without one; on your own computer a random one is made for you in `.session_key`.
+- `ATS_DEMO_MODE`: `1` shows a "Reset to demo data" button that deletes all jobs and candidates. Never set it where real candidates are stored.
 - `COMPANY_NAME`: the name shown around the site. Defaults to `Cloud Reboot`.
 - `DATABASE_URL`: where data is stored. Defaults to a local file called `ats.db`.
 - `UPLOAD_DIR`: the folder where uploaded resumes are saved. Defaults to `uploads`.

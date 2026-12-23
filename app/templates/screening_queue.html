@@ -2,15 +2,15 @@
 {% block content %}
 <div class="head">
   <div><span class="eyebrow"><a class="lnk" href="/recruiter">&larr; Jobs</a></span><h1>Automated rejections awaiting confirmation</h1>
-  <p class="mut mt-s">Resume screening rejected these applications. The rejection has taken effect, but the candidate is only told once you confirm it. You can overturn any of them.</p></div>
+  <p class="mut mt-s">Resume screening rejected these applications because of a serious finding. The rejection has taken effect, but the candidate is only told once you confirm it. You can overturn any of them.</p></div>
 </div>
 <div class="card">
   {% for a in rows %}
-  {% set facts = a.findings|selectattr("factual")|list %}
+  {% set facts = a.findings|selectattr("serious")|list %}
   <a class="iv-mini" href="/recruiter/applications/{{ a.id }}">
     <span>{{ a.candidate.name }} · {{ a.job.title }}
       <small class="dim mono">{{ facts|map(attribute="kind")|unique|map("replace", "_", " ")|join(", ") }}{% if a.auto_rejected_at %} · {{ a.auto_rejected_at.strftime("%d %b %Y, %H:%M") }}{% endif %}</small></span>
-    <span class="chip reject">{{ facts|length }} finding{{ "s" if facts|length != 1 }}</span>
+    <span class="chip reject">{{ facts|length }} serious finding{{ "s" if facts|length != 1 }}</span>
   </a>
   {% else %}<p class="mut">Nothing is waiting for confirmation.</p>{% endfor %}
 </div>

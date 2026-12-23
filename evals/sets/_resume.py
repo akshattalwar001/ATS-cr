@@ -4,7 +4,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 JOB_DEFAULTS = {"knockouts": [], "shortlist_threshold": 70.0, "reject_threshold": 35.0, "use_llm": False,
-                "auto_shortlist": True, "location": "Remote", "is_open": True, "interview_difficulty": "medium"}
+                "auto_shortlist": True, "auto_reject": True, "location": "Remote", "is_open": True, "interview_difficulty": "medium"}
 
 
 def job_ns(job: dict) -> SimpleNamespace:

@@ -1,9 +1,10 @@
 """Resume integrity screening, run right after scoring.
 
 Five factual checks (timeline, skill history, hidden text, duplicates, shared contact) and one
-AI plausibility note. Any factual finding rejects the application automatically; the rejection
-is marked as automated, audited, and a recruiter can confirm or overturn it. Plausibility notes
-never reject. See specs/001-resume-integrity-screening.
+AI plausibility note. A serious finding (`base.is_serious`) rejects the application automatically
+when its job has `auto_reject` on; the rejection is marked as automated, audited, and a recruiter can
+confirm or overturn it. Every other finding is a note to check and never rejects.
+See specs/001-resume-integrity-screening and specs/016-fair-auto-rejection.
 """
 from datetime import date, datetime, timezone
 
@@ -18,19 +19,36 @@ def _audit(db, action, app_id, detail=""):
     db.add(AuditLog(actor="screening", action=action, application_id=app_id, detail=detail))
 
 
-def apply_rejection_rule(db, app: Application, factual_kinds: list, word_count: int, min_words: int,
+NO_BASIS = "no serious findings remain"
+SETTING_OFF = "automatic rejection is off for this job"
+
+
+def allows_rejection(app: Application) -> bool:
+    """The setting of the job this application belongs to (specs/016 FR-005 to FR-007)."""
+    return bool(app.job and app.job.auto_reject)
+
+
+def is_waiting(app: Application) -> bool:
+    """Rejected by screening, and no person has confirmed, overturned or decided it."""
+    return (app.decision_source == "screening" and app.rejection_state == "awaiting_confirmation"
+            and not app.decided_by_human)
+
+
+def apply_rejection_rule(db, app: Application, serious_kinds: list, word_count: int, min_words: int,
                          details: str = "") -> bool:
     """Reject `app` automatically when the rule allows it. Returns True if it did (or already was)."""
     if app.decided_by_human or app.screening_locked:
         return False
     # Near-empty text usually means extraction failed, so it goes to a person, never to reject. The one
     # exception is hidden text: a file that is nearly all hidden keywords is the evasion, not a failure.
-    if word_count < min_words and "hidden_text" not in factual_kinds:
+    if word_count < min_words and "hidden_text" not in serious_kinds:
         return False
-    if not factual_kinds:
+    if not serious_kinds:
         return False
     if app.decision_source == "screening" and app.rejection_state in ("awaiting_confirmation", "confirmed"):
         return True  # already rejected by an earlier run
+    if not allows_rejection(app):
+        return False
     if app.shortlist_state == "auto":  # rejection wins over an unconfirmed automatic shortlist
         app.shortlist_state = "withdrawn"
         _audit(db, "shortlist_withdrawn", app.id, "rejected by integrity screening")
@@ -40,17 +58,16 @@ def apply_rejection_rule(db, app: Application, factual_kinds: list, word_count: 
     app.rejection_state = "awaiting_confirmation"
     app.auto_rejected_at = datetime.now(timezone.utc)
     _audit(db, "screening_rejected", app.id,
-           ("findings=" + ",".join(sorted(set(factual_kinds)))
+           ("findings=" + ",".join(sorted(set(serious_kinds)))
             + ((" | " + details) if details else ""))[:500])
     return True
 
 
-def _withdraw_if_basis_gone(db, app: Application):
-    """A rescore removed every factual finding behind a still-unconfirmed automated rejection."""
-    if app.decision_source == "screening" and app.rejection_state == "awaiting_confirmation":
-        app.status, app.decision_source, app.rejection_state = "new", "", ""
-        app.auto_rejected_at = None
-        _audit(db, "screening_rejection_withdrawn", app.id, "no factual findings remain")
+def withdraw(db, app: Application, reason: str) -> None:
+    """Return a waiting rejection to undecided. The caller checks `is_waiting` and sets the suggestion."""
+    app.status, app.decision_source, app.rejection_state = "new", "", ""
+    app.auto_rejected_at = None
+    _audit(db, "screening_rejection_withdrawn", app.id, reason)
 
 
 def _store(db, app: Application, findings: list) -> list:
@@ -83,8 +100,9 @@ def _mirror(db, app: Application, f: Finding, min_words: int):
         other.findings.append(ScreeningFinding(
             kind=mirror.kind, factual=True, summary=mirror.summary, evidence=mirror.evidence,
             fingerprint=fp, related_application_id=app.id))
-    kinds = [r.kind for r in other.findings if r.factual]
-    apply_rejection_rule(db, other, kinds, len((other.resume_text or "").split()), min_words, mirror.summary)
+    kinds = [r.kind for r in other.findings if r.serious]
+    details = "; ".join(f"{r.kind}: {r.summary}" for r in other.findings if r.serious)
+    apply_rejection_rule(db, other, kinds, len((other.resume_text or "").split()), min_words, details)
 
 
 def _record(app: Application, key: str, status: str, flagged: int = 0, reason: str = "") -> None:
@@ -209,22 +227,24 @@ def store_and_decide(db, app: Application, findings: list, status: str, text: st
     word_count = len(text.split())
     if word_count < min_words:
         status = "skipped"
-    details = "; ".join(f"{f.kind}: {f.summary}" for f in findings if f.factual)
+    details = "; ".join(f"{f.kind}: {f.summary}" for f in findings if f.serious)
 
     _store(db, app, findings)
     for f in findings:
         if f.kind in ("duplicate", "shared_contact") and f.related_application_id:
             _mirror(db, app, f, min_words)
 
-    factual_kinds = [f.kind for f in findings if f.factual]
-    rejected = apply_rejection_rule(db, app, factual_kinds, word_count, min_words, details)
-    if not factual_kinds and not rejected:
-        _withdraw_if_basis_gone(db, app)
+    serious_kinds = [f.kind for f in findings if f.serious]
+    if is_waiting(app) and not (serious_kinds and allows_rejection(app)):
+        withdraw(db, app, SETTING_OFF if serious_kinds else NO_BASIS)      # specs/016 FR-009
+        rejected = False
+    else:
+        rejected = apply_rejection_rule(db, app, serious_kinds, word_count, min_words, details)
 
     app.screened_at = datetime.now(timezone.utc)
     app.screening_status = status
     _audit(db, "screening_run", app.id,
-           f"status={status} findings={len(findings)} factual={len(factual_kinds)}")
+           f"status={status} findings={len(findings)} serious={len(serious_kinds)}")
     return ScreeningResult(findings=findings, rejected=rejected, status=status)
 
 
@@ -244,15 +264,16 @@ def checks_summary(app: Application) -> dict:
     stored = app.screening_checks or {}
     live: dict[str, list[int]] = {}
     for f in app.findings:
-        c = live.setdefault(check_for_kind(f.kind), [0, 0])
+        c = live.setdefault(check_for_kind(f.kind), [0, 0, 0])
         c[0] += 1
+        c[2] += f.serious
         if f.state == "open":
             c[1] += 1
     screened = app.screened_at is not None
     rows = []
     for key in CHECK_ORDER:
         meta, rec = CHECKS[key], stored.get(key)
-        flagged, open_ = live.get(key, [0, 0])
+        flagged, open_, serious = live.get(key, [0, 0, 0])
         reason = ""
         ran_at = ""
         if rec:
@@ -266,7 +287,7 @@ def checks_summary(app: Application) -> dict:
         else:
             status = "flagged" if flagged else "not_recorded"
         rows.append({"key": key, "label": meta["label"], "explain": meta["explain"], "factual": meta["factual"],
-                     "status": status, "status_label": CHECK_STATUS_LABELS[status], "flagged": flagged,
+                     "status": status, "status_label": CHECK_STATUS_LABELS[status], "flagged": flagged, "serious": serious,
                      "open": open_, "reason": reason, "ran_at": ran_at})
     open_total = sum(r["open"] for r in rows)
     if app.decision_source == "screening" and app.rejection_state in ("awaiting_confirmation", "confirmed"):

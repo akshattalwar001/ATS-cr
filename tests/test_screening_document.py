@@ -72,7 +72,8 @@ def test_unsupported_type_still_raises(tmp_path):
 
 def _score(path, title):
     with SessionLocal() as db:
-        job = Job(title=title, required_skills=["python", "kubernetes", "docker"], nice_skills=["terraform"], min_years=1)
+        job = Job(title=title, required_skills=["python", "kubernetes", "docker"], nice_skills=["terraform"], min_years=1,
+                  auto_reject=True)
         cand = Candidate(name="Dana Doc", email=f"{title.replace(' ', '')}@example.com", consent=True)
         db.add_all([job, cand])
         db.flush()

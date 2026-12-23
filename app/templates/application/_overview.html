@@ -38,7 +38,7 @@
       {% if summary.outcome == "items_to_verify" %}<span class="mut">{{ summary.open_total }} open item{{ "s" if summary.open_total != 1 }}</span>{% endif %}</div>
     {% if a.screening_status == "partial" %}<div class="notice mt-s">One check could not run. The checks that ran are shown below; the others say why.</div>{% endif %}
     {% if a.screening_status == "error" %}<div class="notice err mt-s">Screening stopped early for this application. Scoring is unaffected.</div>{% endif %}
-    {% if a.screening_status == "skipped" %}<div class="notice mt-s">Very little text was extracted, so this application is never rejected automatically. It needs a person.</div>{% endif %}
+    {% if a.screening_status == "skipped" %}<div class="notice mt-s">Very little text was extracted, so it is not rejected automatically unless hidden text is found. It needs a person.</div>{% endif %}
     <ul class="sc-lines">
       {% for r in summary.rows %}
       <li><a href="/recruiter/applications/{{ a.id }}?tab={{ r.key }}">

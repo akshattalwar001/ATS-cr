@@ -1,10 +1,16 @@
-"""Seed demo data: recruiter login, 3 jobs, ~45 fake resumes. Usage: python seed.py"""
+"""Seed demo data: 3 jobs, ~45 fake resumes. Usage: python seed.py
+
+Deletes every job, candidate and uploaded resume first. Recruiter logins and the audit trail are always kept. When no
+login exists yet, one is created with a random password that is printed once.
+"""
 import random
+import secrets
 import shutil
-from pathlib import Path
+
+from sqlalchemy import func, select, text as sql_text
 
 from app.db import Base, engine, SessionLocal
-from app.models import Recruiter, Job, Candidate, Application
+from app.models import Recruiter, Job, Candidate, Application, AuditLog
 from app.main import hash_pw, UPLOAD_DIR
 from app.pipeline import process_application
 
@@ -74,14 +80,34 @@ def write_file(text, kind, stem):
     return path
 
 
-def main():
-    Base.metadata.drop_all(engine)
+KEEP = {"recruiters", "audit_log"}
+
+
+def _reset_tables() -> int:
+    """Empty every table except KEEP. Returns the first application id to use: ids are never reused, so kept audit
+    entries can't appear on a new candidate's page."""
+    with SessionLocal() as db:
+        first = max(db.scalar(select(func.max(AuditLog.application_id))) or 0,
+                    db.scalar(select(func.max(Application.id))) or 0) + 1
+    Base.metadata.drop_all(engine, tables=[t for t in Base.metadata.sorted_tables if t.name not in KEEP])
     Base.metadata.create_all(engine)
+    if engine.dialect.name == "postgresql":
+        with engine.begin() as conn:
+            conn.execute(sql_text(f"ALTER SEQUENCE applications_id_seq RESTART WITH {int(first)}"))
+    return first
+
+
+def main():
+    first_id = _reset_tables()
     if UPLOAD_DIR.exists():
         shutil.rmtree(UPLOAD_DIR)
     UPLOAD_DIR.mkdir()
     db = SessionLocal()
-    db.add(Recruiter(email="recruiter@example.com", password_hash=hash_pw("recruiter123")))
+    login = ""
+    if not db.scalar(select(func.count()).select_from(Recruiter)):
+        password = secrets.token_urlsafe(12)
+        db.add(Recruiter(email="recruiter@example.com", password_hash=hash_pw(password)))
+        login = f"Recruiter login created: recruiter@example.com / {password}  (shown once)"
     jobs = [Job(**j) for j in JOBS]
     db.add_all(jobs)
     db.commit()
@@ -110,6 +136,8 @@ def main():
             db.add(cand)
             db.flush()
             app = Application(job_id=job.id, candidate_id=cand.id, resume_path=str(path))
+            if not ids and engine.dialect.name != "postgresql":
+                app.id = first_id        # later ids follow on from this one
             db.add(app)
             db.flush()
             ids.append(app.id)
@@ -145,7 +173,8 @@ def main():
     for aid in ids:
         process_application(aid)
     print(f"Seeded {len(jobs)} jobs and {len(ids)} applications.")
-    print("Recruiter login: recruiter@example.com / recruiter123")
+    if login:
+        print(login)
 
 
 if __name__ == "__main__":

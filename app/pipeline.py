@@ -228,6 +228,38 @@ def fairness_rescore() -> int:
     return total
 
 
+REJECT_RULE_DONE = "auto_reject_correction"
+
+
+def correct_unfair_rejections() -> int:
+    """specs/016 FR-013, FR-014: once, return waiting screening rejections with no serious finding to undecided.
+
+    Uses stored findings and the stored score only: no AI, no email, no shortlisting. Everything, with the "done" mark,
+    is one transaction, so a stopped run changes nothing and is repeated at the next start. Never raises."""
+    from sqlalchemy import select
+    from . import screening
+    from .scoring import decide
+    try:
+        with SessionLocal() as db:
+            if db.scalar(select(AuditLog.id).where(AuditLog.action == REJECT_RULE_DONE)):
+                return 0
+            n = 0
+            for app in db.scalars(select(Application).where(Application.rejection_state == "awaiting_confirmation")):
+                if not screening.is_waiting(app) or any(f.serious for f in app.findings):
+                    continue
+                screening.withdraw(db, app, "rule change: only notes to check")
+                too_short = len((app.resume_text or "").split()) < MIN_WORDS
+                app.auto_status = ("review" if app.score is None or too_short
+                                   else decide(app.score, bool(app.knocked_out), app.job))
+                n += 1
+            db.add(AuditLog(actor="system", action=REJECT_RULE_DONE, detail=f"{n} rejections withdrawn"))
+            db.commit()
+            return n
+    except Exception:
+        log.exception("could not correct past automatic rejections; it is retried at the next start")
+        return 0
+
+
 def is_unfinished(app: Application) -> bool:
     """True when the candidate page should offer Resume processing."""
     return app.processing_state == "running" and not orchestration.is_active(app.id)

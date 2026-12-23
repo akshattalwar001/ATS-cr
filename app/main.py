@@ -22,6 +22,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from . import ai_calls, brand, phoenix_ui, tracing
 from .db import Base, engine, get_db
 from .models import Recruiter, Job, Candidate, Application, AuditLog, ProcessingRun, ScreeningFinding, CompositeSkill
+from .session_key import session_key
 from .web import BASE, NeedLogin, audit, current_user, templates
 from .interview.routes import router as interview_router
 from .interview.engine import DIFFICULTIES
@@ -56,6 +57,8 @@ def _startup_processing() -> None:
         with SessionLocal() as db:
             if skill_library.seed_if_empty(db):
                 db.commit()
+        from .pipeline import correct_unfair_rejections
+        correct_unfair_rejections()         # specs/016: once, before any unfinished run resumes
         old = [n for n in _REMOVED_SETTINGS if os.getenv(n)]
         if old:
             log.warning("These settings are no longer used (AI now runs on Claude): %s", ", ".join(old))
@@ -86,7 +89,7 @@ async def _lifespan(_app):
 
 
 app = FastAPI(title="ATS", docs_url=None, redoc_url=None, openapi_url=None, lifespan=_lifespan)
-app.add_middleware(SessionMiddleware, secret_key=os.getenv("SECRET_KEY", "dev-only-change-me"))
+app.add_middleware(SessionMiddleware, secret_key=session_key())
 app.mount("/static", StaticFiles(directory=str(BASE / "static")), name="static")
 SVG_HEADERS = {"Cache-Control": "public, max-age=3600"}
 
@@ -117,7 +120,9 @@ Base.metadata.create_all(engine)
 def _ensure_schema():
     """Add columns introduced after a DB was first created. No-op on fresh DBs."""
     from sqlalchemy import text
-    for ddl in ["ALTER TABLE jobs ADD COLUMN auto_shortlist BOOLEAN DEFAULT 1",
+    for ddl in ["ALTER TABLE recruiters ADD COLUMN session_version INTEGER DEFAULT 0",
+                "ALTER TABLE jobs ADD COLUMN auto_shortlist BOOLEAN DEFAULT 1",
+                "ALTER TABLE jobs ADD COLUMN auto_reject BOOLEAN DEFAULT FALSE",
                 "ALTER TABLE jobs ADD COLUMN whole_skills JSON",
                 "ALTER TABLE applications ADD COLUMN shortlist_state VARCHAR(12) DEFAULT ''",
                 "ALTER TABLE applications ADD COLUMN auto_shortlisted_at TIMESTAMP",
@@ -313,6 +318,7 @@ def login(request: Request, db: Session = Depends(get_db), email: str = Form(...
     if not r or not check_pw(password, r.password_hash):
         return templates.TemplateResponse(request, "login.html", {"error": "Invalid credentials"}, status_code=401)
     request.session["user"] = r.email
+    request.session["v"] = r.session_version or 0
     return RedirectResponse("/recruiter", status_code=303)
 
 
@@ -472,7 +478,7 @@ def dashboard(request: Request, q: str = "", fetched: str = "", fetch_error: str
                          key=lambda a: (a.score is None, -(a.score or 0)))
     return templates.TemplateResponse(request, "dashboard.html",
                                       {"jobs": jobs, "stats": stats, "user": user,
-                                       "llm_ok": llm_available(), "q": query, "results": results,
+                                       "llm_ok": llm_available(), "demo_mode": demo_mode(), "q": query, "results": results,
                                        "fetched": fetched,
                                        "open_jobs": [j for j in jobs if j.is_open],
                                        "fetch_error": FETCH_ERRORS.get(fetch_error, ""),
@@ -486,6 +492,11 @@ def dashboard(request: Request, q: str = "", fetched: str = "", fetch_error: str
                                            Application.shortlist_state == "auto", Application.status == "shortlisted"))})
 
 
+def demo_mode() -> bool:
+    """ATS_DEMO_MODE=1 turns on "Reset to demo data". Never set it where real candidates are stored."""
+    return os.getenv("ATS_DEMO_MODE", "0") == "1"
+
+
 def _run_seed():
     # Imported lazily: seed.py imports this module, so a top-level import would be circular.
     import seed
@@ -493,10 +504,16 @@ def _run_seed():
 
 
 @app.post("/recruiter/seed-demo")
-def seed_demo(bg: BackgroundTasks, user: str = Depends(current_user), confirm: str = Form("")):
-    """Reset the database to the demo data from seed.py. Wipes everything, so it needs explicit confirmation."""
+def seed_demo(bg: BackgroundTasks, db: Session = Depends(get_db), user: str = Depends(current_user),
+              confirm: str = Form("")):
+    """Load the demo data from seed.py, replacing all jobs and candidates. Exists only with ATS_DEMO_MODE=1 and needs
+    explicit confirmation. Recruiter logins and the audit trail are kept."""
+    if not demo_mode():
+        raise HTTPException(404)
     if confirm != "RESET":
         raise HTTPException(400, "Type RESET to confirm")
+    audit(db, user, "demo_reset")
+    db.commit()
     bg.add_task(_run_seed)
     return RedirectResponse("/recruiter?seeding=1", status_code=303)
 
@@ -510,11 +527,13 @@ def _job_form_values(job: Job | None = None) -> dict:
                 "min_years": f"{job.min_years or 0:g}", "education_level": job.education_level or "",
                 "shortlist_threshold": f"{job.shortlist_threshold:g}", "reject_threshold": f"{job.reject_threshold:g}",
                 "auto_shortlist": job.auto_shortlist is None or bool(job.auto_shortlist), "use_llm": bool(job.use_llm),
+                "auto_reject": bool(job.auto_reject),
                 "interview_difficulty": job.interview_difficulty or "medium",
                 "whole_skills": list(job.whole_skills or [])}
     return {"whole_skills": [], "title": "", "location": "", "description": "", "is_open": True, "required_skills": "",
             "nice_skills": "", "knockouts": "", "min_years": "0", "education_level": "",
-            "shortlist_threshold": "70", "reject_threshold": "35", "auto_shortlist": True, "use_llm": False,
+            "shortlist_threshold": "70", "reject_threshold": "35", "auto_shortlist": True, "auto_reject": False,
+            "use_llm": False,
             "interview_difficulty": "medium"}
 
 
@@ -690,6 +709,7 @@ def job_autofill_route(request: Request, db: Session = Depends(get_db), user: st
                        education_level: str = Form(""), shortlist_threshold: str = Form("70"),
                        reject_threshold: str = Form("35"), use_llm: str = Form(None), is_open: str = Form(None),
                        interview_difficulty: str = Form("medium"), auto_shortlist: str = Form(None),
+                       auto_reject: str = Form(None),
                        sk_key: list[str] = Form([]), sk_name: list[str] = Form([]),
                        sk_components: list[str] = Form([]), sk_orig_name: list[str] = Form([]),
                        sk_orig_components: list[str] = Form([]), sk_proposed: list[str] = Form([]),
@@ -703,7 +723,7 @@ def job_autofill_route(request: Request, db: Session = Depends(get_db), user: st
          "required_skills": required_skills, "nice_skills": nice_skills, "knockouts": knockouts,
          "min_years": min_years, "education_level": education_level,
          "shortlist_threshold": shortlist_threshold, "reject_threshold": reject_threshold,
-         "auto_shortlist": bool(auto_shortlist), "use_llm": bool(use_llm),
+         "auto_shortlist": bool(auto_shortlist), "auto_reject": bool(auto_reject), "use_llm": bool(use_llm),
          "interview_difficulty": interview_difficulty if interview_difficulty in DIFFICULTIES else "medium"}
     filled, truncated = [], False
     if not job_autofill.available():
@@ -735,6 +755,7 @@ def job_save(request: Request, db: Session = Depends(get_db), user: str = Depend
              shortlist_threshold: float = Form(70), reject_threshold: float = Form(35),
              use_llm: str = Form(None), is_open: str = Form(None),
              interview_difficulty: str = Form("medium"), auto_shortlist: str = Form(None),
+             auto_reject: str = Form(None),
              sk_key: list[str] = Form([]), sk_name: list[str] = Form([]),
              sk_components: list[str] = Form([]), sk_orig_name: list[str] = Form([]),
              sk_orig_components: list[str] = Form([]), sk_proposed: list[str] = Form([]),
@@ -764,6 +785,7 @@ def job_save(request: Request, db: Session = Depends(get_db), user: str = Depend
              **{f: ", ".join(names) for f, names in raw.items()}, "min_years": f"{min_years:g}",
              "education_level": education_level, "shortlist_threshold": f"{shortlist_threshold:g}",
              "reject_threshold": f"{reject_threshold:g}", "auto_shortlist": bool(auto_shortlist),
+             "auto_reject": bool(auto_reject),
              "use_llm": bool(use_llm), "interview_difficulty": interview_difficulty, "whole_skills": whole_skills}
         return _job_form(request, db.get(Job, job_id) if job_id else None, v, db=db, posted=posted,
                          skill_error=str(e))
@@ -786,6 +808,9 @@ def job_save(request: Request, db: Session = Depends(get_db), user: str = Depend
     job.shortlist_threshold, job.reject_threshold = shortlist_threshold, reject_threshold
     job.use_llm, job.is_open = bool(use_llm), bool(is_open)
     job.auto_shortlist = bool(auto_shortlist)
+    if bool(auto_reject) != bool(job.auto_reject):       # specs/016 FR-008
+        audit(db, user, "job_auto_reject_changed", detail=f"{title}: {'on' if auto_reject else 'off'}")
+    job.auto_reject = bool(auto_reject)
     job.interview_difficulty = interview_difficulty
     db.add(job)
     audit(db, user, "job_saved", detail=title)

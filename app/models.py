@@ -13,6 +13,7 @@ class Recruiter(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(String(255), unique=True)
     password_hash: Mapped[str] = mapped_column(String(255))
+    session_version: Mapped[int] = mapped_column(Integer, default=0)  # raising it signs the recruiter out everywhere
 
 
 class Job(Base):
@@ -34,6 +35,8 @@ class Job(Base):
     interview_difficulty: Mapped[str] = mapped_column(String(10), default="medium")  # easy, medium, hard
     # Automatic shortlisting (app/shortlisting.py): on by default, switch off per job.
     auto_shortlist: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Allows integrity screening to reject applications to this job (specs/016). Off unless a recruiter turns it on.
+    auto_reject: Mapped[bool] = mapped_column(Boolean, default=False)
     # AI interview extras (specs/003-ats-v1-product-scope). Copied onto each interview when it is created.
     proctoring_level: Mapped[str] = mapped_column(String(10), default="standard")  # off, standard, strict
     verification_questions: Mapped[int] = mapped_column(Integer, default=2)
@@ -143,6 +146,12 @@ class ScreeningFinding(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     application: Mapped[Application] = relationship(back_populates="findings", foreign_keys=[application_id])
     related_application: Mapped[Application | None] = relationship(foreign_keys=[related_application_id])
+
+    @property
+    def serious(self) -> bool:
+        """May reject on its own when the job allows it; anything else is a note to check (specs/016)."""
+        from .screening.base import is_serious
+        return is_serious(self.kind, self.evidence)
 
 
 class ProcessingRun(Base):

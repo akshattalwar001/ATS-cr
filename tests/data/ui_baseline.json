@@ -112,6 +112,7 @@
     "post /recruiter/jobs/save"
    ],
    "fields": [
+    "auto_reject",
     "auto_shortlist",
     "description",
     "education_level",

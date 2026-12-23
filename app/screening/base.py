@@ -4,6 +4,22 @@ import json
 from dataclasses import dataclass, field
 
 FACTUAL_KINDS = ("timeline", "skill_history", "hidden_text", "duplicate", "shared_contact")
+
+
+def is_serious(kind: str, evidence: dict | None) -> bool:
+    """Whether a finding may reject an application (specs/016 FR-001, FR-002). Read from what the finding stores, so
+    it also holds for findings made before this rule. Anything not listed, including unknown kinds, is a note to check
+    that never rejects: ordinary careers and shared family phones must reach a person."""
+    ev = evidence or {}
+    if kind in ("hidden_text", "duplicate"):
+        return True
+    if kind == "shared_contact":
+        return ev.get("field") == "email"
+    if kind == "skill_history":
+        return ev.get("type") == "tool_age"
+    return False
+
+
 KIND_LABELS = {
     "timeline": "Timeline",
     "skill_history": "Skill history",
@@ -17,22 +33,25 @@ CHECKS = {
     "timeline": {
         "label": "Timeline", "factual": True, "kinds": ("timeline",),
         "explain": "Looks at the dates of each job for job titles that go "
-                   "backwards and titles that jump further than is usual. Overlapping jobs are normal and are not flagged.",
+                   "backwards and titles that jump further than is usual. Overlapping jobs are normal and are not flagged. "
+                   "Anything found here is a note to check and never rejects.",
     },
     "skill_history": {
         "label": "Skill history", "factual": True, "kinds": ("skill_history",),
         "explain": "Compares the years claimed with a tool against how long the tool has existed, and "
-                   "the total years claimed against the dated work history.",
+                   "the total years claimed against the dated work history. Only a claim longer than the "
+                   "tool has existed is serious.",
     },
     "document": {
         "label": "Document", "factual": True, "kinds": ("hidden_text",),
         "explain": "Looks inside a PDF or Word file for hidden text: white text, tiny text, or text "
-                   "placed off the page.",
+                   "placed off the page. Hidden text is serious.",
     },
     "duplicates": {
         "label": "Duplicates", "factual": True, "kinds": ("duplicate", "shared_contact"),
         "explain": "Compares the wording with other people's applications, and checks whether a phone "
-                   "number or email is shared by different people.",
+                   "number or email is shared by different people. A near-copy, or one email under "
+                   "different names, is serious; a shared phone is a note to check.",
     },
     "plausibility": {
         "label": "AI notes", "factual": False, "kinds": ("plausibility",),
@@ -65,6 +84,10 @@ class Finding:
     evidence: dict = field(default_factory=dict)
     related_application_id: int | None = None
     factual: bool = True  # False only for kind="plausibility"
+
+    @property
+    def serious(self) -> bool:
+        return is_serious(self.kind, self.evidence)
 
     def fingerprint(self) -> str:
         """Stable id for "the same finding", so recruiter notes survive a rescore."""

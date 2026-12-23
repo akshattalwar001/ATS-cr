@@ -16,6 +16,9 @@ env/
 .env.*
 !.env.example
 
+# Generated login-session signing key (development machines)
+.session_key
+
 # Microsoft Graph delegated token cache (holds a refresh token)
 .graph_token_cache.json
 

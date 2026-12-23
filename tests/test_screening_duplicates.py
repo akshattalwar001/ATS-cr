@@ -89,7 +89,7 @@ def test_shared_phone_between_different_people_flags_both():
     assert [f.kind for f in fa] == ["shared_contact"] and fa[0].evidence == {"field": "phone"} and fa[0].related_application_id == b
     assert [f.kind for f in fb] == ["shared_contact"] and fb[0].related_application_id == a
     assert "415" not in fa[0].summary and "0199" not in fa[0].summary  # the number itself is not repeated
-    assert get(a).status == "rejected" and get(b).status == "rejected"
+    assert get(a).status == "new" and get(b).status == "new"      # a note to check, never a rejection (specs/016)
 
 
 def test_same_email_with_a_different_name_is_flagged_but_different_numbers_are_not():

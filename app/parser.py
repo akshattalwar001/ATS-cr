@@ -52,7 +52,7 @@ EDU_PATTERNS = [
 ]
 
 EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
-PHONE_RE = re.compile(r"(?:\+?\d[\d\s().-]{8,}\d)")
+PHONE_RE = re.compile(r"(?:\+?\d[\d \t\xa0().-]{8,}\d)")  # one line; use find_phone(), which skips year ranges
 YEARS_RE = re.compile(r"(\d{1,2})(?:\.\d)?\s*\+?\s*(?:years|yrs)", re.I)
 RANGE_RE = re.compile(r"((?:19|20)\d{2})\s*[-–to]+\s*((?:19|20)\d{2}|present|current)", re.I)
 
@@ -133,11 +133,10 @@ def detect_education(text: str) -> str:
 
 def parse_resume(text: str) -> dict:
     email = EMAIL_RE.search(text)
-    phone = PHONE_RE.search(text)
     skills = sorted(k for k in SKILL_ALIASES if _skill_in_text(k, text))
     return {
         "email": email.group(0) if email else "",
-        "phone": phone.group(0).strip() if phone else "",
+        "phone": find_phone(text),
         "skills": skills,
         "years_experience": estimate_years(text),
         "education": detect_education(text),
@@ -145,15 +144,130 @@ def parse_resume(text: str) -> dict:
     }
 
 
+def _is_dates(s: str) -> bool:
+    """True for digits that are only dates, such as "2015 - 2019" or "01.2015 - 03.2019", not a phone number."""
+    if s.startswith("+"):
+        return False
+    groups = [g for g in re.split(r"[\s().-]+", s) if g]
+    years = [g for g in groups if re.fullmatch(r"(?:19|20)\d{2}", g)]
+    return bool(years) and all(g in years or (len(g) <= 2 and int(g) <= 31) for g in groups)
+
+
+def _is_phone(s: str) -> bool:
+    return sum(c.isdigit() for c in s) >= 7 and not _is_dates(s)
+
+
+def find_phone(text: str) -> str:
+    """The first phone number in the text, or "". Year ranges are not phone numbers."""
+    return next((m.group(0).strip() for m in PHONE_RE.finditer(text or "") if _is_phone(m.group(0))), "")
+
+
+# Words that make up a heading, a role title or a skills line, so never a person's name.
+_HEADING_WORDS = set("""curriculum vitae cv resume résumé biodata profile summary contact contacts objective experience
+    education skills skill personal details detail information info page confidential about me professional work
+    employment history career overview references projects certifications languages address email phone mobile name
+    updated final copy new latest draft application""".split())
+_ROLE_WORDS = set("""engineer engineering developer development manager management analyst architect administrator admin
+    consultant designer design specialist lead senior junior principal staff director officer executive assistant
+    coordinator scientist programmer tester technician recruiter accountant intern trainee head president founder
+    technical technology software hardware data cloud web mobile frontend backend fullstack full stack devops security
+    network systems system product project program business sales marketing operations support service services
+    salesforce platform solutions solution digital quality assurance certified university college institute company
+    corporation inc ltd llc street road avenue india usa""".split())
+_SKILL_NAMES = {a for names in SKILL_ALIASES.values() for a in names} | set(SKILL_ALIASES)
+_SKILL_WORDS = {w for a in _SKILL_NAMES for w in re.split(r"[\s/-]+", a)}
+
+
+def _as_name(line: str, email_local: str = "") -> str:
+    """The person's name on this line, or "" when the line is a heading, role, skills list, address or sentence.
+
+    A line that shares a word with the email address may be lower-case, a single word or look like a skill.
+    """
+    line = re.split(r"\s*[|•·,;/\t]\s*|\s{3,}|\s+[-–—]\s+", EMAIL_RE.sub("|", line).strip(" -–—:|•·"))
+    best = ""
+    for part in line[:3]:
+        words = re.sub(r"(?i)\b(?:name|(?:resume|résumé|cv)\s+of)\s*:?\s+", " ", part).replace(":", " ").split()
+        while words and words[0].lower().strip(".") in _HEADING_WORDS:
+            words.pop(0)
+        while words and words[-1].lower().strip(".") in _HEADING_WORDS:
+            words.pop()
+        if not 1 <= len(words) <= 5 or not all(re.fullmatch(r"[^\W\d_]+(?:[.'’-][^\W\d_]*)*", w) for w in words):
+            continue
+        low = [w.lower().strip(".") for w in words]
+        if any(w in _HEADING_WORDS or w in _ROLE_WORDS for w in low):
+            continue
+        matches_email = any(len(w) > 2 and w in email_local for w in low)
+        if not matches_email:
+            if all(w in _SKILL_WORDS for w in low) or any(w[0].islower() and len(w) > 3 for w in words):
+                continue
+            if len(words) == 1 and words[0].isascii():
+                continue
+        best = " ".join(words)
+        break
+    return best
+
+
+def candidate_name(text: str, fallback: str = "") -> str:
+    """The candidate's name as written on the resume.
+
+    Prefers a line that matches the email address, then a name-like line close to the email, then one near the top.
+    The name is removed from the text before scoring, so headings, role titles and skills must never be taken for it.
+    `fallback` (a file name) is used only when it isn't made of such words; otherwise "Unknown".
+    """
+    lines = [ln.strip() for ln in (text or "").splitlines() if ln.strip()]
+    found = EMAIL_RE.search(text or "")
+    local, at = "", None
+    if found:
+        local = found.group(0).split("@")[0].lower()
+        at = next((i for i, ln in enumerate(lines) if found.group(0) in ln), None)
+    names = [(i, n) for i, ln in enumerate(lines[:40]) if len(ln) <= 160 and (n := _as_name(ln, local))]
+    if at is not None and at >= 40:
+        names += [(i, n) for i in range(max(40, at - 6), min(len(lines), at + 3)) if (n := _as_name(lines[i], local))]
+    by_email = [n for _, n in names if any(len(w) > 2 and w.lower().strip(".") in local for w in n.split())]
+    near = [n for i, n in names if at is not None and at - 6 <= i <= at + 2]
+    top = [n for i, n in names if i < 15]
+    for group in (by_email, near, top):
+        if group:
+            return group[0]
+    stem = re.sub(r"[\W\d_]+", " ", fallback or "").strip()
+    name = _as_name(stem.title())
+    if name:
+        return name
+    words = stem.lower().split()
+    if not words or any(w in _ROLE_WORDS or w in _SKILL_WORDS for w in words):
+        return "Unknown"
+    return fallback
+
+
+_MONTH_NAMES = {"jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec", "january",
+                "february", "march", "april", "june", "july", "august", "september", "october", "november", "december"}
+# A month followed by a year or by the end of a range ("May 2019", "May - Aug 2019") is a date, not a name.
+_NOT_A_DATE = r"(?![.,'’]?\s*\d{2,4}\b)(?!\s*[-–—]\s*[^\W\d_]{3,9}\.?\s*\d{4})"
+_URL_RE = re.compile(r"(?i)((?:[\w-]+\.)+[a-z]{2,}/)(\S+)")
+
+
+def _word(token: str) -> str:
+    return r"(?<!\w)" + re.escape(token) + r"(?!\w)"
+
+
 def mask_identity(text: str, name: str = "", email: str = "", phone: str = "") -> str:
-    """Remove identity fields before scoring so they can't influence the result."""
+    """Remove identity fields before scoring so they can't influence the result.
+
+    Names are matched as whole words, so "Ana" never touches "Analyst"; inside a web address (a profile link) any
+    part of the name is removed.
+    """
     out = text
-    for token in filter(None, [name, email, phone]):
+    for token in filter(None, [email, phone]):
         out = out.replace(token, "[REDACTED]")
-    for part in (name or "").split():
-        if len(part) > 2:
-            out = re.sub(re.escape(part), "[REDACTED]", out, flags=re.I)
+    parts = [p for p in (w.strip(".,;:()\"'") for w in (name or "").split()) if len(p) > 2]
+    if parts:
+        in_url = re.compile("|".join(re.escape(p) for p in parts), re.I)
+        out = _URL_RE.sub(lambda m: m.group(1) + in_url.sub("[REDACTED]", m.group(2)), out)
+    if (name or "").strip():
+        out = re.sub(_word(name.strip()), "[REDACTED]", out, flags=re.I)
+    for part in parts:
+        out = re.sub(_word(part) + (_NOT_A_DATE if part.lower() in _MONTH_NAMES else ""), "[REDACTED]", out, flags=re.I)
     out = EMAIL_RE.sub("[REDACTED]", out)
-    out = PHONE_RE.sub("[REDACTED]", out)
+    out = PHONE_RE.sub(lambda m: "[REDACTED]" if _is_phone(m.group(0)) else m.group(0), out)
     out = re.sub(r"(?im)^\s*(gender|sex|age|date of birth|dob|nationality|marital status)\s*:.*$", "", out)
     return out

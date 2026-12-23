@@ -23,6 +23,7 @@ from test_screening_flow import EMAIL, PW, get, make_app, setup_module as _flow_
 
 STRONG_ROLES = ["Software Engineer, Acme  Jan 2018 - Present"]
 DROP = ["Director of Engineering, Acme  Jan 2015 - Dec 2018", "Software Engineer, Beta  Jan 2019 - Present"]
+REJECT = DROP + ["Kubernetes (30 years)"]   # serious: longer than the tool has existed (specs/016)
 JOB_A, JOB_B, JOB_OFF = "Shortlist Job A", "Shortlist Job B", "Shortlist Job Off"
 
 
@@ -32,7 +33,7 @@ def setup_module():
         for title, auto in ((JOB_A, True), (JOB_B, True), (JOB_OFF, False)):
             if not db.scalar(select(Job).where(Job.title == title)):
                 db.add(Job(title=title, description="Build services.", required_skills=["python"],
-                           min_years=1, auto_shortlist=auto, shortlist_threshold=70, reject_threshold=35))
+                           min_years=1, auto_shortlist=auto, auto_reject=True, shortlist_threshold=70, reject_threshold=35))
         db.commit()
 
 
@@ -116,7 +117,7 @@ def test_job_with_the_setting_off_never_shortlists():
 
 
 def test_an_integrity_finding_stops_shortlisting_and_rejection_wins():
-    aid = make_app(strong("sl3", DROP), job_id=jid(JOB_A))
+    aid = make_app(strong("sl3", REJECT), job_id=jid(JOB_A))
     a = get(aid)
     assert (a.status, a.decision_source, a.shortlist_state) == ("rejected", "screening", "")
 

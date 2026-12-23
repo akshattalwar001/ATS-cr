@@ -33,7 +33,7 @@
 </div>
 
 {% if request.query_params.get("seeding") %}
-<div class="notice ok mb">Loading demo data. Scoring takes a minute or so; reload this page to see the jobs and candidates fill in. The login is now recruiter@example.com / recruiter123.</div>
+<div class="notice ok mb">Loading demo data. Scoring takes a minute or so; reload this page to see the jobs and candidates fill in. Your login stays the same.</div>
 {% endif %}
 {% if awaiting %}
 <div class="notice err mb"><b>{{ awaiting }} automated rejection{{ "s" if awaiting != 1 }} awaiting confirmation.</b>
@@ -104,11 +104,13 @@
 </div>
 <p class="dim small mt">Claude scoring: {{ "API key found." if llm_ok else "no API key set, so jobs use rules only." }}</p>
 
+{% if demo_mode %}
 <section class="mt" aria-label="Demo data">
   <form method="post" action="/recruiter/seed-demo"
-        onsubmit="var v = prompt('This deletes ALL jobs, candidates, interviews and uploaded resumes, then loads the demo data (3 jobs, 45 candidates). Type RESET to continue.'); if (v !== 'RESET') return false; this.confirm.value = v;">
+        onsubmit="var v = prompt('This deletes ALL jobs, candidates, interviews and uploaded resumes (recruiter logins and the audit trail stay), then loads the demo data (3 jobs, 45 candidates). Type RESET to continue.'); if (v !== 'RESET') return false; this.confirm.value = v;">
     <input type="hidden" name="confirm" value="">
     <span class="dim small">Demo data: </span><button class="btn ghost sm" type="submit">Reset to demo data</button>
   </form>
 </section>
+{% endif %}
 {% endblock %}

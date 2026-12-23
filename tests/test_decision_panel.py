@@ -1,5 +1,5 @@
 """specs/015 FR-011, FR-012: the decision is beside every tab, and automatic decisions stay marked and overturnable."""
-from test_shortlisting import get, jid, make_app, setup_module, strong, DROP, JOB_A  # noqa: F401  (sets the test database)
+from test_shortlisting import get, jid, make_app, setup_module, strong, REJECT, JOB_A  # noqa: F401  (sets the test database)
 from test_shortlisting import recruiter  # noqa: F401
 from test_profile_tabs import TABS
 
@@ -19,9 +19,9 @@ def test_automatic_shortlist_and_the_decision_form_are_on_every_tab(recruiter):
 
 
 def test_automatic_rejection_shows_reason_confirm_overturn_and_resend(recruiter):
-    aid = make_app(strong("panel2", roles=DROP), job_id=jid(JOB_A))
+    aid = make_app(strong("panel2", roles=REJECT), job_id=jid(JOB_A))
     panel = _panel(recruiter, aid)
-    for words in ["Rejected automatically by resume screening", "A factual finding triggered this",
+    for words in ["Rejected automatically by resume screening", "A serious finding triggered this",
                   "Confirm rejection and notify candidate", f"{aid}/screening/overturn"]:
         assert words in panel, words
     recruiter.post(f"/recruiter/applications/{aid}/screening/confirm", data={"tab": "overview"})

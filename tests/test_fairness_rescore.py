@@ -78,9 +78,10 @@ def test_a_restart_skips_jobs_already_done(monkeypatch):
 
 def test_a_rejection_with_another_factual_finding_stays():
     aid = make_app(resume_text("fair4", ["Director of Engineering, Acme  Jan 2015 - Dec 2018",
-                                         "Software Engineer, Beta  Jan 2019 - Present"]))
+                                         "Software Engineer, Beta  Jan 2019 - Present",
+                                         "Kubernetes (30 years)"]))
     assert get(aid).status == "rejected"
     _forget_runs()
     pipeline.fairness_rescore()
     a = get(aid)
-    assert a.status == "rejected" and [f.kind for f in a.findings] == ["timeline"]
+    assert a.status == "rejected" and sorted(f.kind for f in a.findings) == ["skill_history", "timeline"]

@@ -9,7 +9,7 @@ os.environ["UPLOAD_DIR"] = f"{_tmp}/up"
 from app.screening import checks_summary, document, duplicates, plausibility, skill_history, timeline  # noqa: E402
 
 from screening_fixtures import make_pdf, resume_text  # noqa: E402
-from test_screening_flow import CLEAN, DROP, audits, get, make_app, setup_module as _flow_setup  # noqa: E402
+from test_screening_flow import CLEAN, REJECT, audits, get, make_app, setup_module as _flow_setup  # noqa: E402
 
 
 def setup_module():
@@ -32,10 +32,11 @@ def test_clean_resume_records_every_check(monkeypatch):
 
 
 def test_a_finding_marks_its_check_flagged():
-    aid = make_app(resume_text("chk2", DROP))
+    aid = make_app(resume_text("chk2", REJECT))
     rows = _rows(aid)
     assert rows["timeline"]["status"] == "flagged" and rows["timeline"]["flagged"] == 1
-    assert rows["skill_history"]["status"] == "passed"
+    assert rows["skill_history"]["status"] == "flagged" and rows["skill_history"]["serious"] == 1
+    assert rows["timeline"]["serious"] == 0
     assert checks_summary(get(aid))["outcome"] == "rejected"
 
 
@@ -70,7 +71,7 @@ def test_an_ai_outage_fails_only_the_ai_notes_check(monkeypatch):
     def down(masked, title):
         raise plausibility.PlausibilityUnavailable("down")
     monkeypatch.setattr(plausibility, "plausibility_notes", down)
-    aid = make_app(resume_text("chk3", DROP))
+    aid = make_app(resume_text("chk3", REJECT))
     rows = _rows(aid)
     assert rows["plausibility"]["status"] == "failed"
     assert rows["timeline"]["status"] == "flagged"  # the factual checks still ran and still reject
@@ -80,13 +81,13 @@ def test_an_ai_outage_fails_only_the_ai_notes_check(monkeypatch):
 def test_a_crashing_factual_check_is_failed_and_the_rest_still_run(monkeypatch):
     def boom(text, today=None):
         raise RuntimeError("check broke")
-    monkeypatch.setattr(skill_history, "find_issues", boom)
-    aid = make_app(resume_text("chk4", DROP))
+    monkeypatch.setattr(timeline, "find_issues", boom)
+    aid = make_app(resume_text("chk4", REJECT))
     rows, a = _rows(aid), get(aid)
-    assert rows["timeline"]["status"] == "flagged"
-    assert rows["skill_history"]["status"] == "failed" and "check broke" in rows["skill_history"]["reason"]
+    assert rows["skill_history"]["status"] == "flagged"
+    assert rows["timeline"]["status"] == "failed" and "check broke" in rows["timeline"]["reason"]
     assert rows["document"]["status"] == "not_run" and rows["duplicates"]["status"] == "passed"
-    # The checks that did run still decide: the timeline finding rejects, and the score stands.
+    # The checks that did run still decide: the skill history finding rejects, and the score stands.
     assert a.screening_status == "partial" and a.status == "rejected" and a.score is not None
 
 
@@ -96,13 +97,13 @@ def test_every_check_failing_is_an_error(monkeypatch):
     for mod, fn in ((timeline, "find_issues"), (skill_history, "find_issues"), (duplicates, "shingle_hashes"),
                     (plausibility, "plausibility_notes")):
         monkeypatch.setattr(mod, fn, boom)
-    aid = make_app(resume_text("chk4b", DROP))  # a .txt file: the document check is "not run", not failed
+    aid = make_app(resume_text("chk4b", REJECT))  # a .txt file: the document check is "not run", not failed
     a = get(aid)
     assert a.status == "new" and a.score is not None and "screening_error" in audits(aid)
 
 
 def test_rejection_behaviour_is_unchanged_by_recording():
-    aid = make_app(resume_text("chk5", DROP))
+    aid = make_app(resume_text("chk5", REJECT))
     a = get(aid)
     assert (a.status, a.decision_source, a.rejection_state) == ("rejected", "screening", "awaiting_confirmation")
     assert "screening_rejected" in audits(aid)

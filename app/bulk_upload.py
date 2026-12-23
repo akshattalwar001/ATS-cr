@@ -12,7 +12,7 @@ from sqlalchemy import select
 
 from . import progress
 from .models import Application, AuditLog, Candidate, Job
-from .parser import EMAIL_RE, extract_text
+from .parser import EMAIL_RE, candidate_name, extract_text
 from .pipeline import process_application
 
 ALLOWED_EXT = {".pdf", ".docx", ".txt", ".jpg", ".jpeg"}  # uploads only; careers form and mailbox keep theirs
@@ -83,15 +83,6 @@ def stage(items: list[dict]) -> None:
             it["staged"] = str(path)
 
 
-def _name_from_text(text: str, fallback: str) -> str:
-    """First short line with letters and no email, as email intake does; else the file name without extension."""
-    for line in (text or "").splitlines():
-        line = line.strip()
-        if 2 <= len(line) <= 60 and not EMAIL_RE.search(line) and any(c.isalpha() for c in line):
-            return line
-    return fallback or "Unknown"
-
-
 def ingest_file(db, job: Job, staged_path: str, display_name: str, user: str, run_id: int | None = None,
                 on_created=None) -> dict:
     """Turn one staged file into a candidate and application for ``job`` and score it.
@@ -116,7 +107,7 @@ def ingest_file(db, job: Job, staged_path: str, display_name: str, user: str, ru
         cand = db.scalar(select(Candidate).where(Candidate.email == email))
         if not cand:
             stem = Path(display_name or path.name).stem
-            cand = Candidate(name=_name_from_text(text, stem)[:200], email=email, consent=True,
+            cand = Candidate(name=candidate_name(text, stem)[:200], email=email, consent=True,
                              consent_basis="recruiter_upload")
             db.add(cand)
             db.flush()

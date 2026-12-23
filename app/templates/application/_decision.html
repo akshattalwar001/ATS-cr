@@ -30,7 +30,7 @@
 <div class="notice err">
   <b>Rejected automatically by resume screening.</b>
   {% if a.rejection_state == "awaiting_confirmation" %}
-  A factual finding triggered this{% for r in summary.rows if r.factual and r.flagged %}{{ ": " if loop.first else ", " }}<a href="?tab={{ r.key }}">{{ r.label }}</a>{% endfor %}. It has taken effect, but the candidate has not been told. Confirm to send them the notice, or overturn it.
+  A serious finding triggered this{% for r in summary.rows if r.serious %}{{ ": " if loop.first else ", " }}<a href="?tab={{ r.key }}">{{ r.label }}</a>{% endfor %}. It has taken effect, but the candidate has not been told. Confirm to send them the notice, or overturn it.
   {% else %}
   Confirmed by {{ a.rejection_reviewed_by }}{% if a.rejection_reviewed_at %} on {{ a.rejection_reviewed_at.strftime("%d %b %Y, %H:%M") }}{% endif %}.
   Candidate notice:
@@ -53,6 +53,8 @@
 </div>
 {% elif a.rejection_state == "overturned" %}
 <div class="notice">A recruiter overturned an automated rejection{% if a.rejection_reviewed_by %} ({{ a.rejection_reviewed_by }}){% endif %}. Screening will not reject this application again.</div>
+{% elif a.status == "new" and not a.decided_by_human and summary.rows|selectattr("serious")|list %}
+<div class="notice err"><b>A person needs to decide.</b> Screening found something serious{% for r in summary.rows if r.serious %}{{ ": " if loop.first else ", " }}<a href="?tab={{ r.key }}">{{ r.label }}</a>{% endfor %}. It did not reject this application.</div>
 {% endif %}
   <form class="mt" method="post" action="/recruiter/applications/{{ a.id }}/decide">
     <h2>Your decision</h2>

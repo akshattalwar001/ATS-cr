@@ -29,7 +29,7 @@ This is how the product is used end to end. Each step names the code that implem
      - The fetch reads unread mail newest first, a page at a time, until the count of new applications is met or 500 emails have been read. In-scope emails it read but did not handle are `left_at_limit` and stay unread.
      - The run page lists the emails for the chosen job (close matches marked "close match"), and the summary line names the job, the limit and how many emails were left unread and why.
    - **Recruiter upload (specs/010):** **Upload resumes** on the dashboard (pick an open job) or on an open job's page (job fixed). The recruiter picks a folder (sub-folders included) or files: PDF, DOCX, TXT or JPEG, at most 5 MB each and 200 per upload (hidden/system files skipped), and ticks a confirmation that they may process them (`POST /recruiter/upload-resumes`). JPEG text is read by local OCR. Each file is `new`, `duplicate`, `no_email` (skipped: every resume needs an email), `unsupported`, `too_large` or `error`; the run page lists every file. See `app/bulk_upload.py` below.
-3. **Skill matching and scoring** run in the background against that job's settings (skills matched by meaning with verified quotes, relevant experience with recency, outcomes, profile signals) and store a machine suggestion (`auto_status`: shortlist, review or reject). **Integrity screening** runs right after it (see below). One factual finding rejects the application automatically. **Automatic shortlisting** then runs: a clean application at or above the job's shortlist threshold is shortlisted by the system.
+3. **Skill matching and scoring** run in the background against that job's settings (skills matched by meaning with verified quotes, relevant experience with recency, outcomes, profile signals) and store a machine suggestion (`auto_status`: shortlist, review or reject). **Integrity screening** runs right after it (see below). A serious finding rejects the application automatically, but only when the job's **Reject automatically** setting is on (off by default, specs/016); every other finding is a note for a person. **Automatic shortlisting** then runs: a clean application at or above the job's shortlist threshold is shortlisted by the system.
 4. **Recruiter decides** on the candidate page `/recruiter/applications/{id}` (`POST .../decide`), which sets the human `status`.
 5. **AI interview (optional):** on a candidate's page the recruiter clicks **Set up** to create an interview, then **Send invitation** (on the candidate page or the interview report). The candidate gets a private link `/interview/{token}`, agrees to a notice, and answers questions. The recruiter reads the report at `/recruiter/interviews/{id}`.
 6. **Audit:** every scoring run, screening run, decision, rejection notice, finding check, resume view, fetch, invitation and deletion is written to `AuditLog`, shown at `/recruiter/audit`.
@@ -47,8 +47,9 @@ copy .env.example .env               # then fill in keys
 # Run (http://127.0.0.1:8000, recruiter area at /recruiter)
 uvicorn app.main:app --reload
 
-# Demo data: 3 jobs, about 45 candidates, login recruiter@example.com / recruiter123.
-# Wipes the database. Also available as "Reset to demo data" on the dashboard (type RESET to confirm).
+# Demo data: 3 jobs, about 45 candidates. Wipes jobs, candidates and uploads; keeps recruiter logins and AuditLog
+# (application ids are never reused). With no login yet it makes one with a random password, printed once.
+# With ATS_DEMO_MODE=1 also "Reset to demo data" on the dashboard (type RESET to confirm).
 python seed.py
 
 # Create a recruiter login
@@ -98,7 +99,9 @@ There is no build or lint step and no frontend bundler. After changing `app/stat
 | `ATS_MATCH_VOTES`, `ATS_MATCHING_ROLLOUT` | Skill matching (specs/012): AI matching calls per resume combined by majority vote (default 3, 1 = off); `0` turns off the one-time go-live re-score of open jobs (tests set 0) |
 | `GRAPH_*`, `INTAKE_MAILBOX` | Microsoft Graph mailbox access for intake and invitations; `GRAPH_FETCH_LIMIT` (default 100, 1–500) caps how many unread messages, or latest group conversations, one fetch reads |
 | `INVITE_SEND` | `1` sends every candidate email (interview invitations and rejection notices) through Graph; otherwise they are written to `outbox/` |
-| `PUBLIC_BASE_URL` | Base of the interview link in invitation emails |
+| `SECRET_KEY` | Signs login sessions (`app/session_key.py`). 32+ random characters; the app refuses to start without it when `PUBLIC_BASE_URL` is not local. On a local address a random key is generated into `.session_key` |
+| `ATS_DEMO_MODE` | `1` shows and allows "Reset to demo data" (default off, route returns 404) |
+| `PUBLIC_BASE_URL` | Base of the interview link in invitation emails; a non-local address also makes a strong `SECRET_KEY` mandatory |
 | `MODEL_SERVER_URL` | Speech server for interview voice (default `http://127.0.0.1:8001`) |
 | `ATS_TRACING_ENDPOINT`, `ATS_TRACING_CONTENT`, `ATS_TRACING_SERVICE` | Tracing: OTLP/HTTP URL of the viewer (off when unset; Phoenix `http://localhost:6006/v1/traces`, Jaeger `http://localhost:4318/v1/traces`), opt-in masked prompt/response recording, service and Phoenix project name (default `ats`) |
 | `ATS_PHOENIX_URL`, `PHOENIX_API_KEY` | Phoenix's own screens (specs/007): eval datasets/experiments and trace annotations; off when unset. API key only if Phoenix login is on |
@@ -149,7 +152,7 @@ Kept separate from the web layer so the careers form and email intake share it. 
 - **Resume**: a stopped run leaves `Application.processing_state="running"`. `resume_application()` continues from the first unfinished node (finished nodes never re-run); at startup `resume_unfinished()` drops orphan checkpoints and resumes runs one at a time; the candidate page offers **Resume processing** (`POST /recruiter/applications/{id}/resume-processing`). An unreadable or missing checkpoint restarts from `read`. One run per application at a time (`app/orchestration/__init__.py`, single worker). Audited as `processing_resumed` (`auto` or recruiter, and the node) and `processing_restarted`.
 - `tests/processing_snapshot.py` and `tests/data/processing_baseline.json` prove the graph gives the same outcomes as the old sequential pipeline on the demo data.
 
-1. `parser.extract_text` reads PDF, DOCX or TXT. `parse_resume` finds years of experience and education. `mask_identity` removes name, email, phone and demographic details. Only masked text reaches scoring and any AI.
+1. `parser.extract_text` reads PDF, DOCX or TXT. `parse_resume` finds years of experience and education. `mask_identity` removes name (whole words only; any part inside profile links), email, phone (never year ranges) and demographic details. `candidate_name` finds the name on uploaded and emailed resumes, skipping headings, roles and skills. Only masked text reaches scoring and any AI.
 2. Graph node `matching` runs gate 2 (above); node `scoring` calls `scoring.score_from_matches` on the stored matches. A missed must-have routes to review. `decide` maps the score to shortlist, review or reject using the job's thresholds.
 3. `llm.llm_score` (Claude, per-job `use_llm`) is averaged in when available; it returns `None` on any failure.
 4. `review.generate_review` (Claude) writes the narrative, after screening and automatic decisions; it returns `""` on any failure.
@@ -220,8 +223,8 @@ See `app/interview/CLAUDE.md` (loads when working in that folder).
 
 ### Data model (`app/models.py`)
 
-- **`Recruiter`**
-- **`Job`:** all scoring configuration, with skill lists stored as JSON, plus `interview_difficulty` for AI interviews.
+- **`Recruiter`:** `session_version` is stored in the login cookie; `current_user` checks that the login exists and the version matches, so deleting a recruiter or resetting the password (`create_recruiter.py`) ends their sessions.
+- **`Job`:** all scoring configuration, with skill lists stored as JSON, plus `interview_difficulty` for AI interviews. `auto_reject` (default off) allows integrity screening to reject for this job (specs/016).
 - **`Candidate`:** `consent_basis` is `careers_form`, `email_implied` or `recruiter_upload` (empty for older rows); a reused candidate keeps the basis it was created with. `consider_other_roles` (+ `_at`): optional careers-form consent to be considered for other roles (specs/012); the latest application decides.
 - **`CompositeSkill`:** the shared skill library (specs/012).
 - **`Application`:** `auto_status` is the machine suggestion and `status` is the decision, kept separate on purpose. Email intake sets `job_match` (`exact` or `close`) and `match_subject`; the candidate page shows "Matched by close subject" for close matches. A recruiter upload sets `uploaded_by`. `processing_state` (`""`, `running`, `done`) tracks the processing run (specs/011). `match_data` holds the stored skill matches, roles, outcomes and signals (specs/012; `None` = scored before it). `Job.threshold_review_due` shows the threshold-review notice after go-live. `status` is set by a recruiter, by integrity screening when it rejects automatically, or by automatic shortlisting when it shortlists (each recorded as automated, overturnable by a recruiter).
@@ -236,11 +239,11 @@ There is no migrations framework. `_ensure_schema` in `main.py` runs best-effort
 - Scoring and every AI call see only `mask_identity()` text, never raw resumes. A skill match counts only with a quote code finds in that text; the score is computed by fixed rules from the stored matches (constitution 3.3.0). Uploaded JPEGs are read by local OCR only; the image never goes to an AI or outside service.
 - Every route into scoring (careers form, hiring mailbox, recruiter upload) goes through `pipeline.process_application`. A recruiter upload needs the recruiter's confirmation, recorded as the candidate's consent basis.
 - `llm_score()` and `generate_review()` fail silently (`None` / `""`); a third-party outage must never block scoring.
-- `auto_status` and `status` stay separate. Only two automated processes may set `status`: resume integrity screening, only to `rejected`, from factual findings (never from an AI plausibility note alone); and automatic shortlisting, only to `shortlisted`, when the score is at or above the job's shortlist threshold with no missed knockout, no near-empty text and no integrity finding of any kind, and the job's setting is on. Integrity rejection wins. Every automated decision is marked as automated, audited, shown to the recruiter, and can be overturned by a recruiter, after which the system never makes it again. A person's decision or a confirmed automated decision is never changed by the system. An automatic shortlist never emails or invites the candidate.
-- A knockout miss or near-empty resume goes to review, never to reject, except that integrity screening's hidden-text finding still rejects a near-empty resume.
+- `auto_status` and `status` stay separate. Only two automated processes may set `status`: resume integrity screening, only to `rejected`, only from a serious finding (`screening.base.is_serious`; never from a note to check or an AI plausibility note) and only when the job's `auto_reject` is on; and automatic shortlisting, only to `shortlisted`, when the score is at or above the job's shortlist threshold with no missed knockout, no near-empty text and no integrity finding of any kind, and the job's setting is on. Integrity rejection wins. Every automated decision is marked as automated, audited, shown to the recruiter, and can be overturned by a recruiter, after which the system never makes it again. A person's decision or a confirmed automated decision is never changed by the system. An automatic shortlist never emails or invites the candidate.
+- A knockout miss or near-empty resume goes to review, never to reject, except that integrity screening's hidden-text finding still rejects a near-empty resume when the job's `auto_reject` is on.
 - Interview grading (Evaluation, Overall) stays resume-blind. Only the verification assessment step may see resume text (one masked snippet per question), and it never changes a grade.
 - Interview difficulty comes from the job, not the interview form, so candidates for one job share a tier.
-- `ats.db`, `uploads/`, `outbox/`, `.env` and `.graph_token_cache.json` hold personal data or secrets and stay out of version control.
+- `ats.db`, `uploads/`, `outbox/`, `.env`, `.session_key` and `.graph_token_cache.json` hold personal data or secrets and stay out of version control.
 
 ## Feature workflow
 

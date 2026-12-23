@@ -23,10 +23,12 @@
 {% macro finding(f, summary, kind_labels, tab) %}
   <div class="finding">
     <div class="finding-top">
-      <span class="chip {{ 'new' if not f.factual else 'review' }}">{{ kind_labels[f.kind] }}</span>
+      <span><span class="chip {{ 'review' if f.serious else 'new' }}">{{ kind_labels[f.kind] }}</span>
+        <span class="chip {{ 'reject' if f.serious else 'new' }}">{{ "Serious" if f.serious else "Note to check" }}</span></span>
       <span class="quote">{% if f.state == "checked" %}Checked by {{ f.checked_by }}{% else %}Open{% endif %}</span>
     </div>
     <p class="mt-s">{{ summary }}</p>
+    {% if not f.serious %}<p class="mut small">This never rejects a candidate.</p>{% endif %}
     {% if caller %}{{ caller() }}{% endif %}
     {% if f.related_application_id %}<p class="small"><a href="/recruiter/applications/{{ f.related_application_id }}">Open application #{{ f.related_application_id }}</a></p>{% endif %}
     {% if f.state == "checked" %}

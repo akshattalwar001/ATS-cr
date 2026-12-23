@@ -8,6 +8,7 @@ import pytest
 _tmp = tempfile.mkdtemp()
 os.environ["DATABASE_URL"] = f"sqlite:///{_tmp}/t.db"
 os.environ["UPLOAD_DIR"] = f"{_tmp}/up"
+os.environ["SECRET_KEY"] = "test-suite-session-key-0123456789abcdef"   # never writes .session_key into the repo
 
 
 @pytest.fixture(autouse=True)

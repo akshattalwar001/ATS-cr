@@ -15,7 +15,7 @@ from .. import progress, shortlisting, tracing
 from ..db import SessionLocal
 from ..llm import llm_score
 from ..models import Application, AuditLog
-from ..parser import EMAIL_RE, PHONE_RE, extract_text, mask_identity
+from ..parser import EMAIL_RE, extract_text, find_phone, mask_identity
 from ..review import generate_review
 from ..parser import parse_resume
 from ..scoring import decide, score_from_matches
@@ -135,9 +135,9 @@ def scoring(db, app, state):
     # parse_resume ran on masked text, so contact fields come back blank.
     # Recover them from the original text for the recruiter's reference.
     parsed = res["parsed"]
-    email, phone = EMAIL_RE.search(text), PHONE_RE.search(text)
+    email = EMAIL_RE.search(text)
     parsed["email"] = email.group(0) if email else ""
-    parsed["phone"] = phone.group(0).strip() if phone else ""
+    parsed["phone"] = find_phone(text)
 
     app.parsed = parsed
     app.breakdown = breakdown

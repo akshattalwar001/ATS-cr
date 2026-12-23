@@ -21,7 +21,8 @@ db = SessionLocal()
 r = db.scalar(select(Recruiter).where(Recruiter.email == email))
 if r:
     r.password_hash = hash_pw(pw)
-    print("Password updated for", email)
+    r.session_version = (r.session_version or 0) + 1   # ends every open session
+    print("Password updated and open sessions ended for", email)
 else:
     db.add(Recruiter(email=email, password_hash=hash_pw(pw)))
     print("Recruiter created:", email)

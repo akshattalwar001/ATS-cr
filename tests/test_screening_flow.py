@@ -23,6 +23,7 @@ from screening_fixtures import resume_text  # noqa: E402
 EMAIL, PW = "screen-recruiter@x.com", "pw"
 JOB_TITLE = "Screening Test Engineer"
 DROP = ["Director of Engineering, Acme  Jan 2015 - Dec 2018", "Software Engineer, Beta  Jan 2019 - Present"]
+REJECT = DROP + ["Kubernetes (30 years)"]   # serious: longer than the tool has existed (specs/016)
 CLEAN = ["Software Engineer, Acme  Jan 2020 - Mar 2022", "Senior Software Engineer, Beta  Apr 2022 - Present"]
 
 
@@ -31,7 +32,8 @@ def setup_module():
         if not db.scalar(select(Recruiter).where(Recruiter.email == EMAIL)):
             db.add(Recruiter(email=EMAIL, password_hash=hash_pw(PW)))
         if not db.scalar(select(Job).where(Job.title == JOB_TITLE)):
-            db.add(Job(title=JOB_TITLE, description="Build services.", required_skills=["python"], min_years=1))
+            db.add(Job(title=JOB_TITLE, description="Build services.", required_skills=["python"], min_years=1,
+                       auto_reject=True))
         db.commit()
 
 
@@ -96,11 +98,11 @@ def kinds(aid):
 
 # ---------- foundation: the rejection rule and its guards ----------
 def test_factual_finding_rejects_automatically_and_is_audited():
-    aid = make_app(resume_text("flow1", DROP))
+    aid = make_app(resume_text("flow1", REJECT))
     a = get(aid)
     assert (a.status, a.auto_status, a.decision_source, a.rejection_state) == ("rejected", "reject", "screening", "awaiting_confirmation")
     assert a.decided_by_human is False and a.auto_rejected_at is not None
-    assert kinds(aid) == ["timeline"] and a.screening_status == "ok"
+    assert kinds(aid) == ["skill_history", "timeline"] and a.screening_status == "ok"
     assert {"screening_run", "screening_rejected"} <= set(audits(aid))
 
 
@@ -113,27 +115,27 @@ def test_clean_resume_is_not_rejected_but_the_run_is_audited():
 
 
 def test_near_empty_resume_is_never_rejected():
-    aid = make_app("Director of Engineering, A  Jan 2015 - Dec 2018\nSoftware Engineer, B  Jan 2019 - Present")
+    aid = make_app("Director of Engineering, A  Jan 2015 - Dec 2018\nSoftware Engineer, B  Jan 2019 - Present\nKubernetes (30 years)")
     a = get(aid)
-    assert a.status == "new" and a.screening_status == "skipped" and kinds(aid) == ["timeline"]
+    assert a.status == "new" and a.screening_status == "skipped" and kinds(aid) == ["skill_history", "timeline"]
 
 
 def test_a_recruiter_decision_is_never_overwritten():
-    aid = make_app(resume_text("flow4", DROP), decided_by_human=True, status="shortlisted", decision_source="recruiter")
+    aid = make_app(resume_text("flow4", REJECT), decided_by_human=True, status="shortlisted", decision_source="recruiter")
     a = get(aid)
-    assert a.status == "shortlisted" and a.decision_source == "recruiter" and kinds(aid) == ["timeline"]
+    assert a.status == "shortlisted" and a.decision_source == "recruiter" and kinds(aid) == ["skill_history", "timeline"]
 
 
 def test_locked_application_is_not_rejected_again():
-    aid = make_app(resume_text("flow5", DROP), screening_locked=True)
-    assert get(aid).status == "new" and kinds(aid) == ["timeline"]
+    aid = make_app(resume_text("flow5", REJECT), screening_locked=True)
+    assert get(aid).status == "new" and kinds(aid) == ["skill_history", "timeline"]
 
 
 def test_a_failing_check_never_blocks_scoring(monkeypatch):
     def boom(text, today=None):
         raise RuntimeError("check broke")
     monkeypatch.setattr(timeline, "find_issues", boom)
-    aid = make_app(resume_text("flow6", DROP))
+    aid = make_app(resume_text("flow6", REJECT))
     a = get(aid)
     # One crashed check no longer stops the others: the run is partial and the score stands.
     assert a.screening_status == "partial" and a.score is not None
@@ -141,7 +143,7 @@ def test_a_failing_check_never_blocks_scoring(monkeypatch):
 
 
 def test_findings_are_deleted_with_the_application(recruiter):
-    aid = make_app(resume_text("flow7", DROP))
+    aid = make_app(resume_text("flow7", REJECT))
     cand_id = get(aid).candidate_id
     assert recruiter.post(f"/recruiter/candidates/{cand_id}/delete", follow_redirects=False).status_code == 303
     with SessionLocal() as db:
@@ -149,7 +151,7 @@ def test_findings_are_deleted_with_the_application(recruiter):
 
 
 def test_rescoring_withdraws_an_unconfirmed_rejection_when_the_basis_is_gone():
-    aid = make_app(resume_text("flow8", DROP))
+    aid = make_app(resume_text("flow8", REJECT))
     a = get(aid)
     with open(a.resume_path, "w", encoding="utf-8") as fh:
         fh.write(resume_text("flow8b", CLEAN))
@@ -163,7 +165,7 @@ def test_careers_form_applications_are_screened_too(recruiter):
     c = TestClient(app)
     email = f"{uuid.uuid4().hex[:8]}@example.com"
     r = c.post(f"/jobs/{_job_id()}/apply", data={"name": "Form Person", "email": email, "consent": "on"},
-               files={"resume": ("r.txt", resume_text("flow9", DROP).encode())}, follow_redirects=False)
+               files={"resume": ("r.txt", resume_text("flow9", REJECT).encode())}, follow_redirects=False)
     assert r.status_code == 303
     with SessionLocal() as db:
         a = db.scalar(select(Application).join(Candidate).where(Candidate.email == email))
@@ -172,7 +174,7 @@ def test_careers_form_applications_are_screened_too(recruiter):
 
 # ---------- recruiter review: panel, check, confirm, overturn, notice ----------
 def test_panel_lists_findings_and_marking_one_checked_persists(recruiter):
-    aid = make_app(resume_text("rev1", DROP))
+    aid = make_app(resume_text("rev1", REJECT))
     page = recruiter.get(f"/recruiter/applications/{aid}").text
     assert "Rejected automatically by resume screening" in page and "Rejected automatically" in page
     timeline_tab = recruiter.get(f"/recruiter/applications/{aid}?tab=timeline").text
@@ -199,7 +201,7 @@ def test_plain_text_resume_says_document_checks_do_not_apply(recruiter):
 
 
 def test_confirm_sends_notice_to_outbox_without_findings_or_scores(recruiter, outbox):
-    aid = make_app(resume_text("rev3", DROP), email="confirm-me@example.com", name="Casey Confirm")
+    aid = make_app(resume_text("rev3", REJECT), email="confirm-me@example.com", name="Casey Confirm")
     score = get(aid).score
     r = recruiter.post(f"/recruiter/applications/{aid}/screening/confirm", follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"].endswith("?notice=dry_run")
@@ -220,12 +222,12 @@ def test_confirm_sends_notice_to_outbox_without_findings_or_scores(recruiter, ou
 
 
 def test_nothing_is_sent_before_a_recruiter_confirms(outbox):
-    make_app(resume_text("rev4", DROP))
+    make_app(resume_text("rev4", REJECT))
     assert not outbox.exists() or not list(outbox.glob("*notice*"))
 
 
 def test_failed_notice_can_be_resent(recruiter, outbox, monkeypatch):
-    aid = make_app(resume_text("rev5", DROP), email="resend@example.com")
+    aid = make_app(resume_text("rev5", REJECT), email="resend@example.com")
     sent = []
 
     def boom(to, subject, body):
@@ -245,7 +247,7 @@ def test_failed_notice_can_be_resent(recruiter, outbox, monkeypatch):
 
 
 def test_overturn_sets_status_locks_screening_and_sends_no_notice(recruiter, outbox):
-    aid = make_app(resume_text("rev6", DROP))
+    aid = make_app(resume_text("rev6", REJECT))
     bad = recruiter.post(f"/recruiter/applications/{aid}/screening/overturn", data={"status": "rejected"}, follow_redirects=False)
     assert bad.status_code == 400
     r = recruiter.post(f"/recruiter/applications/{aid}/screening/overturn", data={"status": "hold", "note": "Contract roles"}, follow_redirects=False)
@@ -256,7 +258,7 @@ def test_overturn_sets_status_locks_screening_and_sends_no_notice(recruiter, out
     assert "screening_overturned" in audits(aid) and not outbox.exists()
     process_application(aid)  # re-score: must not reject again
     a = get(aid)
-    assert a.status == "hold" and kinds(aid) == ["timeline"]
+    assert a.status == "hold" and kinds(aid) == ["skill_history", "timeline"]
     assert "A recruiter overturned an automated rejection" in recruiter.get(f"/recruiter/applications/{aid}").text
 
 
@@ -268,19 +270,19 @@ def test_overturn_and_confirm_need_an_automated_rejection(recruiter):
 
 
 def test_deciding_anything_but_rejected_overturns(recruiter):
-    aid = make_app(resume_text("rev8", DROP))
+    aid = make_app(resume_text("rev8", REJECT))
     recruiter.post(f"/recruiter/applications/{aid}/decide", data={"status": "shortlisted"}, follow_redirects=False)
     a = get(aid)
     assert (a.status, a.rejection_state, a.decision_source) == ("shortlisted", "overturned", "recruiter") and a.screening_locked
-    aid2 = make_app(resume_text("rev8b", DROP))
+    aid2 = make_app(resume_text("rev8b", REJECT))
     recruiter.post(f"/recruiter/applications/{aid2}/decide", data={"status": "rejected"}, follow_redirects=False)
     b = get(aid2)
     assert (b.status, b.rejection_state, b.decision_source) == ("rejected", "awaiting_confirmation", "screening")
 
 
 def test_queue_lists_only_unconfirmed_rejections_and_dashboard_links_it(recruiter, outbox):
-    waiting = make_app(resume_text("rev9", DROP), name="Waiting Person")
-    done = make_app(resume_text("rev9b", DROP), name="Confirmed Person")
+    waiting = make_app(resume_text("rev9", REJECT), name="Waiting Person")
+    done = make_app(resume_text("rev9b", REJECT), name="Confirmed Person")
     recruiter.post(f"/recruiter/applications/{done}/screening/confirm", follow_redirects=False)
     page = recruiter.get("/recruiter/screening").text
     assert "Waiting Person" in page and "Confirmed Person" not in page
@@ -295,7 +297,7 @@ def _all_audit_actions():
 
 
 def test_candidates_never_see_findings_or_screening_state():
-    aid = make_app(resume_text("rev10", DROP))
+    aid = make_app(resume_text("rev10", REJECT))
     anon = TestClient(app)
     for url in ("/", f"/jobs/{_job_id()}"):
         t = anon.get(url).text
@@ -327,9 +329,9 @@ def test_plausibility_failure_keeps_factual_findings_and_marks_partial(monkeypat
     def boom(masked, title):
         raise plausibility.PlausibilityUnavailable("down")
     monkeypatch.setattr(plausibility, "plausibility_notes", boom)
-    aid = make_app(resume_text("pl2", DROP))
+    aid = make_app(resume_text("pl2", REJECT))
     a = get(aid)
-    assert a.screening_status == "partial" and kinds(aid) == ["timeline"] and a.status == "rejected"
+    assert a.screening_status == "partial" and kinds(aid) == ["skill_history", "timeline"] and a.status == "rejected"
 
 
 def test_plausibility_without_a_key_returns_no_notes():
@@ -361,13 +363,13 @@ def test_near_empty_resume_with_hidden_text_is_still_rejected(tmp_path):
 
 
 def test_near_empty_resume_with_only_other_findings_still_goes_to_a_person():
-    aid = make_app("Director of Engineering, A  Jan 2015 - Dec 2018\nSoftware Engineer, B  Jan 2019 - Present")
+    aid = make_app("Director of Engineering, A  Jan 2015 - Dec 2018\nSoftware Engineer, B  Jan 2019 - Present\nKubernetes (30 years)")
     assert get(aid).status == "new"
 
 
 def test_screening_and_scoring_finish_well_inside_the_one_minute_target():
     import time
-    text = resume_text("time1", DROP, [filler_big()])
+    text = resume_text("time1", REJECT, [filler_big()])
     t = time.perf_counter()
     make_app(text)
     assert time.perf_counter() - t < 20  # SC-005 allows 60 s; this leaves ample headroom on slow machines

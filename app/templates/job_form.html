@@ -109,6 +109,7 @@
     <label class="f flush-top"><span>Suggest reject below</span><input type="number" min="0" max="100" name="reject_threshold" value="{{ v.reject_threshold }}"></label>
   </div>
   <label class="check"><input type="checkbox" name="auto_shortlist" {{ "checked" if v.auto_shortlist }}><span><b>Shortlist automatically</b> Candidates at or above the shortlist threshold with no missed knockout and no screening finding are shortlisted for you. You can confirm or overturn each one.</span></label>
+  <label class="check"><input type="checkbox" name="auto_reject" {{ "checked" if v.auto_reject }}><span><b>Reject automatically</b> Resumes with a serious finding (hidden text, a near-copy of another person's application, one email under different names, or more years with a tool than it has existed) are rejected for you. You can confirm or overturn each one. When this is off, you decide.</span></label>
   <label class="check"><input type="checkbox" name="use_llm" {{ "checked" if v.use_llm }}><span><b>Add Claude scoring</b> Averages with the rule score and costs tokens per resume.{{ "" if llm_ok else " No API key is set, so this has no effect yet." }}</span></label>
 </div>
 

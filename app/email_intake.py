@@ -20,7 +20,7 @@ from sqlalchemy import select
 
 from .db import SessionLocal
 from .models import Application, Candidate, Job, AuditLog
-from .parser import extract_text, EMAIL_RE
+from .parser import candidate_name, extract_text
 from . import job_match, progress
 from .pipeline import process_application
 
@@ -72,15 +72,14 @@ def _save_resume(att: dict) -> Path:
 
 
 def _candidate_name(msg: dict, resume_path: Path) -> str:
-    """Prefer the sender display name; fall back to the resume's first text line."""
+    """Prefer the sender display name; fall back to the name written on the resume."""
     name = (msg.get("from_name") or "").strip()
     if name and "@" not in name:
         return name
     try:
-        for line in extract_text(str(resume_path)).splitlines():
-            line = line.strip()
-            if 2 <= len(line) <= 60 and not EMAIL_RE.search(line) and any(c.isalpha() for c in line):
-                return line
+        found = candidate_name(extract_text(str(resume_path)))
+        if found != "Unknown":
+            return found
     except Exception:
         pass
     return (msg.get("from_email") or "Unknown").split("@")[0]
