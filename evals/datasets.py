@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(os.getenv("EVAL_DATASETS_DIR") or Path(__file__).resolve().parent / "datasets")
 
 SET_NAMES = ("interview_grader", "interview_questions", "interview_report", "review", "llm_score",
-             "fairness", "screening")
+             "fairness", "screening", "skill_matching")
 
 # Same pattern as app.parser.EMAIL_RE / PHONE_RE, copied so this module never imports the app.
 EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")

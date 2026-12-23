@@ -14,7 +14,8 @@ PERIODS = (7, 30, 90)
 MIN_RESOLVED = 10
 ALERT_RATE = 0.20
 STEP_LABELS = {"llm_score": "AI second-opinion score", "review": "AI written review", "plausibility": "AI notes",
-               "job_autofill": "Job autofill",
+               "job_autofill": "Job autofill", "skill_normalize": "Skill normalisation (jobs)",
+               "skill_match": "Skill matching (resumes)",
                "interview_preparation": "Interview: first question", "interview_followup": "Interview: next questions",
                "interview_evaluation": "Interview: grading", "interview_overall": "Interview: report"}
 DECISIONS = {

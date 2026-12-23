@@ -1,16 +1,20 @@
 <!--
 Sync Impact Report (remove before commit)
-- Version change: 3.2.0 -> 3.2.1 (PATCH: wording only, no principle changes meaning)
+- Version change: 3.2.1 -> 3.3.0 (MINOR: Principle III materially expanded, Principle II clarified)
 - Modified principles:
-  - I. Masked Data Only: the list of AI calls no longer names a provider (every AI step now runs on
-    Claude through app/claude_client.py, specs/011).
-  - IV. Third-Party Failures Never Block the Pipeline: the thin-module list names app/claude_client.py
-    and the lazily imported LangGraph graphs instead of Groq/CrewAI.
+  - II. Automated Decisions Are Limited, Rule-Based and Always Overturnable: the rule score behind
+    an automatic shortlist may now rest on AI-made, quote-verified matches; still overturnable and
+    audited.
+  - III. Explainable, Safe Scoring: skills, knockouts and relevant experience may be matched by
+    Claude by meaning with stored, code-verified quotes; the score stays deterministic given the
+    stored matches; new weights 50/10/20/10/10 (required corrected from 45 so the parts reach 100, owner 2026-12-23) with up to -10 for stuffing or incoherence; keyword
+    matching is the fallback when Claude is unavailable.
 - Added sections: none
 - Removed sections: none
-- Source: specs/011-claude-langgraph-migration plan (Constitution Check), 2026-12-23. Needs the project
-  owner's approval before merging, per Governance.
-- Follow-up TODOs: CLAUDE.md updated in the same change.
+- Source: approved by the project owner on 2026-12-23 for the composite-skill matching feature
+  (spec 012 brief v3).
+- Follow-up TODOs: update CLAUDE.md invariants (scoring weights, AI matching) in the spec 012
+  documentation phase, in the same change as the code, per Governance.
 -->
 # ATS-cr Constitution
 
@@ -41,7 +45,9 @@ or an AI judgement.
      the job's shortlist threshold, no knockout keyword was missed, the resume has enough text
      (`MIN_WORDS`), no integrity finding of any kind exists (factual or AI note), the job has
      automatic shortlisting turned on, and no person has decided or overturned the application.
-     An AI score or AI note alone MUST NOT shortlist.
+     An AI score or AI note alone MUST NOT shortlist. The rule score MAY rest on matches Claude
+     made under Principle III (stored with code-verified quotes); such a shortlist stays marked as
+     automated, audited and overturnable like any other.
 - Integrity rejection wins over automatic shortlisting.
 - Every automated decision MUST be marked as automated, recorded in the audit log (a rejection
   with the findings behind it, a shortlist with the score and threshold), and reversible by a
@@ -57,8 +63,21 @@ while keeping a person able to review and reverse every automated decision.
 
 ### III. Explainable, Safe Scoring
 
-- `scoring.rule_score` MUST stay deterministic and explainable: required skills 55,
-  nice-to-have 15, experience 20, education 10, scored against the job the recruiter defined.
+- Skills, knockouts and relevant experience MAY be matched by Claude by meaning (directly, through
+  a composite skill's component skills, or inferred from work the resume describes), on
+  identity-masked text only. Every match MUST be stored with a quote from the resume that code
+  verifies is present in the masked text; a match without a verified quote MUST NOT count.
+  Inferred matches MUST carry the lines they were inferred from.
+- `scoring.rule_score` MUST stay deterministic and explainable given the stored matches: the score
+  is computed by fixed rules from the stored, verified matches, so re-scoring the same stored
+  matches gives the same score, and every point MUST be explained on the candidate page. Weights,
+  out of 100, scored against the job the recruiter defined: required skills 50, nice-to-have 10,
+  relevant experience 20 (recency included), education 10, outcomes 10, and a deduction of up to
+  10 for keyword stuffing or incoherence.
+- When Claude is unavailable, matching MUST fall back to keyword matching; scoring is never
+  blocked.
+- Keyword-stuffing and incoherence signals only adjust the score; they are not integrity findings
+  and MUST NOT reject anyone.
 - Every route into scoring (careers form, hiring mailbox, recruiter upload) MUST go through
   `pipeline.process_application`.
 - A missed knockout keyword or near-empty extracted text (`MIN_WORDS`) MUST route to review,
@@ -67,7 +86,8 @@ while keeping a person able to review and reverse every automated decision.
 - An optional LLM score MAY be averaged in only when the job's `use_llm` is set.
 
 Rationale: a recruiter must be able to see why a candidate scored as they did, and an
-extraction failure must not silently reject anyone.
+extraction failure must not silently reject anyone. Matching by meaning stops qualified candidates
+being missed for wording; storing verified evidence keeps every point reproducible and auditable.
 
 ### IV. Third-Party Failures Never Block the Pipeline
 
@@ -154,4 +174,4 @@ Rationale: hiring decisions must be reviewable after the fact.
 - Review: every change that touches scoring, AI calls, candidate data or interviews MUST be
   checked against Principles I to VI before merge.
 
-**Version**: 3.2.1 | **Ratified**: 2026-12-15 | **Last Amended**: 2026-12-23
+**Version**: 3.3.0 | **Ratified**: 2026-12-15 | **Last Amended**: 2026-12-23

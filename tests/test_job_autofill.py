@@ -168,7 +168,7 @@ def test_route_fills_empty_fields_and_saves_nothing(monkeypatch, logged_in, clau
     r = client.post("/recruiter/jobs/autofill", data=_form(title="Typed title"))
     assert r.status_code == 200
     assert 'value="Typed title"' in r.text and 'value="Berlin (hybrid)"' in r.text
-    assert 'value="Python, SQL, Spark"' in r.text and 'value="5"' in r.text
+    assert 'value="python, sql, spark"' in r.text and 'value="5"' in r.text   # gate 1 (specs/012): library keys
     assert '<option value="bachelor" selected' in r.text
     assert "Check every field before saving" in r.text
     assert POSTING[:40] in r.text                          # pasted text is echoed back for a retry

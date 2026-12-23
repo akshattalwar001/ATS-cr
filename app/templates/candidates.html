@@ -9,6 +9,7 @@
   </div>
 </div>
 
+{% if job.threshold_review_due %}<div class="notice rise" style="margin-bottom:18px"><b>Check this job's thresholds.</b> Scores now come from skill matching by meaning, with new weights (required skills 50, nice-to-have 10, relevant experience 20, education 10, outcomes 10). The shortlist ({{ '%g'|format(job.shortlist_threshold) }}) and reject ({{ '%g'|format(job.reject_threshold) }}) thresholds were set for the old score. <a href="/recruiter/jobs/{{ job.id }}/edit">Review them</a>; this notice goes when the job is saved.</div>{% endif %}
 {% if upload_error and not job.is_open %}<div class="notice err rise" style="margin-bottom:18px">{{ upload_error }}</div>{% endif %}
 <nav class="seg rise" style="--i:1" aria-label="Filter candidates">
 {% for v,l in [("all","All"),("review","Needs review"),("reject_queue","Reject queue"),("shortlisted","Shortlisted"),("hold","On hold"),("rejected","Rejected")] %}
@@ -37,5 +38,14 @@
     {% endfor %}
     </tbody>
   </table></div>
+{% if past_fit %}
+</div>
+<div class="card rise" style="--i:3;margin-top:22px">
+  <h2 style="margin-top:0">Past applicants who fit</h2>
+  <p class="mut" style="font-size:13px;margin-top:0">People who applied to other jobs, agreed to be considered for other roles, and whose matched skills cover this job's skills. Best first.</p>
+  <ul style="margin:0;padding-left:18px;font-size:13.5px">
+  {% for p in past_fit %}<li style="margin-bottom:6px"><a href="/recruiter/applications/{{ p.a.id }}">{{ p.a.candidate.name }}</a> <span class="mut">applied for {{ p.a.job.title }}</span>: {{ p.required|length }} required{% if p.required %} ({{ p.required|join(", ") }}){% endif %}{% if p.nice %}, {{ p.nice|length }} nice-to-have ({{ p.nice|join(", ") }}){% endif %}</li>{% endfor %}
+  </ul>
+{% endif %}
 </div>
 {% endblock %}

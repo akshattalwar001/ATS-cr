@@ -44,15 +44,37 @@
 
 <div class="card rise" style="--i:2">
   <h2>What a match looks like</h2>
-  <label class="f" style="margin-top:0"><span>Required skills{{ ai("required_skills") }}</span><input name="required_skills" value="{{ v.required_skills }}"><small>Comma separated. Worth 55 of 100 points.</small></label>
-  <label class="f"><span>Nice-to-have skills{{ ai("nice_skills") }}</span><input name="nice_skills" value="{{ v.nice_skills }}"><small>Worth 15 points.</small></label>
+  <label class="f" style="margin-top:0"><span>Required skills{{ ai("required_skills") }}</span><input name="required_skills" value="{{ v.required_skills }}"><small>Comma separated. Worth 50 of 100 points. Matched by meaning, including the skill's components.</small></label>
+  <label class="f"><span>Nice-to-have skills{{ ai("nice_skills") }}</span><input name="nice_skills" value="{{ v.nice_skills }}"><small>Worth 10 points.</small></label>
   <div class="row">
     <label class="f"><span>Minimum years of experience{{ ai("min_years") }}</span><input type="number" step="0.5" min="0" name="min_years" value="{{ v.min_years }}"></label>
     <label class="f"><span>Education{{ ai("education_level") }}</span><select name="education_level">
       {% for val,l in [("","Any"),("bachelor","Bachelor's or higher"),("master","Master's or higher"),("phd","PhD")] %}<option value="{{ val }}" {{ "selected" if v.education_level==val }}>{{ l }}</option>{% endfor %}
     </select></label>
   </div>
-  <label class="f"><span>Must-have keywords{{ ai("knockouts") }}</span><input name="knockouts" value="{{ v.knockouts }}"><small>A resume missing any of these is flagged for review, for a person to confirm. Example: work permit.</small></label>
+  <label class="f"><span>Must-have keywords{{ ai("knockouts") }}</span><input name="knockouts" value="{{ v.knockouts }}"><small>Matched by meaning. A resume missing any of these is flagged for review, for a person to confirm. Example: work permit.</small></label>
+  {% if skill_panel %}
+  <div class="skill-panel" style="margin-top:16px">
+    <h3 style="margin:0 0 6px;font-size:14px">Skills as matched</h3>
+    <p class="mut" style="margin:0 0 10px;font-size:13px">Each skill is matched by meaning against resumes, including its components. Check the name and components below; your changes go into the shared skill library when you click Save job. To remove a skill from this job, take it out of the field above. To merge skills, use the <a href="/recruiter/skills" target="_blank" rel="noopener">skill library</a> (opens in a new tab, so this form is kept).</p>
+    {% for c in skill_panel %}
+    <div class="skill-row" style="border-top:1px solid var(--line, #e5e5e5);padding:10px 0">
+      <div style="font-size:13.5px"><b>{{ c.name }}</b> <span class="mut mono" style="font-size:12px">{{ c.key }}</span> <span class="mut">({{ c.kind }}{% if c.proposed %}, new: added to the library when you save, check its components{% elif c.new %}, new: check its components{% elif not c.in_library %}, not in the library: matched as written{% endif %})</span></div>
+      {% if c.in_library or c.proposed %}
+      <input type="hidden" name="sk_key" value="{{ c.key }}">
+      <input type="hidden" name="sk_orig_name" value="{{ c.orig_name }}">
+      <input type="hidden" name="sk_orig_components" value="{{ (c.orig_components or [])|join(', ') }}">
+      <input type="hidden" name="sk_proposed" value="{{ '1' if c.proposed else '0' }}">
+      <input type="hidden" name="sk_alts" value="{{ (c.alt_names or [])|join(', ') }}">
+      <div class="row">
+        <label class="f" style="margin-top:6px"><span>Display name</span><input name="sk_name" value="{{ c.name }}"></label>
+        <label class="f" style="margin-top:6px"><span>Components</span><input name="sk_components" value="{{ (c.components or [])|join(', ') }}"><small>Comma separated. Showing any of them counts as this skill.</small></label>
+      </div>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
 </div>
 
 <div class="card rise" style="--i:3">

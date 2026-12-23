@@ -12,6 +12,8 @@ def _offline(monkeypatch):
         monkeypatch.delenv(name, raising=False)
     # Unfinished processing runs are never resumed by tests starting the app (specs/011).
     monkeypatch.setenv("ATS_RESUME_ON_STARTUP", "0")
+    # Nor does the one-time skill-matching go-live re-score run when tests start the app (specs/012).
+    monkeypatch.setenv("ATS_MATCHING_ROLLOUT", "0")
 
 
 class FakeClaude:

@@ -17,6 +17,58 @@ Parked work to pick up later. Features still go through the build-feature workfl
       that checks each written review against the resume, so Phoenix scores live traces itself. Needs an AI key
       configured in Phoenix; costs per trace. New spec (Phoenix-specific, like specs/007).
 
+- [ ] **Compliance pack for AI matching (after the composite-skill spec).** Candidate notice text that AI matching is
+      used and what it does, an exportable per-candidate decision log (matches, quotes, points), and a selection-rate
+      report by stage to support bias audits. Reason: CV screening and ranking are high-risk under the EU AI Act
+      (Annex III; start date disputed between 2 Aug 2026 and 2 Dec 2027, check with counsel), and NYC Local Law 144
+      requires an independent yearly bias audit, a public summary and candidate notice when a tool is the sole or
+      highest-weighted factor. Added 2026-12-23.
+
+## Development workflow
+
+- [ ] **Worker and evaluator loop for building features.** A worker agent does the work and a separate evaluator
+      agent checks it; the loop repeats with the evaluator's feedback until it approves (the evaluator-optimizer
+      pattern). The evaluator decides on the owner's behalf from its context (CLAUDE.md rules, the approved brief and
+      spec as "done when" checks, test and lint results) and comes to the owner only for decisions with a big impact
+      across the project (for example architecture, data model, public API, new dependency) or when it hits the
+      round limit without passing. Best practices: keep the evaluator separate from the worker, make the pass bar
+      concrete and machine-checkable where possible, and cap the number of rounds. Likely a skill next to
+      build-feature. Added 2026-12-23; parked by the owner.
+
+## Next spec (queued by the owner, 2026-12-23)
+
+- [x] **Skill matching by composite skills, using Claude instead of exact keywords.** Done in specs/012 (2026-12-23). Today scoring matches keywords,
+      mostly from the resume's skills section, so candidates who have the skills but word them differently are missed.
+      - **Gate 1, job autofill:** when a posting is pasted and **Fill the form** is clicked, Claude normalises the
+        job's skills to composite skills (for example "Salesforce" made up of Salesforce Flow, Salesforce Access,
+        Salesforce maintenance and so on), so every later step works from the same names.
+      - **Gate 2, resume parsing:** Claude reads the whole resume (projects and experience, not only the skills
+        section) and normalises what it finds to the same composite skills; a candidate who lists only "Salesforce"
+        but describes Salesforce Flow work in a project is credited.
+      - Matching then compares composite skills instead of exact keywords.
+      - **Watch:** the constitution (Principle III) requires `rule_score` to stay deterministic and explainable, and
+        Principle II says an AI output alone must not shortlist or reject. Options for the spec: keep the score
+        rule-based over the normalised skills (Claude only extracts and normalises, with the evidence shown to the
+        recruiter), or amend the constitution with the owner's approval. Masked text only, as always. Measure the
+        change with the evaluation bench (score agreement before and after, and the expert-graded benchmark below).
+      - **Feature set to consider** (from the owner's reference, dreamshift.net "ATS semantic search 2026", a resume
+        service's article, vendor claims unverified). What we already have is marked:
+        - Meaning-based matching: embed resume chunks (each bullet, title, skill cluster) and the job, and compare by
+          meaning so different wording still matches ("led cross-functional initiatives" ~ "managed interdepartmental
+          projects"). Fits as layer 1: embeddings propose composite-skill matches, Claude confirms with a quoted line.
+        - Whole-resume parsing, chunk by chunk, not only the skills section (the owner's gate 2).
+        - Adjacent-skill inference (Eightfold's "capability graph": Airflow work suggests dbt/Snowflake). Show as an
+          inferred skill with its evidence, never counted as a stated one without a recruiter's say.
+        - Outcome-based matching: credit results-oriented lines ("reduced churn by 12%") that match the job's outcomes.
+        - Ranking with a short "why they matched" summary per candidate (we have the AI review; add the matched skills
+          and evidence).
+        - Keyword-stuffing and hidden-text detection (we have the hidden-text check in integrity screening; consider
+          out-of-context skill lists and unusual term density).
+        - Coherence: a scattered "skills salad" scores lower than a focused profile.
+        - Retrieval over the candidate database (RAG), for "find past applicants who fit this job".
+        - The article does not cover a skill taxonomy, proficiency or recency, or bias controls; our design needs
+          all four (composite skills are a taxonomy; the fairness eval set covers bias).
+
 ## Accuracy against human judgement
 
 - [ ] **Expert-graded resume benchmark.** Have the head of HR (or a few recruiters) blind-grade about 100 real resumes

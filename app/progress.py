@@ -7,10 +7,10 @@ caller (pipeline.process_application) commits at stage boundaries so other reque
 from datetime import datetime, timezone
 
 # Per-application stages, in display order. The screening sub-steps match screening.base.CHECKS.
-STAGES = ("read", "scoring", "timeline", "skill_history", "document", "duplicates", "plausibility",
+STAGES = ("read", "matching", "scoring", "timeline", "skill_history", "document", "duplicates", "plausibility",
           "decisions", "done")
 STAGE_LABELS = {
-    "read": "Read and organise", "scoring": "ATS scoring", "timeline": "Timeline",
+    "read": "Read and organise", "matching": "Skill matching", "scoring": "ATS scoring", "timeline": "Timeline",
     "skill_history": "Skill history", "document": "Document", "duplicates": "Duplicates",
     "plausibility": "AI notes", "decisions": "Automatic decisions", "done": "Done",
 }
@@ -73,7 +73,10 @@ def finished(app) -> bool:
 
 def stages_view(app) -> list[dict]:
     """Stages in display order with labels, for templates and JSON."""
-    p = app.pipeline or {}
+    p = dict(app.pipeline or {})
+    if p and "matching" not in p and finished(app):
+        # Processed before skill matching existed (specs/012): the stage did not run, it is not waiting.
+        p["matching"] = {"state": "done", "reason": "Not run: processed before skill matching"}
     return [{"key": s, "label": STAGE_LABELS[s], "state": (p.get(s) or {}).get("state", "pending"),
              "count": (p.get(s) or {}).get("count"), "reason": (p.get(s) or {}).get("reason", "")}
             for s in STAGES]

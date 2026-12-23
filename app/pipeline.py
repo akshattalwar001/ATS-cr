@@ -102,6 +102,77 @@ def resume_unfinished() -> int:
     return done
 
 
+ROLLOUT_DONE, ROLLOUT_JOB = "matching_rollout_rescore", "matching_rollout_job"
+
+
+def normalize_job_skills(db, job, actor: str = "system") -> None:
+    """Gate 1 for a saved job's three skill fields, with one AI call. Pending work is committed first and the
+    library writes right after, so the SQLite write lock is never held across a Claude call (library-07)."""
+    from . import skill_library
+    values = {f: list(getattr(job, f) or []) for f in ("required_skills", "nice_skills", "knockouts")}
+    db.commit()
+    keys = skill_library.normalize_fields(db, values, actor=actor)
+    db.commit()
+    for field in values:
+        setattr(job, field, keys[field])
+
+
+def rollout_rescore() -> int:
+    """specs/012 FR-024b, FR-021a: at the first start with skill matching, normalise every open job's skills, flag
+    its thresholds for review and re-score its applications that were scored before skill matching.
+
+    Resumable: each job is committed on its own and marked done (`matching_rollout_job`) only after all its
+    applications were re-scored; the whole rollout is marked done (`matching_rollout_rescore`) only after every
+    job. A restart part-way continues with the jobs not yet done, and skips applications that already have
+    matches. Never raises; returns the number of applications re-scored (0 when it already ran)."""
+    from sqlalchemy import select
+    from .models import Job
+    try:
+        with SessionLocal() as db:
+            if db.scalar(select(AuditLog.id).where(AuditLog.action == ROLLOUT_DONE)):
+                return 0
+            done_jobs = {d for (d,) in db.execute(select(AuditLog.detail).where(AuditLog.action == ROLLOUT_JOB))}
+            job_ids = [j for j in db.scalars(select(Job.id).where(Job.is_open.is_(True)).order_by(Job.id))
+                       if f"job={j}" not in done_jobs]
+    except Exception:
+        log.exception("skill-matching rollout could not start")
+        return 0
+    total = jobs_done = 0
+    for job_id in job_ids:
+        try:
+            with SessionLocal() as db:
+                job = db.get(Job, job_id)
+                if job is None:
+                    continue
+                normalize_job_skills(db, job)
+                # Includes runs left "running": process_application starts them fresh (old checkpoint deleted).
+                todo = [a.id for a in job.applications if a.match_data is None]
+                if todo:
+                    job.threshold_review_due = True     # its applications were scored with the old weights
+                db.commit()
+            for app_id in todo:
+                try:
+                    process_application(app_id)
+                    total += 1
+                except Exception:
+                    log.exception("rollout re-score of application %s failed", app_id)
+            with SessionLocal() as db:
+                db.add(AuditLog(actor="system", action=ROLLOUT_JOB, detail=f"job={job_id}"))
+                db.commit()
+            jobs_done += 1
+        except Exception:
+            log.exception("skill-matching rollout of job %s failed; it is retried at the next start", job_id)
+    if jobs_done == len(job_ids):
+        try:
+            with SessionLocal() as db:
+                db.add(AuditLog(actor="system", action=ROLLOUT_DONE,
+                                detail=f"{jobs_done} open jobs, {total} applications re-scored"))
+                db.commit()
+        except Exception:
+            log.exception("could not record the skill-matching rollout as done")
+    return total
+
+
 def is_unfinished(app: Application) -> bool:
     """True when the candidate page should offer Resume processing."""
     return app.processing_state == "running" and not orchestration.is_active(app.id)

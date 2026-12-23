@@ -1,0 +1,1141 @@
+{
+ "attribution": "Contains information from ESCO (https://esco.ec.europa.eu), reused under the European Commission's reuse policy, plus the ATS's own keyword aliases and hand-written components.",
+ "built": "2026-12-23",
+ "skills": [
+  {
+   "key": "accounting",
+   "name": "accounting",
+   "alt_names": [
+    "gaap"
+   ],
+   "components": [
+    "bookkeeping",
+    "financial statements",
+    "reconciliation",
+    "accounts payable",
+    "accounts receivable"
+   ],
+   "esco_uri": "http://data.europa.eu/esco/skill/ecc18804-a466-40d9-98b4-fba5cd67dd4b",
+   "source": "seed"
+  },
+  {
+   "key": "agents",
+   "name": "agents",
+   "alt_names": [
+    "agentic",
+    "ai agent",
+    "ai agents",
+    "autogen",
+    "crewai",
+    "langgraph",
+    "multi agent"
+   ],
+   "components": [
+    "tool calling",
+    "agent orchestration",
+    "agent memory",
+    "multi agent systems"
+   ],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "agile",
+   "name": "agile",
+   "alt_names": [],
+   "components": [
+    "scrum",
+    "kanban",
+    "sprint planning",
+    "user stories",
+    "retrospectives",
+    "iterative development"
+   ],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "airflow",
+   "name": "airflow",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "android",
+   "name": "android",
+   "alt_names": [
+    "android mobile operating systems"
+   ],
+   "components": [],
+   "esco_uri": "http://data.europa.eu/esco/skill/d8829a1d-dbde-435b-b921-29d6462f35c9",
+   "source": "seed"
+  },
+  {
+   "key": "ansible",
+   "name": "ansible",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "http://data.europa.eu/esco/skill/6f8a40d6-f9ce-43ec-a72f-d4213a53f3ed",
+   "source": "seed"
+  },
+  {
+   "key": "api design",
+   "name": "api design",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "aws",
+   "name": "aws",
+   "alt_names": [
+    "amazon web services"
+   ],
+   "components": [
+    "ec2",
+    "s3",
+    "lambda",
+    "iam",
+    "cloudformation",
+    "rds"
+   ],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "azure",
+   "name": "azure",
+   "alt_names": [],
+   "components": [
+    "azure functions",
+    "azure active directory",
+    "azure kubernetes service",
+    "azure blob storage",
+    "azure devops"
+   ],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "bookkeeping",
+   "name": "bookkeeping",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "c#",
+   "name": "c#",
+   "alt_names": [
+    "csharp",
+    "dotnet"
+   ],
+   "components": [],
+   "esco_uri": "http://data.europa.eu/esco/skill/4c016b68-4116-468c-9dc6-42710c239e4a",
+   "source": "seed"
+  },
+  {
+   "key": "c++",
+   "name": "c++",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "http://data.europa.eu/esco/skill/b633eb55-8f1f-4ae6-ab4c-2022ffe2cb7f",
+   "source": "seed"
+  },
+  {
+   "key": "ci/cd",
+   "name": "ci/cd",
+   "alt_names": [
+    "azure devops",
+    "ci cd",
+    "continuous integration",
+    "gitlab ci"
+   ],
+   "components": [
+    "github actions",
+    "jenkins",
+    "build pipelines",
+    "deployment automation"
+   ],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "cloud",
+   "name": "cloud",
+   "alt_names": [
+    "cloud technologies"
+   ],
+   "components": [
+    "aws",
+    "azure",
+    "gcp",
+    "cloud computing"
+   ],
+   "esco_uri": "http://data.europa.eu/esco/skill/bd14968e-e409-45af-b362-3495ed7b10e0",
+   "source": "seed"
+  },
+  {
+   "key": "cloud computing",
+   "name": "cloud computing",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "http://data.europa.eu/esco/skill/bd14968e-e409-45af-b362-3495ed7b10e0",
+   "source": "seed"
+  },
+  {
+   "key": "communication",
+   "name": "communication",
+   "alt_names": [
+    "stakeholder"
+   ],
+   "components": [],
+   "esco_uri": "http://data.europa.eu/esco/skill/15d76317-c71a-4fa2-aadc-2ecc34e627b7",
+   "source": "seed"
+  },
+  {
+   "key": "computer vision",
+   "name": "computer vision",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "content marketing",
+   "name": "content marketing",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "http://data.europa.eu/esco/skill/b0560439-14eb-41d1-aa53-1938efc24123",
+   "source": "seed"
+  },
+  {
+   "key": "copywriting",
+   "name": "copywriting",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "http://data.europa.eu/esco/skill/ce592b28-4467-4908-b2e6-64bbe18da631",
+   "source": "seed"
+  },
+  {
+   "key": "css",
+   "name": "css",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "http://data.europa.eu/esco/skill/e5d1f825-60ed-4bdd-872a-e748c387f777",
+   "source": "seed"
+  },
+  {
+   "key": "customer service",
+   "name": "customer service",
+   "alt_names": [
+    "customer services"
+   ],
+   "components": [],
+   "esco_uri": "http://data.europa.eu/esco/skill/15a33d76-4640-438d-ae64-fdc0c1d3eebc",
+   "source": "seed"
+  },
+  {
+   "key": "data analysis",
+   "name": "data analysis",
+   "alt_names": [],
+   "components": [
+    "data cleaning",
+    "exploratory data analysis",
+    "sql",
+    "statistics",
+    "data visualisation"
+   ],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "data visualisation",
+   "name": "data visualisation",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "dbt",
+   "name": "dbt",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "deep learning",
+   "name": "deep learning",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "devops",
+   "name": "devops",
+   "alt_names": [],
+   "components": [
+    "ci/cd",
+    "infrastructure as code",
+    "docker",
+    "kubernetes",
+    "monitoring"
+   ],
+   "esco_uri": "http://data.europa.eu/esco/skill/f0de4973-0a70-4644-8fd4-3a97080476f4",
+   "source": "seed"
+  },
+  {
+   "key": "docker",
+   "name": "docker",
+   "alt_names": [
+    "containers"
+   ],
+   "components": [
+    "dockerfiles",
+    "docker compose",
+    "container images"
+   ],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "excel",
+   "name": "excel",
+   "alt_names": [
+    "spreadsheets"
+   ],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "figma",
+   "name": "figma",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "financial analysis",
+   "name": "financial analysis",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "gcp",
+   "name": "gcp",
+   "alt_names": [
+    "google cloud"
+   ],
+   "components": [
+    "bigquery",
+    "google kubernetes engine",
+    "cloud run",
+    "cloud storage",
+    "cloud functions"
+   ],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "git",
+   "name": "git",
+   "alt_names": [
+    "github",
+    "gitlab"
+   ],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "github actions",
+   "name": "github actions",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "go",
+   "name": "go",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "graphql",
+   "name": "graphql",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "html",
+   "name": "html",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "hubspot",
+   "name": "hubspot",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "information security",
+   "name": "information security",
+   "alt_names": [],
+   "components": [
+    "access control",
+    "vulnerability management",
+    "threat modelling",
+    "incident response",
+    "encryption"
+   ],
+   "esco_uri": "http://data.europa.eu/esco/skill/6833e58b-eceb-4599-9375-1b7e6ec64087",
+   "source": "seed"
+  },
+  {
+   "key": "ios",
+   "name": "ios",
+   "alt_names": [
+    "apple ios"
+   ],
+   "components": [],
+   "esco_uri": "http://data.europa.eu/esco/skill/ce26e71f-2d47-474e-89b6-7920931ac4fc",
+   "source": "seed"
+  },
+  {
+   "key": "java",
+   "name": "java",
+   "alt_names": [
+    "java computer programming"
+   ],
+   "components": [],
+   "esco_uri": "http://data.europa.eu/esco/skill/19a8293b-8e95-4de3-983f-77484079c389",
+   "source": "seed"
+  },
+  {
+   "key": "javascript",
+   "name": "javascript",
+   "alt_names": [
+    "clientside javascript",
+    "ecmascript",
+    "javascript 16",
+    "javascript 17",
+    "javascripts",
+    "js",
+    "serverside javascript"
+   ],
+   "components": [],
+   "esco_uri": "http://data.europa.eu/esco/skill/3cd569a2-4f88-4c1e-9995-8dce8c5e51a7",
+   "source": "seed"
+  },
+  {
+   "key": "jenkins",
+   "name": "jenkins",
+   "alt_names": [
+    "jenkins ci",
+    "jenkins continuous integration server"
+   ],
+   "components": [],
+   "esco_uri": "http://data.europa.eu/esco/skill/f47a1998-0beb-43be-9f46-380aa4d183da",
+   "source": "seed"
+  },
+  {
+   "key": "kafka",
+   "name": "kafka",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "kotlin",
+   "name": "kotlin",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "kubernetes",
+   "name": "kubernetes",
+   "alt_names": [
+    "k8s"
+   ],
+   "components": [
+    "helm",
+    "kubectl",
+    "pods and deployments",
+    "kubernetes networking"
+   ],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "langchain",
+   "name": "langchain",
+   "alt_names": [
+    "llama index",
+    "llamaindex"
+   ],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "linux",
+   "name": "linux",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "llm",
+   "name": "llm",
+   "alt_names": [
+    "anthropic",
+    "claude",
+    "gemini",
+    "gpt",
+    "large language model",
+    "large language models",
+    "llama",
+    "llms",
+    "openai"
+   ],
+   "components": [
+    "prompt engineering",
+    "fine tuning",
+    "rag",
+    "llm evaluation"
+   ],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "machine learning",
+   "name": "machine learning",
+   "alt_names": [
+    "ml"
+   ],
+   "components": [
+    "supervised learning",
+    "unsupervised learning",
+    "feature engineering",
+    "model evaluation",
+    "deep learning"
+   ],
+   "esco_uri": "http://data.europa.eu/esco/skill/8369c2d6-c100-4cf6-bd83-9668d8678433",
+   "source": "seed"
+  },
+  {
+   "key": "marketing",
+   "name": "marketing",
+   "alt_names": [
+    "campaigns"
+   ],
+   "components": [
+    "seo",
+    "content marketing",
+    "email marketing",
+    "marketing analytics"
+   ],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "microservices",
+   "name": "microservices",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "mongodb",
+   "name": "mongodb",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "monitoring",
+   "name": "monitoring",
+   "alt_names": [
+    "cloudwatch",
+    "datadog",
+    "grafana",
+    "observability",
+    "prometheus"
+   ],
+   "components": [
+    "metrics",
+    "logging",
+    "alerting",
+    "dashboards",
+    "tracing"
+   ],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "mysql",
+   "name": "mysql",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "http://data.europa.eu/esco/skill/4da171e5-779c-4983-a76f-91c16751e99f",
+   "source": "seed"
+  },
+  {
+   "key": "natural language processing",
+   "name": "natural language processing",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "http://data.europa.eu/esco/skill/fff0e2cd-d0bd-4b02-9daf-158b79d9688a",
+   "source": "seed"
+  },
+  {
+   "key": "negotiation",
+   "name": "negotiation",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "network administration",
+   "name": "network administration",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "node",
+   "name": "node",
+   "alt_names": [
+    "node js",
+    "nodejs"
+   ],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "pandas",
+   "name": "pandas",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "payroll",
+   "name": "payroll",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "http://data.europa.eu/esco/skill/9d916d7c-89b3-4084-a6d9-e2b0b3091404",
+   "source": "seed"
+  },
+  {
+   "key": "php",
+   "name": "php",
+   "alt_names": [
+    "php 4",
+    "php 50",
+    "php 51",
+    "php 52",
+    "php 53",
+    "php 54",
+    "php 60",
+    "php1",
+    "php2",
+    "php3",
+    "php5",
+    "php6",
+    "php7"
+   ],
+   "components": [],
+   "esco_uri": "http://data.europa.eu/esco/skill/4350c38d-0fe9-4ca7-bab9-40ed7f72b04f",
+   "source": "seed"
+  },
+  {
+   "key": "postgresql",
+   "name": "postgresql",
+   "alt_names": [
+    "postgres"
+   ],
+   "components": [],
+   "esco_uri": "http://data.europa.eu/esco/skill/a8d07b5a-c1a1-42c6-9d53-db9c7a2ca996",
+   "source": "seed"
+  },
+  {
+   "key": "power bi",
+   "name": "power bi",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "product management",
+   "name": "product management",
+   "alt_names": [],
+   "components": [
+    "product roadmap",
+    "product discovery",
+    "requirements gathering",
+    "prioritisation",
+    "user research"
+   ],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "project management",
+   "name": "project management",
+   "alt_names": [],
+   "components": [
+    "project planning",
+    "scheduling",
+    "risk management",
+    "budgeting",
+    "stakeholder management"
+   ],
+   "esco_uri": "http://data.europa.eu/esco/skill/7111b95d-0ce3-441a-9d92-4c75d05c4388",
+   "source": "seed"
+  },
+  {
+   "key": "prompt engineering",
+   "name": "prompt engineering",
+   "alt_names": [
+    "prompt design",
+    "prompting"
+   ],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "prototyping",
+   "name": "prototyping",
+   "alt_names": [
+    "prototyping development"
+   ],
+   "components": [],
+   "esco_uri": "http://data.europa.eu/esco/skill/ed1d8bd4-cd2a-4c64-b665-56d70651026c",
+   "source": "seed"
+  },
+  {
+   "key": "python",
+   "name": "python",
+   "alt_names": [
+    "python 3k",
+    "python computer programming",
+    "python prog",
+    "python2",
+    "python3",
+    "python3000"
+   ],
+   "components": [],
+   "esco_uri": "http://data.europa.eu/esco/skill/ccd0a1d9-afda-43d9-b901-96344886e14d",
+   "source": "seed"
+  },
+  {
+   "key": "pytorch",
+   "name": "pytorch",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "rag",
+   "name": "rag",
+   "alt_names": [
+    "chromadb",
+    "embeddings",
+    "faiss",
+    "pinecone",
+    "retrieval augmented generation",
+    "vector database",
+    "vector db"
+   ],
+   "components": [
+    "retrieval",
+    "chunking",
+    "reranking"
+   ],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "react",
+   "name": "react",
+   "alt_names": [
+    "react js",
+    "reactjs"
+   ],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "recruiting",
+   "name": "recruiting",
+   "alt_names": [
+    "recruitment",
+    "sourcing"
+   ],
+   "components": [
+    "screening",
+    "interviewing",
+    "talent acquisition",
+    "offer management"
+   ],
+   "esco_uri": "http://data.europa.eu/esco/skill/5bb4e18e-4bee-428c-b8b6-7316e4704b92",
+   "source": "seed"
+  },
+  {
+   "key": "redis",
+   "name": "redis",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "rest",
+   "name": "rest",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "rest api",
+   "name": "rest api",
+   "alt_names": [
+    "django",
+    "express",
+    "fastapi",
+    "flask",
+    "rest apis",
+    "restful"
+   ],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "ruby",
+   "name": "ruby",
+   "alt_names": [
+    "ruby computer programming",
+    "ruby lang",
+    "ruby prog"
+   ],
+   "components": [],
+   "esco_uri": "http://data.europa.eu/esco/skill/0ccdfe98-f845-4598-84a1-3dca66e9d9a3",
+   "source": "seed"
+  },
+  {
+   "key": "rust",
+   "name": "rust",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "sales",
+   "name": "sales",
+   "alt_names": [
+    "business development"
+   ],
+   "components": [
+    "prospecting",
+    "lead qualification",
+    "negotiation",
+    "account management",
+    "pipeline management"
+   ],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "salesforce",
+   "name": "salesforce",
+   "alt_names": [],
+   "components": [
+    "salesforce administration",
+    "salesforce flow",
+    "apex",
+    "lightning web components",
+    "soql",
+    "salesforce access management"
+   ],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "sap",
+   "name": "sap",
+   "alt_names": [
+    "sap erp",
+    "sap r/3",
+    "sap r3",
+    "sap s/4 hana"
+   ],
+   "components": [],
+   "esco_uri": "http://data.europa.eu/esco/skill/bb99af26-71ff-4dca-bde7-1eb1f6194426",
+   "source": "seed"
+  },
+  {
+   "key": "scala",
+   "name": "scala",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "http://data.europa.eu/esco/skill/ffddfc7c-a9dd-449f-9e96-882dc447c8b6",
+   "source": "seed"
+  },
+  {
+   "key": "scrum",
+   "name": "scrum",
+   "alt_names": [],
+   "components": [
+    "sprint planning",
+    "daily stand ups",
+    "sprint reviews",
+    "sprint retrospectives",
+    "backlog refinement"
+   ],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "security",
+   "name": "security",
+   "alt_names": [],
+   "components": [
+    "access control",
+    "vulnerability management",
+    "threat modelling",
+    "incident response",
+    "encryption"
+   ],
+   "esco_uri": "http://data.europa.eu/esco/skill/749ce4c2-4dfd-461a-a8f3-0f6914814d3e",
+   "source": "seed"
+  },
+  {
+   "key": "selenium",
+   "name": "selenium",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "http://data.europa.eu/esco/skill/7557f0f4-b8bc-4ac0-b91e-222ab1ba744f",
+   "source": "seed"
+  },
+  {
+   "key": "seo",
+   "name": "seo",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "snowflake",
+   "name": "snowflake",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "spark",
+   "name": "spark",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "http://data.europa.eu/esco/skill/af7ae54f-4649-4c16-87c7-59ba41d4d57f",
+   "source": "seed"
+  },
+  {
+   "key": "spring",
+   "name": "spring",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "sql",
+   "name": "sql",
+   "alt_names": [],
+   "components": [
+    "query tuning",
+    "indexing",
+    "stored procedures",
+    "postgresql",
+    "mysql",
+    "sqlite"
+   ],
+   "esco_uri": "http://data.europa.eu/esco/skill/598de5b0-5b58-4ea7-8058-a4bc4d18c742",
+   "source": "seed"
+  },
+  {
+   "key": "stakeholder management",
+   "name": "stakeholder management",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "statistics",
+   "name": "statistics",
+   "alt_names": [],
+   "components": [
+    "statistical process control",
+    "biostatistics",
+    "hypothesis testing",
+    "regression analysis",
+    "probability"
+   ],
+   "esco_uri": "http://data.europa.eu/esco/skill/7ee4c2ea-b349-4bd2-81a3-ec31475d4833",
+   "source": "seed"
+  },
+  {
+   "key": "swift",
+   "name": "swift",
+   "alt_names": [
+    "swift computer programming"
+   ],
+   "components": [],
+   "esco_uri": "http://data.europa.eu/esco/skill/be80acfc-b6f2-4411-9b8d-b19d9cd2556a",
+   "source": "seed"
+  },
+  {
+   "key": "tableau",
+   "name": "tableau",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "talent acquisition",
+   "name": "talent acquisition",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "tensorflow",
+   "name": "tensorflow",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "terraform",
+   "name": "terraform",
+   "alt_names": [
+    "iac",
+    "infrastructure as code"
+   ],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "testing",
+   "name": "testing",
+   "alt_names": [
+    "jest",
+    "pytest",
+    "unit tests"
+   ],
+   "components": [
+    "unit testing",
+    "integration testing",
+    "test automation"
+   ],
+   "esco_uri": "",
+   "source": "seed"
+  },
+  {
+   "key": "typescript",
+   "name": "typescript",
+   "alt_names": [
+    "ts"
+   ],
+   "components": [],
+   "esco_uri": "http://data.europa.eu/esco/skill/867137fb-ff1b-4ca3-99f3-cb6969aa2c68",
+   "source": "seed"
+  },
+  {
+   "key": "unit testing",
+   "name": "unit testing",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "http://data.europa.eu/esco/skill/7961413f-61d0-4722-9cd9-20a050a29899",
+   "source": "seed"
+  },
+  {
+   "key": "user research",
+   "name": "user research",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "http://data.europa.eu/esco/skill/a4c2aa71-086f-4a46-b481-2619673c9dfe",
+   "source": "seed"
+  },
+  {
+   "key": "ux",
+   "name": "ux",
+   "alt_names": [
+    "usability",
+    "user experience"
+   ],
+   "components": [
+    "user research",
+    "wireframing",
+    "prototyping",
+    "usability testing",
+    "interaction design"
+   ],
+   "esco_uri": "http://data.europa.eu/esco/skill/07dd856d-6141-48a7-a228-918f88494812",
+   "source": "seed"
+  },
+  {
+   "key": "wireframing",
+   "name": "wireframing",
+   "alt_names": [],
+   "components": [],
+   "esco_uri": "",
+   "source": "seed"
+  }
+ ]
+}

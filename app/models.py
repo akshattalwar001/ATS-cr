@@ -37,6 +37,8 @@ class Job(Base):
     # AI interview extras (specs/003-ats-v1-product-scope). Copied onto each interview when it is created.
     proctoring_level: Mapped[str] = mapped_column(String(10), default="standard")  # off, standard, strict
     verification_questions: Mapped[int] = mapped_column(Integer, default=2)
+    # specs/012 FR-021a: thresholds were set for the old score weights; shown until the job is next saved.
+    threshold_review_due: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     applications: Mapped[list["Application"]] = relationship(back_populates="job", cascade="all, delete-orphan")
 
@@ -50,6 +52,9 @@ class Candidate(Base):
     consent: Mapped[bool] = mapped_column(Boolean, default=False)
     # careers_form, email_implied or recruiter_upload; "" for candidates created before specs/010
     consent_basis: Mapped[str] = mapped_column(String(20), default="")
+    # specs/012 FR-024a: optional consent to be considered for other roles (careers form only); withdrawable.
+    consider_other_roles: Mapped[bool] = mapped_column(Boolean, default=False)
+    consider_other_roles_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     applications: Mapped[list["Application"]] = relationship(back_populates="candidate", cascade="all, delete-orphan")
 
@@ -73,6 +78,8 @@ class Application(Base):
     uploaded_by: Mapped[str] = mapped_column(String(255), default="")  # recruiter login if uploaded by a recruiter (specs/010)
     # "" never run by the processing graph, "running" a run started and has not finished, "done" (specs/011)
     processing_state: Mapped[str] = mapped_column(String(16), default="")
+    # specs/012: stored skill matches with verified quotes, roles, outcomes, signals; None = scored before 012
+    match_data: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     # auto_status is the machine suggestion; status is the human-confirmed state
     auto_status: Mapped[str] = mapped_column(String(20), default="pending")  # pending, shortlist, review, reject
     status: Mapped[str] = mapped_column(String(20), default="new")  # new, shortlisted, hold, rejected
@@ -259,3 +266,18 @@ class AICall(Base):
     outcome: Mapped[str] = mapped_column(String(20))  # see app.ai_calls.OUTCOMES
     duration_ms: Mapped[int] = mapped_column(Integer, default=0)
     application_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # no FK: deleting an application never fails on telemetry
+
+
+class CompositeSkill(Base):
+    """One skill in the shared library (specs/012): canonical key, alternative names, component skills."""
+    __tablename__ = "composite_skills"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key: Mapped[str] = mapped_column(String(120), unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    alt_names: Mapped[list] = mapped_column(JSON, default=list)
+    components: Mapped[list] = mapped_column(JSON, default=list)
+    source: Mapped[str] = mapped_column(String(10), default="seed")    # seed, job, recruiter
+    esco_uri: Mapped[str] = mapped_column(String(200), default="")
+    reviewed: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)

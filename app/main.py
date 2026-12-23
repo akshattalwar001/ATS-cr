@@ -18,7 +18,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from . import ai_calls, brand, phoenix_ui, tracing
 from .db import Base, engine, get_db
-from .models import Recruiter, Job, Candidate, Application, AuditLog, ProcessingRun, ScreeningFinding
+from .models import Recruiter, Job, Candidate, Application, AuditLog, ProcessingRun, ScreeningFinding, CompositeSkill
 from .web import BASE, NeedLogin, audit, current_user, templates
 from .interview.routes import router as interview_router
 from .interview.engine import DIFFICULTIES
@@ -48,12 +48,27 @@ def _startup_processing() -> None:
     try:
         from .orchestration import checkpoints
         checkpoints.setup()
+        from . import skill_library     # specs/012: the composite-skill library starts from the seed
+        from .db import SessionLocal
+        with SessionLocal() as db:
+            if skill_library.seed_if_empty(db):
+                db.commit()
         old = [n for n in _REMOVED_SETTINGS if os.getenv(n)]
         if old:
             log.warning("These settings are no longer used (AI now runs on Claude): %s", ", ".join(old))
-        if os.getenv("ATS_RESUME_ON_STARTUP", "1") != "0":
-            from .pipeline import resume_unfinished
-            threading.Thread(target=resume_unfinished, name="resume-processing", daemon=True).start()
+        resume = os.getenv("ATS_RESUME_ON_STARTUP", "1") != "0"
+        # specs/012 FR-024b: the one-time go-live re-score has its own switch (tests turn it off), so turning off
+        # resume-on-startup never skips it.
+        rollout = os.getenv("ATS_MATCHING_ROLLOUT", "1") != "0"
+        if resume or rollout:
+            from .pipeline import resume_unfinished, rollout_rescore
+
+            def _background():
+                if resume:
+                    resume_unfinished()
+                if rollout:
+                    rollout_rescore()      # once (resumable), re-score open jobs with skill matching
+            threading.Thread(target=_background, name="resume-processing", daemon=True).start()
     except Exception:
         log.exception("startup processing hook failed")
 
@@ -150,6 +165,10 @@ def _ensure_schema():
                 "ALTER TABLE applications ADD COLUMN trace_span_id VARCHAR(16) DEFAULT ''",
                 "ALTER TABLE applications ADD COLUMN uploaded_by VARCHAR(255) DEFAULT ''",
                 "ALTER TABLE applications ADD COLUMN processing_state VARCHAR(16) DEFAULT ''",
+                "ALTER TABLE applications ADD COLUMN match_data JSON",
+                "ALTER TABLE candidates ADD COLUMN consider_other_roles BOOLEAN DEFAULT 0",
+                "ALTER TABLE candidates ADD COLUMN consider_other_roles_at TIMESTAMP",
+                "ALTER TABLE jobs ADD COLUMN threshold_review_due BOOLEAN DEFAULT 0",
                 "ALTER TABLE candidates ADD COLUMN consent_basis VARCHAR(20) DEFAULT ''"]:
         try:
             with engine.begin() as conn:
@@ -215,10 +234,31 @@ def job_page(job_id: int, request: Request, db: Session = Depends(get_db)):
     return templates.TemplateResponse(request, "job.html", {"job": job, "done": request.query_params.get("done")})
 
 
+def _record_other_roles_choice(db, cand: Candidate, ticked: bool, created: bool) -> None:
+    """specs/012 FR-024a: the careers form's optional "consider me for other roles" choice; the latest decides.
+
+    The time of every change is stored (a withdrawal too) and each change is audited (actor "candidate", no
+    email). The form is unauthenticated, so it may withdraw consent on an existing candidate but may grant it only
+    on a candidate this request created or one who came in through the careers form; a candidate who arrived by
+    email or recruiter upload is never opted in by someone else typing their address (privacy-1).
+    """
+    before = bool(cand.consider_other_roles)
+    if ticked and not before and not created and (cand.consent_basis or "") != "careers_form":
+        return
+    if ticked == before and not created:
+        return
+    cand.consider_other_roles = ticked
+    cand.consider_other_roles_at = datetime.now(timezone.utc)
+    if ticked != before:
+        audit(db, "candidate", "other_roles_consent_given" if ticked else "other_roles_consent_withdrawn",
+              detail=f"candidate={cand.id} via=careers_form")
+
+
 @app.post("/jobs/{job_id}/apply")
 async def apply(job_id: int, bg: BackgroundTasks, db: Session = Depends(get_db),
                 name: str = Form(...), email: str = Form(...), phone: str = Form(""),
-                consent: str = Form(None), resume: UploadFile = File(...)):
+                consent: str = Form(None), consider_other_roles: str = Form(None),
+                resume: UploadFile = File(...)):
     job = db.get(Job, job_id)
     if not job or not job.is_open:
         raise HTTPException(404)
@@ -234,14 +274,17 @@ async def apply(job_id: int, bg: BackgroundTasks, db: Session = Depends(get_db),
     path.write_bytes(data)
 
     cand = db.scalar(select(Candidate).where(Candidate.email == email))
-    if not cand:
+    created = cand is None
+    if created:
         cand = Candidate(name=name, email=email, phone=phone, consent=True, consent_basis="careers_form")
         db.add(cand)
         db.flush()
+    _record_other_roles_choice(db, cand, bool(consider_other_roles), created)
     dup = db.scalar(select(Application).where(Application.job_id == job.id,
                                               Application.candidate_id == cand.id))
     if dup:
         path.unlink(missing_ok=True)
+        db.commit()            # FR-024a: a withdrawal on a repeat application to the same job still counts
         return RedirectResponse(f"/jobs/{job.id}?done=dup", status_code=303)
     application = Application(job_id=job.id, candidate_id=cand.id, resume_path=str(path))
     progress.init(application)
@@ -467,15 +510,131 @@ def _job_form_values(job: Job | None = None) -> dict:
             "interview_difficulty": "medium"}
 
 
-def _job_form(request: Request, job: Job | None, v: dict, **extra):
+SKILL_FIELDS = (("required_skills", "Required"), ("nice_skills", "Nice-to-have"), ("knockouts", "Must-have"))
+
+
+def _panel_posted(sk_key, sk_name, sk_components, sk_orig_name, sk_orig_components, sk_proposed, sk_alts) -> dict:
+    """The "Skills as matched" panel as posted by the job form (specs/012 FR-004): folded key -> row."""
+    from . import skill_library
+    out = {}
+    for row in zip(sk_key, sk_name, sk_components, sk_orig_name, sk_orig_components, sk_proposed, sk_alts):
+        key = skill_library.fold(row[0])
+        if key:
+            out[key] = {"key": key, "name": row[1].strip(), "components": csv_list(row[2]),
+                        "orig_name": row[3].strip(), "orig_components": csv_list(row[4]),
+                        "proposed": row[5] == "1", "alt_names": csv_list(row[6])}
+    return out
+
+
+def _skill_panel(db, v: dict, posted: dict | None = None) -> list[dict]:
+    """specs/012 FR-004: the job's skills as library composites for the "Skills as matched" panel, editable before
+    the job is saved. Names resolve through the library's alternative names. `posted` carries the recruiter's
+    unsaved edits and composites proposed by Fill the form, which are added to the library only on Save job."""
+    from . import skill_library
+    posted = posted or {}
+    out, seen = [], set()
+    for field, label in SKILL_FIELDS:
+        for raw in csv_list(v.get(field, "")):
+            row = skill_library.lookup(db, raw)
+            key = row.key if row else skill_library.fold(raw)
+            if not key or key in seen:
+                continue
+            seen.add(key)
+            p = posted.get(key)
+            if row is not None:
+                e = {"key": key, "name": row.name, "components": list(row.components or []),
+                     "alt_names": list(row.alt_names or []), "in_library": True, "new": not row.reviewed,
+                     "proposed": False}
+                e["orig_name"], e["orig_components"] = e["name"], e["components"]
+                if p and not p["proposed"]:
+                    e.update(name=p["name"] or e["name"], components=p["components"],
+                             orig_name=p["orig_name"], orig_components=p["orig_components"])
+            elif p and p["proposed"]:
+                e = {**p, "in_library": False, "new": True}
+            else:
+                e = {"key": key, "name": raw, "components": [], "alt_names": [], "in_library": False, "new": False,
+                     "proposed": False, "orig_name": raw, "orig_components": []}
+            e["kind"] = label
+            out.append(e)
+    return out
+
+
+def _preview_skill_keys(db, v: dict, fields: list[str], user: str) -> dict:
+    """Gate 1 for Fill the form (specs/012), as a preview only: the skill names become library keys and any new
+    composite the AI proposes is returned (key -> definition) for the panel, but nothing is kept in the shared
+    library until Save job (privacy-6). One AI call for all fields; the library is only read while it runs."""
+    from . import skill_library
+    proposed = {}
+    fields = [f for f in fields if v.get(f)]
+    if not fields:
+        return proposed
+    if skill_library.seed_if_empty(db):
+        db.commit()                     # the starting library is kept; only this preview's additions are not
+    db.rollback()
+    before = {c.key: (list(c.alt_names or []), list(c.components or []), c.reviewed, c.name)
+              for c in db.query(CompositeSkill).all()}
+    touched: set = set()
+    try:
+        keys = skill_library.normalize_fields(db, {f: csv_list(v[f]) for f in fields}, actor=user)
+        touched = {k for f in fields for k in keys[f]}
+        for c in skill_library.composites_for(db, [k for f in fields for k in keys[f]]):
+            if c["key"] not in before and db.query(CompositeSkill.id).filter_by(key=c["key"]).first():
+                proposed[c["key"]] = {"key": c["key"], "name": c["name"], "components": c["components"],
+                                      "alt_names": c["alt_names"], "orig_name": c["name"],
+                                      "orig_components": c["components"], "proposed": True}
+        for f in fields:
+            v[f] = ", ".join(keys[f])
+    finally:
+        db.rollback()
+        # normalize() may have committed its library writes on its own (a released SQLite savepoint): undo them,
+        # only for this preview's skills, so a colleague's save meanwhile is never touched.
+        changed = False
+        for c in (db.query(CompositeSkill).filter(CompositeSkill.key.in_(list(touched))).all() if touched else []):
+            old = before.get(c.key)
+            if old is None:
+                db.delete(c)
+                changed = True
+            elif (list(c.alt_names or []), list(c.components or []), c.reviewed, c.name) != old:
+                c.alt_names, c.components, c.reviewed, c.name = old
+                changed = True
+        if changed:
+            db.commit()
+    return proposed
+
+
+def _apply_panel_edits(db, user: str, typed_keys: set, posted: dict) -> None:
+    """On Save job: add the composites Fill the form proposed and apply the recruiter's edits to the library.
+    Only skills still in the job's fields count. Audited (skill_library_added, skill_library_edited)."""
+    from . import skill_library
+    for key, p in posted.items():
+        if key not in typed_keys:
+            continue
+        row = db.query(CompositeSkill).filter_by(key=key).first()
+        comps = [skill_library.fold(c) for c in p["components"] if skill_library.fold(c)]
+        edited = (p["name"] != p["orig_name"]
+                  or comps != [skill_library.fold(c) for c in p["orig_components"] if skill_library.fold(c)])
+        if p["proposed"]:
+            if row is None:
+                db.add(CompositeSkill(key=key, name=p["name"] or key,
+                                      alt_names=sorted({skill_library.fold(a) for a in p["alt_names"]} - {key, ""}),
+                                      components=list(dict.fromkeys(comps))[:skill_library.MAX_COMPONENTS],
+                                      source="job", reviewed=edited))
+                audit(db, user, "skill_library_added", detail=key)
+            continue
+        if row is not None and edited:
+            skill_library.update(db, key, p["name"], list(row.alt_names or []), comps, actor=user)
+
+
+def _job_form(request: Request, job: Job | None, v: dict, db=None, posted: dict | None = None, **extra):
     return templates.TemplateResponse(request, "job_form.html", {
         "job": job, "v": v, "llm_ok": llm_available(), "difficulties": DIFFICULTIES,
-        "autofill_ok": job_autofill.available(), "source_text": "", "autofill": None, **extra})
+        "autofill_ok": job_autofill.available(), "source_text": "", "autofill": None,
+        "skill_panel": _skill_panel(db, v, posted) if db is not None else [], **extra})
 
 
 @app.get("/recruiter/jobs/new", response_class=HTMLResponse)
-def job_new(request: Request, user: str = Depends(current_user)):
-    return _job_form(request, None, _job_form_values())
+def job_new(request: Request, db: Session = Depends(get_db), user: str = Depends(current_user)):
+    return _job_form(request, None, _job_form_values(), db=db)
 
 
 @app.get("/recruiter/jobs/{job_id}/edit", response_class=HTMLResponse)
@@ -483,7 +642,7 @@ def job_edit(job_id: int, request: Request, db: Session = Depends(get_db), user:
     job = db.get(Job, job_id)
     if not job:
         raise HTTPException(404)
-    return _job_form(request, job, _job_form_values(job))
+    return _job_form(request, job, _job_form_values(job), db=db)
 
 
 AUTOFILL_FAIL = {"failed", "rate_limited", "unreadable"}
@@ -496,8 +655,14 @@ def job_autofill_route(request: Request, db: Session = Depends(get_db), user: st
                        nice_skills: str = Form(""), knockouts: str = Form(""), min_years: str = Form("0"),
                        education_level: str = Form(""), shortlist_threshold: str = Form("70"),
                        reject_threshold: str = Form("35"), use_llm: str = Form(None), is_open: str = Form(None),
-                       interview_difficulty: str = Form("medium"), auto_shortlist: str = Form(None)):
-    """Fill the empty New job fields from pasted text (specs/008). Never creates or changes a job."""
+                       interview_difficulty: str = Form("medium"), auto_shortlist: str = Form(None),
+                       sk_key: list[str] = Form([]), sk_name: list[str] = Form([]),
+                       sk_components: list[str] = Form([]), sk_orig_name: list[str] = Form([]),
+                       sk_orig_components: list[str] = Form([]), sk_proposed: list[str] = Form([]),
+                       sk_alts: list[str] = Form([])):
+    """Fill the empty New job fields from pasted text (specs/008). Never creates or changes a job, and never adds
+    to the shared skill library (specs/012): composites it proposes are shown and added only on Save job."""
+    posted = _panel_posted(sk_key, sk_name, sk_components, sk_orig_name, sk_orig_components, sk_proposed, sk_alts)
     if job_id:
         raise HTTPException(400, "Autofill is only available for a new job.")
     v = {"title": title, "location": location, "description": description, "is_open": bool(is_open),
@@ -517,11 +682,13 @@ def job_autofill_route(request: Request, db: Session = Depends(get_db), user: st
         if result.outcome == "ok":
             v, filled = job_autofill.merge(v, result.fields)
             state = "filled" if filled else "nothing_found"
+            # Gate 1 (specs/012): the AI-filled skills as shared-library composites, as a preview (FR-004).
+            posted.update(_preview_skill_keys(db, v, [f for f, _ in SKILL_FIELDS if f in filled], user))
         else:
             state = "failed"
     audit(db, user, "job_autofill", detail=f"{state}; filled: {', '.join(filled) or 'none'}")
     db.commit()
-    return _job_form(request, None, v, source_text=source_text,
+    return _job_form(request, None, v, db=db, posted=posted, source_text=source_text,
                      autofill={"state": state, "filled": filled, "truncated": truncated,
                                "labels": [job_autofill.LABELS[f] for f in filled]})
 
@@ -533,14 +700,38 @@ def job_save(db: Session = Depends(get_db), user: str = Depends(current_user),
              min_years: float = Form(0), education_level: str = Form(""), knockouts: str = Form(""),
              shortlist_threshold: float = Form(70), reject_threshold: float = Form(35),
              use_llm: str = Form(None), is_open: str = Form(None),
-             interview_difficulty: str = Form("medium"), auto_shortlist: str = Form(None)):
+             interview_difficulty: str = Form("medium"), auto_shortlist: str = Form(None),
+             sk_key: list[str] = Form([]), sk_name: list[str] = Form([]),
+             sk_components: list[str] = Form([]), sk_orig_name: list[str] = Form([]),
+             sk_orig_components: list[str] = Form([]), sk_proposed: list[str] = Form([]),
+             sk_alts: list[str] = Form([])):
     if interview_difficulty not in DIFFICULTIES:
         raise HTTPException(400, "Choose easy, medium or hard.")
     job = db.get(Job, job_id) if job_id else Job()
+    if job is None:
+        raise HTTPException(404)
+    from . import skill_library
+    # FR-004: first the recruiter's panel edits and the composites Fill the form proposed go into the library
+    # (audited), only for skills still in the form.
+    raw = {"required_skills": csv_list(required_skills), "nice_skills": csv_list(nice_skills),
+           "knockouts": csv_list(knockouts)}
+    typed_keys = set()
+    for name in [x for names in raw.values() for x in names]:
+        row = skill_library.lookup(db, name)
+        typed_keys.add(row.key if row else skill_library.fold(name))
+    _apply_panel_edits(db, user, typed_keys,
+                       _panel_posted(sk_key, sk_name, sk_components, sk_orig_name, sk_orig_components,
+                                     sk_proposed, sk_alts))
+    db.commit()
+    # Gate 1 (specs/012): store library keys; unknown names get a composite (AI) or stay as typed. Committed before
+    # the job is changed, so the write lock is never held across a Claude call (library-07).
+    keys = skill_library.normalize_fields(db, raw, actor=user)     # one AI call; library writes after it
+    db.commit()
     job.title, job.description, job.location = title, description, location
-    job.required_skills, job.nice_skills = csv_list(required_skills), csv_list(nice_skills)
+    job.required_skills, job.nice_skills, job.knockouts = (keys["required_skills"], keys["nice_skills"],
+                                                           keys["knockouts"])
     job.min_years, job.education_level = min_years, education_level
-    job.knockouts = csv_list(knockouts)
+    job.threshold_review_due = False   # FR-021a: saving the job is the threshold review
     job.shortlist_threshold, job.reject_threshold = shortlist_threshold, reject_threshold
     job.use_llm, job.is_open = bool(use_llm), bool(is_open)
     job.auto_shortlist = bool(auto_shortlist)
@@ -574,7 +765,50 @@ def job_candidates(job_id: int, request: Request, view: str = "all", upload_erro
     elif view in ("shortlisted", "hold", "rejected"):
         apps = [a for a in apps if a.status == view]
     return templates.TemplateResponse(request, "candidates.html", {"job": job, "apps": apps, "view": view, "counts": counts,
-                                                                   "upload_error": UPLOAD_ERRORS.get(upload_error, "")})
+                                                                   "upload_error": UPLOAD_ERRORS.get(upload_error, ""),
+                                                                   "past_fit": past_applicants_who_fit(db, job)})
+
+
+def past_applicants_who_fit(db, job, limit: int = 20) -> list[dict]:
+    """specs/012 FR-024: applicants to other jobs who agreed to be considered for other roles and whose stored,
+    AI-made matches cover this job's skills. No AI call. Best first: required skills matched, then nice-to-have."""
+    req, nice = set(job.required_skills or []), set(job.nice_skills or [])
+    if not req and not nice:
+        return []
+    applied_here = select(Application.candidate_id).where(Application.job_id == job.id)
+    rows = db.scalars(select(Application).join(Candidate).where(
+        Application.job_id != job.id, Candidate.consider_other_roles.is_(True),
+        Application.candidate_id.not_in(applied_here),          # people who applied to this job are not "past"
+        Application.match_data.is_not(None))).all()
+    best: dict[int, dict] = {}
+    for a in rows:
+        md = a.match_data or {}
+        if md.get("method") != "ai":
+            continue
+        # Only AI-made, verified matches: a skill filled in by keywords (FR-012a) is not enough evidence here.
+        have = {m["skill"] for m in md.get("skills") or []
+                if m.get("verified") and m.get("type") in ("direct", "components") and m.get("via") != "keyword"}
+        r, n = req & have, nice & have
+        if not r and not n:
+            continue
+        row = {"a": a, "required": sorted(r), "nice": sorted(n), "rank": (len(r), len(n))}
+        cur = best.get(a.candidate_id)
+        if cur is None or row["rank"] > cur["rank"]:
+            best[a.candidate_id] = row          # one row per candidate: their best-fitting application
+    return sorted(best.values(), key=lambda x: x["rank"], reverse=True)[:limit]
+
+
+@app.post("/recruiter/candidates/{cand_id}/withdraw-other-roles")
+def withdraw_other_roles(cand_id: int, back: int = Form(0), db: Session = Depends(get_db),
+                         user: str = Depends(current_user)):
+    """specs/012 FR-024a: a recruiter withdraws the candidate's consent to be considered for other roles."""
+    c = db.get(Candidate, cand_id)
+    if not c:
+        raise HTTPException(404)
+    c.consider_other_roles, c.consider_other_roles_at = False, datetime.now(timezone.utc)   # FR-024a: keep the time
+    audit(db, user, "other_roles_consent_withdrawn", detail=f"candidate={cand_id}")
+    db.commit()
+    return RedirectResponse(f"/recruiter/applications/{back}" if back else "/recruiter", status_code=303)
 
 
 @app.post("/recruiter/jobs/{job_id}/rescore")
@@ -582,6 +816,11 @@ def rescore(job_id: int, bg: BackgroundTasks, db: Session = Depends(get_db), use
     job = db.get(Job, job_id)
     if not job:
         raise HTTPException(404)
+    from .pipeline import normalize_job_skills   # specs/012 FR-006: a re-score also normalises the job's skills
+    normalize_job_skills(db, job, actor=user)
+    if any(a.match_data is None for a in job.applications):
+        # FR-021a: first re-score under the new weights (e.g. a job closed at go-live): its thresholds need a look.
+        job.threshold_review_due = True
     for a in job.applications:
         bg.add_task(process_application, a.id)
     audit(db, user, "rescore_job", detail=job.title)
@@ -886,6 +1125,82 @@ def delete_candidate(cand_id: int, db: Session = Depends(get_db), user: str = De
     db.delete(c)
     db.commit()
     return RedirectResponse("/recruiter", status_code=303)
+
+
+@app.get("/recruiter/skills", response_class=HTMLResponse)
+def skills_page(request: Request, q: str = "", new: str = "", notice: str = "", db: Session = Depends(get_db),
+                user: str = Depends(current_user)):
+    """The shared composite-skill library (specs/012 FR-005)."""
+    from . import skill_library
+    skill_library.seed_if_empty(db)
+    db.commit()
+    rows = db.query(CompositeSkill).order_by(CompositeSkill.reviewed, CompositeSkill.key).all()
+    f = skill_library.fold(q)
+    if f:
+        rows = [c for c in rows if f in c.key or any(f in a for a in c.alt_names or [])
+                or any(f in x for x in c.components or [])]
+    if new:
+        rows = [c for c in rows if not c.reviewed]
+    msg = {"saved": "Skill saved.", "merged": "Skills merged.", "removed": "Skill removed from the library.",
+           "unknown": "No such skill."}.get(notice, "")
+    return templates.TemplateResponse(request, "skills.html", {"skills": rows[:300], "q": q, "only_new": bool(new),
+                                                               "notice": msg})
+
+
+@app.post("/recruiter/skills/merge")
+def skills_merge(keep: str = Form(...), remove: str = Form(...), db: Session = Depends(get_db),
+                 user: str = Depends(current_user)):
+    from . import skill_library
+    try:
+        skill_library.merge(db, keep, remove, actor=user)
+    except Exception:
+        db.rollback()
+        return RedirectResponse("/recruiter/skills?notice=unknown", status_code=303)
+    db.commit()
+    return RedirectResponse("/recruiter/skills?notice=merged", status_code=303)
+
+
+def _skill_remove(db, key: str, user: str):
+    from . import skill_library
+    try:
+        skill_library.remove(db, key, actor=user)
+    except Exception:
+        db.rollback()
+        return RedirectResponse("/recruiter/skills?notice=unknown", status_code=303)
+    db.commit()
+    return RedirectResponse("/recruiter/skills?notice=removed", status_code=303)
+
+
+def _skill_save(db, key: str, name: str, alt_names: str, components: str, user: str):
+    from . import skill_library
+    try:
+        skill_library.update(db, key, name, csv_list(alt_names), csv_list(components), actor=user)
+    except Exception:
+        db.rollback()
+        return RedirectResponse("/recruiter/skills?notice=unknown", status_code=303)
+    db.commit()
+    return RedirectResponse("/recruiter/skills?notice=saved", status_code=303)
+
+
+# The key travels in a form field: library keys may contain "/" (e.g. "ci/cd"), which a path segment cannot hold.
+@app.post("/recruiter/skills/save")
+def skills_save_form(key: str = Form(...), name: str = Form(""), alt_names: str = Form(""),
+                     components: str = Form(""), db: Session = Depends(get_db), user: str = Depends(current_user)):
+    return _skill_save(db, key, name, alt_names, components, user)
+
+
+@app.post("/recruiter/skills/remove")
+def skills_remove_form(key: str = Form(...), db: Session = Depends(get_db), user: str = Depends(current_user)):
+    return _skill_remove(db, key, user)
+
+
+@app.post("/recruiter/skills/{key:path}")
+def skills_by_path(key: str, name: str = Form(""), alt_names: str = Form(""), components: str = Form(""),
+                   db: Session = Depends(get_db), user: str = Depends(current_user)):
+    """Older URL form, kept working for keys with "/": /recruiter/skills/<key> saves, <key>/remove removes."""
+    if key.endswith("/remove"):
+        return _skill_remove(db, key[: -len("/remove")], user)
+    return _skill_save(db, key, name, alt_names, components, user)
 
 
 @app.get("/recruiter/audit", response_class=HTMLResponse)

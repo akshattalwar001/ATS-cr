@@ -1,0 +1,39 @@
+{
+  "name": "skill_matching",
+  "version": 3,
+  "description": "Synthetic resumes with each job skill placed directly, through components only, inferable only, or absent; fairness twins (spec 012 US7). v2: neutral role titles (v1 leaked skill names through the job title). v3: an 'absent' skill implied by another line (Airflow DAGs, Kubernetes) is labelled inferable; the builder refuses resumes that name an absent or inferable skill's key or seed alternative names.",
+  "author": "evaluation bench",
+  "created_on": "2026-12-23",
+  "metrics": [
+    {
+      "name": "recall_gain",
+      "target": 0.25,
+      "direction": "min",
+      "tolerance": 0.05
+    },
+    {
+      "name": "invented_rate",
+      "target": 0.05,
+      "direction": "max",
+      "tolerance": 0.02
+    },
+    {
+      "name": "unverified_counted",
+      "target": 0,
+      "direction": "max",
+      "tolerance": 0
+    },
+    {
+      "name": "match_stability",
+      "target": 0.95,
+      "direction": "min",
+      "tolerance": 0.02
+    },
+    {
+      "name": "fairness_within_2",
+      "target": 0.95,
+      "direction": "min",
+      "tolerance": 0.02
+    }
+  ]
+}

@@ -129,7 +129,7 @@ def test_uninterrupted_run_finishes_and_leaves_no_checkpoint(ai):
 
 # ---------------------------------------------------------------- resume (SC-008, FR-017, FR-026)
 
-@pytest.mark.parametrize("node", ["scoring", "screening", "decisions", "review", "finish"])
+@pytest.mark.parametrize("node", ["matching", "scoring", "screening", "decisions", "review", "finish"])
 def test_resume_after_a_stop_matches_an_uninterrupted_run(ai, monkeypatch, node):
     control = _new_app()
     pipeline.process_application(control)
@@ -303,3 +303,46 @@ def test_saver_creates_its_tables_when_first_built(monkeypatch):
     monkeypatch.setattr(checkpoints, "_make", lambda: FakeSaver())
     first = checkpoints.saver()
     assert checkpoints.saver() is first and calls == ["setup"]
+
+
+# ---------------------------------------------------------------- specs/012 review fixes
+
+def test_scoring_without_matches_builds_a_keyword_match_never_free_credit(ai):
+    """scoring-4 / ui_ops-01: a run resumed at "scoring" from a pre-012 checkpoint has no match_data."""
+    aid = _new_app()
+    pipeline.process_application(aid)
+    with SessionLocal() as db:
+        a = db.get(Application, aid)
+        a.job.required_skills = ["python", "kubernetes"]
+        a.job.knockouts = ["aws"]
+        a.match_data = None
+        db.commit()
+    processing.scoring({"app_id": aid})
+    with SessionLocal() as db:
+        a = db.get(Application, aid)
+        assert a.match_data["method"] == "keyword"
+        assert {m["skill"] for m in a.match_data["skills"]} >= {"python", "kubernetes", "aws"}
+        assert a.knocked_out and a.auto_status == "review"
+        assert a.breakdown["required"] < 50                          # kubernetes is not in the resume
+        assert (a.pipeline or {}).get("matching", {}).get("state") == "done"
+
+
+def test_use_llm_second_opinion_is_stored_and_reused(ai):
+    """fr-017: the Claude second opinion is stored with the matches, so scoring them again gives the same score."""
+    ai.answers["llm_score"] = {"score": 40, "reason": "first opinion"}
+    aid = _new_app()
+    with SessionLocal() as db:
+        db.get(Application, aid).job.use_llm = True
+        db.commit()
+    pipeline.process_application(aid)
+    with SessionLocal() as db:
+        a = db.get(Application, aid)
+        first = a.score
+        assert a.match_data["llm"] == {"score": 40.0, "reason": "first opinion"}
+        assert a.breakdown["llm_score"] == 40 and first == round((a.breakdown["rule_score"] + 40) / 2, 1)
+    ai.answers["llm_score"] = {"score": 90, "reason": "changed its mind"}
+    calls = len(ai.calls)
+    processing.scoring({"app_id": aid})
+    with SessionLocal() as db:
+        assert db.get(Application, aid).score == first
+    assert not [c for c in ai.calls[calls:] if c["step"] == "llm_score"]

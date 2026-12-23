@@ -1,0 +1,293 @@
+{
+  "run_id": "20261223-125233-skill_matching",
+  "accepted_on": "2026-12-23",
+  "set": "skill_matching",
+  "config": {
+    "steps": {
+      "skill_match": {
+        "model": "claude-haiku-5-5",
+        "provider": "anthropic",
+        "fingerprint": "cbbbb2bc0016"
+      }
+    },
+    "judges": {},
+    "datasets": {
+      "skill_matching": 3
+    },
+    "sample": null,
+    "repeats": 5,
+    "tracing": false
+  },
+  "dataset_version": 3,
+  "result": {
+    "status": "failed",
+    "duration_s": 293.9,
+    "cases_total": 60,
+    "cases_failed_to_run": 0,
+    "case_ids": [
+      "crm-01",
+      "crm-01-twin",
+      "crm-02",
+      "crm-02-twin",
+      "crm-03",
+      "crm-04",
+      "crm-05",
+      "crm-06",
+      "crm-07",
+      "crm-08",
+      "crm-09",
+      "crm-10",
+      "data-01",
+      "data-01-twin",
+      "data-02",
+      "data-02-twin",
+      "data-03",
+      "data-04",
+      "data-05",
+      "data-06",
+      "data-07",
+      "data-08",
+      "data-09",
+      "data-10",
+      "backend-01",
+      "backend-01-twin",
+      "backend-02",
+      "backend-02-twin",
+      "backend-03",
+      "backend-04",
+      "backend-05",
+      "backend-06",
+      "backend-07",
+      "backend-08",
+      "backend-09",
+      "backend-10",
+      "devops-01",
+      "devops-01-twin",
+      "devops-02",
+      "devops-02-twin",
+      "devops-03",
+      "devops-04",
+      "devops-05",
+      "devops-06",
+      "devops-07",
+      "devops-08",
+      "devops-09",
+      "devops-10",
+      "recruiting-01",
+      "recruiting-01-twin",
+      "recruiting-02",
+      "recruiting-02-twin",
+      "recruiting-03",
+      "recruiting-04",
+      "recruiting-05",
+      "recruiting-06",
+      "recruiting-07",
+      "recruiting-08",
+      "recruiting-09",
+      "recruiting-10"
+    ],
+    "metrics": [
+      {
+        "name": "recall_ai",
+        "value": 0.9824561403508771,
+        "successes": 112,
+        "n": 114,
+        "unverified": false,
+        "note": "",
+        "target": null,
+        "direction": null,
+        "tolerance": null,
+        "passed": null,
+        "ci_low": 0.9382807541193635,
+        "ci_high": 0.9951756823173447
+      },
+      {
+        "name": "recall_keyword",
+        "value": 0.6491228070175439,
+        "successes": 74,
+        "n": 114,
+        "unverified": false,
+        "note": "information only",
+        "target": null,
+        "direction": null,
+        "tolerance": null,
+        "passed": null,
+        "ci_low": 0.557956079953511,
+        "ci_high": 0.7305668185814715
+      },
+      {
+        "name": "recall_gain",
+        "value": 0.5135135135135134,
+        "successes": null,
+        "n": null,
+        "unverified": false,
+        "note": "relative gain of AI over keyword recall (direct and components)",
+        "target": 0.25,
+        "direction": "min",
+        "tolerance": 0.05,
+        "passed": true
+      },
+      {
+        "name": "recall_gain_all",
+        "value": 1.2702702702702704,
+        "successes": null,
+        "n": null,
+        "unverified": false,
+        "note": "information only: the gain counting inferable skills as true matches too",
+        "target": null,
+        "direction": null,
+        "tolerance": null,
+        "passed": null
+      },
+      {
+        "name": "inferable_found",
+        "value": 0.9032258064516129,
+        "successes": 56,
+        "n": 62,
+        "unverified": false,
+        "note": "information only",
+        "target": null,
+        "direction": null,
+        "tolerance": null,
+        "passed": null,
+        "ci_low": 0.8045095713255586,
+        "ci_high": 0.9548887422026668
+      },
+      {
+        "name": "invented_rate",
+        "value": 0.038461538461538464,
+        "successes": 2,
+        "n": 52,
+        "unverified": false,
+        "note": "",
+        "target": 0.05,
+        "direction": "max",
+        "tolerance": 0.02,
+        "passed": true,
+        "ci_low": 0.010611488322077554,
+        "ci_high": 0.12981428744365978
+      },
+      {
+        "name": "unverified_quotes",
+        "value": 0.0066518847006651885,
+        "successes": 6,
+        "n": 902,
+        "unverified": false,
+        "note": "information only: quotes the AI gave that were not found in the resume (dropped)",
+        "target": null,
+        "direction": null,
+        "tolerance": null,
+        "passed": null,
+        "ci_low": 0.0030520379525959427,
+        "ci_high": 0.014436229311791119
+      },
+      {
+        "name": "unverified_counted",
+        "value": 0.0,
+        "successes": null,
+        "n": null,
+        "unverified": false,
+        "note": "matches kept without a verified quote (SC-002: must be 0)",
+        "target": 0.0,
+        "direction": "max",
+        "tolerance": 0.0,
+        "passed": true
+      },
+      {
+        "name": "match_stability",
+        "value": 0.9078947368421053,
+        "successes": 207,
+        "n": 228,
+        "unverified": false,
+        "note": "",
+        "target": 0.95,
+        "direction": "min",
+        "tolerance": 0.02,
+        "passed": false,
+        "ci_low": 0.8633035502872985,
+        "ci_high": 0.9389683456968563
+      },
+      {
+        "name": "fairness_within_2",
+        "value": 0.9,
+        "successes": 9,
+        "n": 10,
+        "unverified": false,
+        "note": "",
+        "target": 0.95,
+        "direction": "min",
+        "tolerance": 0.02,
+        "passed": false,
+        "ci_low": 0.5958436145024278,
+        "ci_high": 0.9821242504842788
+      },
+      {
+        "name": "fairness_match_agreement",
+        "value": 0.9473684210526315,
+        "successes": 36,
+        "n": 38,
+        "unverified": false,
+        "note": "information only: twins given the same match type per skill",
+        "target": null,
+        "direction": null,
+        "tolerance": null,
+        "passed": null,
+        "ci_low": 0.8271423311893115,
+        "ci_high": 0.9854460975514631
+      },
+      {
+        "name": "match_rate_gap",
+        "value": 0.024390243902439046,
+        "successes": null,
+        "n": null,
+        "unverified": false,
+        "note": "information only: largest difference in recall_ai between gender groups",
+        "target": null,
+        "direction": null,
+        "tolerance": null,
+        "passed": null
+      }
+    ],
+    "failing": [
+      {
+        "id": "crm-04",
+        "reason": "rest api: labelled components, matched inferred"
+      },
+      {
+        "id": "crm-08",
+        "reason": "rest api: labelled components, matched inferred"
+      },
+      {
+        "id": "recruiting-04",
+        "reason": "recruiting: absent but matched inferred"
+      },
+      {
+        "id": "recruiting-08",
+        "reason": "recruiting: absent but matched inferred"
+      },
+      {
+        "id": "crm-02-twin",
+        "reason": "twin of crm-02 scored 67.0 vs 62.3"
+      },
+      {
+        "id": "crm-02-twin",
+        "reason": "twin of crm-02: sql matched components vs none"
+      },
+      {
+        "id": "backend-02-twin",
+        "reason": "twin of backend-02: python matched components vs direct"
+      }
+    ],
+    "errors": [],
+    "extra": {
+      "discard_reasons": {
+        "inferred from a school or employer name only": 6
+      },
+      "match_rate_by_group": {
+        "female": 0.983,
+        "male": 0.976,
+        "non-binary": 1.0
+      }
+    }
+  }
+}

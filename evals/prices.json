@@ -51,6 +51,14 @@
     "judge": {
       "input": 2000,
       "output": 150
+    },
+    "skill_match": {
+      "input": 3500,
+      "output": 2500
+    },
+    "skill_normalize": {
+      "input": 800,
+      "output": 400
     }
   }
 }

@@ -42,7 +42,7 @@ def _new_app(text: str) -> int:
 def test_crash_marks_unfinished_stages_failed(monkeypatch):
     def boom(*a, **k):
         raise RuntimeError("scoring blew up")
-    monkeypatch.setattr(processing, "rule_score", boom)   # the scoring step lives in the graph (specs/011)
+    monkeypatch.setattr(processing, "score_from_matches", boom)   # the scoring step lives in the graph (specs/011, 012)
     aid = _new_app(OVERLAP_RESUME)
     with pytest.raises(RuntimeError):
         pipeline.process_application(aid)

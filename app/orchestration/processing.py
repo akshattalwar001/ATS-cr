@@ -17,12 +17,13 @@ from ..llm import llm_score
 from ..models import Application, AuditLog
 from ..parser import EMAIL_RE, PHONE_RE, extract_text, mask_identity
 from ..review import generate_review
-from ..scoring import decide, rule_score
+from ..parser import parse_resume
+from ..scoring import decide, score_from_matches
 from ..screening import collect_findings, mark_checks_unsaved, store_and_decide
 from . import checkpoints
 
 MIN_WORDS = 30  # below this the extraction almost certainly failed; don't auto-reject
-NODES = ("read", "scoring", "screening", "decisions", "review", "finish")
+NODES = ("read", "matching", "scoring", "screening", "decisions", "review", "finish")
 SCREENING_ORDER = ("timeline", "skill_history", "document", "duplicates", "plausibility")
 
 
@@ -78,24 +79,58 @@ def read(db, app, state):
     return {"stop": False}
 
 
+@_staged("matching")
+def matching(db, app, state):
+    """Gate 2 (specs/012): match the masked resume to the job's composite skills, with verified quotes."""
+    from .. import skill_matching
+    cand = app.candidate
+    progress.mark(db, app, "matching", "running")
+    db.commit()
+    masked = mask_identity(app.resume_text or "", cand.name, cand.email, cand.phone)
+    data = skill_matching.match_application(db, app.job, masked)
+    app.match_data = data
+    db.add(AuditLog(actor="system", action="skills_matched", application_id=app.id,
+                    detail=skill_matching.counts(data)))
+    progress.mark(db, app, "matching", "done",
+                  reason="Matched by keywords (AI unavailable)" if data["method"] == "keyword" else "")
+    db.commit()
+    return {"masked": masked}
+
+
 @_staged("scoring")
 def scoring(db, app, state):
     job, cand = app.job, app.candidate
     text = app.resume_text or ""
     progress.mark(db, app, "scoring", "running")
     db.commit()
-    masked = mask_identity(text, cand.name, cand.email, cand.phone)
-    res = rule_score(masked, job)
+    masked = state.get("masked") or mask_identity(text, cand.name, cand.email, cand.phone)
+    if not app.match_data:
+        # A run that never passed the matching node (e.g. resumed from a pre-012 checkpoint at "scoring"):
+        # never score from an empty skill list, which would give free credit and skip knockouts (FR-012).
+        from .. import skill_matching
+        data = skill_matching.keyword_match(job, masked)
+        app.match_data = data
+        db.add(AuditLog(actor="system", action="skills_matched", application_id=app.id,
+                        detail=skill_matching.counts(data)))
+        progress.mark(db, app, "matching", "done", reason="Matched by keywords (matching step did not run)")
+    # Constitution 3.3.0 III: the score comes from the stored, verified matches (deterministic).
+    res = score_from_matches(app.match_data, job, parse_resume(masked))
     score, explanation = res["score"], res["explanation"]
     breakdown = res["breakdown"]
 
     if job.use_llm:
-        llm = llm_score(masked, job)
+        # FR-017/FR-018: the second opinion is stored with the matches, so scoring the same stored matches
+        # again gives the same score. A fresh matching run starts without it.
+        stored = (app.match_data or {}).get("llm")
+        llm = stored if isinstance(stored, dict) and "score" in stored else llm_score(masked, job)
         if llm:
+            if stored is not llm:
+                app.match_data = {**(app.match_data or {}),
+                                  "llm": {"score": float(llm["score"]), "reason": str(llm.get("reason", ""))[:500]}}
             breakdown["rule_score"] = score
             breakdown["llm_score"] = llm["score"]
             score = round((score + llm["score"]) / 2, 1)
-            explanation += f"; AI: {llm['reason']}"
+            explanation += f"; AI: {llm.get('reason', '')}"
 
     # parse_resume ran on masked text, so contact fields come back blank.
     # Recover them from the original text for the recruiter's reference.
@@ -201,18 +236,19 @@ def finish(state: ProcessingState) -> dict:
 
 
 def _after_read(state: ProcessingState) -> str:
-    return "finish" if state.get("stop") else "scoring"
+    return "finish" if state.get("stop") else "matching"
 
 
 def build():
     """Compile the graph with the current checkpoint saver."""
     from langgraph.graph import END, START, StateGraph
     g = StateGraph(ProcessingState)
-    for name, fn in (("read", read), ("scoring", scoring), ("screening", screening), ("decisions", decisions),
+    for name, fn in (("read", read), ("matching", matching), ("scoring", scoring), ("screening", screening), ("decisions", decisions),
                      ("review", review), ("finish", finish)):
         g.add_node(name, fn)
     g.add_edge(START, "read")
-    g.add_conditional_edges("read", _after_read, {"finish": "finish", "scoring": "scoring"})
+    g.add_conditional_edges("read", _after_read, {"finish": "finish", "matching": "matching"})
+    g.add_edge("matching", "scoring")
     g.add_edge("scoring", "screening")
     g.add_edge("screening", "decisions")
     g.add_edge("decisions", "review")

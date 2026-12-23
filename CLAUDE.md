@@ -9,7 +9,7 @@ A small FastAPI applicant tracking system (ATS) with server-rendered Jinja2 page
 - **Careers site (public):** candidates browse open jobs and apply with a resume.
 - **Recruiter workspace (`/recruiter`, login required):** recruiters create jobs, pull resumes from the hiring mailbox, review scored candidates, decide, and run AI interviews.
 
-Resumes are scored by fixed, explainable rules against the job the recruiter defined. An optional AI second opinion and an AI-written review sit on top. Recruiters make decisions, except that resume integrity screening may reject a candidate automatically and automatic shortlisting may shortlist a clear-cut candidate; a recruiter can overturn either.
+Resumes are matched to the job's skills by meaning (Claude, every match proven by a quote that code verifies) and scored by fixed, explainable rules from those stored matches (specs/012). An optional AI second opinion and an AI-written review sit on top. Recruiters make decisions, except that resume integrity screening may reject a candidate automatically and automatic shortlisting may shortlist a clear-cut candidate; a recruiter can overturn either.
 
 ## Hiring workflow
 
@@ -17,6 +17,7 @@ This is how the product is used end to end. Each step names the code that implem
 
 1. **Recruiter creates a job** at `/recruiter/jobs/new` (`POST /recruiter/jobs/save`). The job holds everything scoring needs: title, description, required, nice-to-have and knockout skills, minimum years, education level, shortlist and reject thresholds, the `use_llm` toggle, and the AI interview difficulty. Only jobs with `is_open` set receive applications.
    - **Autofill (optional, New job only):** the recruiter pastes a posting or notes and clicks **Fill the form** (`POST /recruiter/jobs/autofill`). Claude fills only the empty fields (title, location, description, skill lists, must-have keywords, minimum years, education). It never sets thresholds, toggles or interview difficulty, never saves, and the pasted text is never stored or traced. See `app/job_autofill.py` below.
+   - **Skill normalisation (gate 1, specs/012):** Fill the form, Save and Re-score map the job's skills to the shared skill library (`/recruiter/skills`): composite skills with alternative names and components. The form shows them under "Skills as matched".
 2. **Resumes arrive in one of three ways.** All feed the same pipeline (`pipeline.process_application`):
    - **Careers form:** the candidate applies directly to a job (`POST /jobs/{id}/apply`; consent required; deduplicated by candidate and job).
    - **Hiring mailbox:** the recruiter clicks **Fetch email resumes** on the dashboard, which opens a panel (specs/009). In it they pick one open job, or "All open jobs", and how many new applicants to bring in (1–100, default 10), then **Start fetch** (`POST /recruiter/fetch-email`, form `job`, `limit`). The command line `python -m app.email_intake poll` still fetches for all open jobs with no limit. Each email is filed under one of the **open jobs** by `app/job_match.py`, which compares the email **subject** with each job **title**:
@@ -28,7 +29,7 @@ This is how the product is used end to end. Each step names the code that implem
      - The fetch reads unread mail newest first, a page at a time, until the count of new applications is met or 500 emails have been read. In-scope emails it read but did not handle are `left_at_limit` and stay unread.
      - The run page lists the emails for the chosen job (close matches marked "close match"), and the summary line names the job, the limit and how many emails were left unread and why.
    - **Recruiter upload (specs/010):** **Upload resumes** on the dashboard (pick an open job) or on an open job's page (job fixed). The recruiter picks a folder (sub-folders included) or files: PDF, DOCX, TXT or JPEG, at most 5 MB each and 200 per upload (hidden/system files skipped), and ticks a confirmation that they may process them (`POST /recruiter/upload-resumes`). JPEG text is read by local OCR. Each file is `new`, `duplicate`, `no_email` (skipped: every resume needs an email), `unsupported`, `too_large` or `error`; the run page lists every file. See `app/bulk_upload.py` below.
-3. **Scoring** runs in the background against that job's settings and stores a machine suggestion (`auto_status`: shortlist, review or reject). **Integrity screening** runs right after it (see below). One factual finding rejects the application automatically. **Automatic shortlisting** then runs: a clean application at or above the job's shortlist threshold is shortlisted by the system.
+3. **Skill matching and scoring** run in the background against that job's settings (skills matched by meaning with verified quotes, relevant experience with recency, outcomes, profile signals) and store a machine suggestion (`auto_status`: shortlist, review or reject). **Integrity screening** runs right after it (see below). One factual finding rejects the application automatically. **Automatic shortlisting** then runs: a clean application at or above the job's shortlist threshold is shortlisted by the system.
 4. **Recruiter decides** on the candidate page `/recruiter/applications/{id}` (`POST .../decide`), which sets the human `status`.
 5. **AI interview (optional):** on a candidate's page the recruiter clicks **Set up** to create an interview, then **Send invitation** (on the candidate page or the interview report). The candidate gets a private link `/interview/{token}`, agrees to a notice, and answers questions. The recruiter reads the report at `/recruiter/interviews/{id}`.
 6. **Audit:** every scoring run, screening run, decision, rejection notice, finding check, resume view, fetch, invitation and deletion is written to `AuditLog`, shown at `/recruiter/audit`.
@@ -72,6 +73,9 @@ python -m evals run interview_grader --sample 10       # report in evals/reports
 python -m evals run all                                # every set; stops above EVAL_SPEND_LIMIT_USD
 python -m evals baseline accept <run_id>               # later runs are compared with this one
 python -m evals cases check                            # validate datasets, no model calls
+python -m evals run skill_matching                     # AI vs keyword skill matching: recall, invented matches, stability, fairness (specs/012)
+
+# Skill library seed (network, ESCO API; output committed): python tools/build_skill_seed.py
 python -m evals judges check                           # judge self-check on control cases
 
 # Tracing (specs/006): local Phoenix UI at http://localhost:6006; then set ATS_TRACING_ENDPOINT in .env
@@ -90,6 +94,7 @@ There is no build or lint step and no frontend bundler. After changing `app/stat
 | `ANTHROPIC_API_KEY` | Every AI step runs on Claude (specs/011): AI review, job autofill, plausibility notes, the optional per-job AI score (`use_llm`) and AI interviews. Without it AI steps are skipped and interviews cannot be set up |
 | `ATS_CLAUDE_FAST_MODEL`, `ATS_CLAUDE_STRONG_MODEL`, `ATS_MODEL_<STEP>` | Model tiers (fast default `claude-haiku-5-5`: review, autofill, plausibility, AI score, interview follow-ups; strong default `claude-sonnet-5-6`: interview questions and grading) and per-step overrides. `GROQ_API_KEY`, `ATS_GROQ_MODEL` and `INTERVIEW_LLM_PROVIDER` are no longer used (startup logs a note if set) |
 | `ATS_RESUME_ON_STARTUP` | `0` stops unfinished processing runs from resuming automatically at startup (default on; tests set 0) |
+| `ATS_MATCH_VOTES`, `ATS_MATCHING_ROLLOUT` | Skill matching (specs/012): AI matching calls per resume combined by majority vote (default 3, 1 = off); `0` turns off the one-time go-live re-score of open jobs (tests set 0) |
 | `GRAPH_*`, `INTAKE_MAILBOX` | Microsoft Graph mailbox access for intake and invitations; `GRAPH_FETCH_LIMIT` (default 100, 1–500) caps how many unread messages, or latest group conversations, one fetch reads |
 | `INVITE_SEND` | `1` sends every candidate email (interview invitations and rejection notices) through Graph; otherwise they are written to `outbox/` |
 | `PUBLIC_BASE_URL` | Base of the interview link in invitation emails |
@@ -124,6 +129,15 @@ See `evals/CLAUDE.md` (loads when working in that folder).
 - Fast tier (Haiku) with effort `low`, strong tier (Sonnet) with effort `medium` and server-side refusal fallback. No `temperature` (rejected; thinking is always on). The SDK retries 429/5xx.
 - Callers open the `ai_span` and pass it as `span=`; usage and model go on it, content only with `ATS_TRACING_CONTENT=1` and never for autofill. Tests use the `fake_claude` fixture (`tests/conftest.py`).
 
+### Skill library and matching (`app/skill_library.py`, `app/skill_matching.py`, specs/012)
+
+- **Library**: table `composite_skills` (key, name, alternative names, components, source `seed|job|recruiter`, ESCO URI, reviewed). Seeded from `app/data/skill_seed.json` (built by `tools/build_skill_seed.py` from ESCO plus our aliases; ESCO lacks vendor products such as Salesforce). Jobs store library keys in `required_skills`, `nice_skills`, `knockouts`. Page `/recruiter/skills`: search, edit, merge, remove (audited).
+- **Gate 1** `skill_library.normalize`: code lookup first; one Claude call (step `skill_normalize`) only for unknown names, which become new composites (`reviewed=False`). AI failure keeps names as typed.
+- **Gate 2** `skill_matching.match_application`: one Claude call (step `skill_match`) on the whole masked resume returns per job skill `direct|components|inferred|none` with quotes, dated roles and the skills each shows, outcomes and stuffing/incoherence signals. Code verifies every quote (lower-cased, punctuation folded, at least 3 words or 12 chars) and discards unverified ones; months per skill from dated roles with recency (full to 2 years, then -10%/year, floor 50%). Stored as `Application.match_data`. AI failure: `keyword_match` (method `keyword`); a skill the AI leaves out is matched by keywords.
+- **Score** `scoring.score_from_matches` (deterministic from stored matches): required 50, nice-to-have 10, relevant experience 20, education 10, outcomes 10 (5 per verified outcome), minus up to 10 (signal severity, verified only); inferred matches half credit; keyword fallback rescales the 90 assessed points to 100. `rule_score` stays for comparison.
+- **Past applicants**: the recruiter job page lists applicants to other jobs who ticked "consider me for other roles" on the careers form and whose stored AI matches cover the job (`past_applicants_who_fit`); recruiters can withdraw that consent (audited).
+- **Go-live**: once (`matching_rollout_rescore`), open jobs are normalised, re-scored and flagged `threshold_review_due` until saved.
+
 ### Scoring pipeline
 
 Kept separate from the web layer so the careers form and email intake share it. `process_application(app_id)` runs as a background task. Since specs/011 it runs a checkpointed LangGraph graph (`app/orchestration/processing.py`): `read -> scoring -> screening -> decisions -> review -> finish`, each node with its own DB session, same stages and writes as before.
@@ -132,8 +146,8 @@ Kept separate from the web layer so the careers form and email intake share it. 
 - **Resume**: a stopped run leaves `Application.processing_state="running"`. `resume_application()` continues from the first unfinished node (finished nodes never re-run); at startup `resume_unfinished()` drops orphan checkpoints and resumes runs one at a time; the candidate page offers **Resume processing** (`POST /recruiter/applications/{id}/resume-processing`). An unreadable or missing checkpoint restarts from `read`. One run per application at a time (`app/orchestration/__init__.py`, single worker). Audited as `processing_resumed` (`auto` or recruiter, and the node) and `processing_restarted`.
 - `tests/processing_snapshot.py` and `tests/data/processing_baseline.json` prove the graph gives the same outcomes as the old sequential pipeline on the demo data.
 
-1. `parser.extract_text` reads PDF, DOCX or TXT. `parse_resume` finds skills (`SKILL_ALIASES`), years of experience and education. `mask_identity` removes name, email, phone and demographic details. Only masked text reaches scoring and any AI.
-2. `scoring.rule_score` gives a deterministic 0–100 score: required skills 55, nice-to-have 15, experience 20, education 10. A missed knockout keyword routes to review. `decide` maps the score to shortlist, review or reject using the job's thresholds.
+1. `parser.extract_text` reads PDF, DOCX or TXT. `parse_resume` finds years of experience and education. `mask_identity` removes name, email, phone and demographic details. Only masked text reaches scoring and any AI.
+2. Graph node `matching` runs gate 2 (above); node `scoring` calls `scoring.score_from_matches` on the stored matches. A missed must-have routes to review. `decide` maps the score to shortlist, review or reject using the job's thresholds.
 3. `llm.llm_score` (Claude, per-job `use_llm`) is averaged in when available; it returns `None` on any failure.
 4. `review.generate_review` (Claude) writes the narrative, after screening and automatic decisions; it returns `""` on any failure.
 5. Near-empty extracted text (`MIN_WORDS`) goes to review, not a low score.
@@ -190,8 +204,9 @@ See `app/interview/CLAUDE.md` (loads when working in that folder).
 
 - **`Recruiter`**
 - **`Job`:** all scoring configuration, with skill lists stored as JSON, plus `interview_difficulty` for AI interviews.
-- **`Candidate`:** `consent_basis` is `careers_form`, `email_implied` or `recruiter_upload` (empty for older rows); a reused candidate keeps the basis it was created with.
-- **`Application`:** `auto_status` is the machine suggestion and `status` is the decision, kept separate on purpose. Email intake sets `job_match` (`exact` or `close`) and `match_subject`; the candidate page shows "Matched by close subject" for close matches. A recruiter upload sets `uploaded_by`. `processing_state` (`""`, `running`, `done`) tracks the processing run (specs/011). `status` is set by a recruiter, by integrity screening when it rejects automatically, or by automatic shortlisting when it shortlists (each recorded as automated, overturnable by a recruiter).
+- **`Candidate`:** `consent_basis` is `careers_form`, `email_implied` or `recruiter_upload` (empty for older rows); a reused candidate keeps the basis it was created with. `consider_other_roles` (+ `_at`): optional careers-form consent to be considered for other roles (specs/012); the latest application decides.
+- **`CompositeSkill`:** the shared skill library (specs/012).
+- **`Application`:** `auto_status` is the machine suggestion and `status` is the decision, kept separate on purpose. Email intake sets `job_match` (`exact` or `close`) and `match_subject`; the candidate page shows "Matched by close subject" for close matches. A recruiter upload sets `uploaded_by`. `processing_state` (`""`, `running`, `done`) tracks the processing run (specs/011). `match_data` holds the stored skill matches, roles, outcomes and signals (specs/012; `None` = scored before it). `Job.threshold_review_due` shows the threshold-review notice after go-live. `status` is set by a recruiter, by integrity screening when it rejects automatically, or by automatic shortlisting when it shortlists (each recorded as automated, overturnable by a recruiter).
 - **`InterviewSession` / `InterviewTurn`:** interview state; deleted along with their application.
 - **`AuditLog`:** append-only.
 - **`AICall`:** one AI call (step, outcome, duration); no prompt or resume text. Pruned after 180 days at startup. Written only by `ai_calls.record()`.
@@ -200,7 +215,7 @@ There is no migrations framework. `_ensure_schema` in `main.py` runs best-effort
 
 ## Invariants
 
-- Scoring and every AI call see only `mask_identity()` text, never raw resumes. Uploaded JPEGs are read by local OCR only; the image never goes to an AI or outside service.
+- Scoring and every AI call see only `mask_identity()` text, never raw resumes. A skill match counts only with a quote code finds in that text; the score is computed by fixed rules from the stored matches (constitution 3.3.0). Uploaded JPEGs are read by local OCR only; the image never goes to an AI or outside service.
 - Every route into scoring (careers form, hiring mailbox, recruiter upload) goes through `pipeline.process_application`. A recruiter upload needs the recruiter's confirmation, recorded as the candidate's consent basis.
 - `llm_score()` and `generate_review()` fail silently (`None` / `""`); a third-party outage must never block scoring.
 - `auto_status` and `status` stay separate. Only two automated processes may set `status`: resume integrity screening, only to `rejected`, from factual findings (never from an AI plausibility note alone); and automatic shortlisting, only to `shortlisted`, when the score is at or above the job's shortlist threshold with no missed knockout, no near-empty text and no integrity finding of any kind, and the job's setting is on. Integrity rejection wins. Every automated decision is marked as automated, audited, shown to the recruiter, and can be overturned by a recruiter, after which the system never makes it again. A person's decision or a confirmed automated decision is never changed by the system. An automatic shortlist never emails or invites the candidate.
