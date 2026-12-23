@@ -199,6 +199,13 @@ Runs in `pipeline.process_application` after screening, in a savepoint, so a fai
 - **Tab:** `/recruiter/shortlisted` lists every shortlisted application with a source label and job and "system, not yet confirmed" filters; the dashboard shows the count.
 - **Never emails or invites the candidate.** Interview invitations stay manual.
 
+### Recruiter screens (`app/candidate_view.py`, specs/014)
+
+- Pure view models over stored data: no writes, no AI, nothing changes a score or status. Resume-derived text it returns is masked.
+- **Candidate list** (`/recruiter/jobs/{id}`): GET filters `sort`, `min_score`, `max_score`, `skill` (repeat), `match=any|all`, `min_years`, `max_years`, kept across status tabs. "Has the skill" is the score's own credit rule (inferred counts). Bad values are ignored; applications lacking a needed figure are hidden and counted.
+- **Candidate page**: Overview leads with score, required skills, years, decision and open items; the score detail is collapsed. The Timeline tab always lists dated roles (read from the resume by the screening role reader, plus stored `match_data` roles), with gaps over 3 months and overlaps as a neutral note. The Skill history tab always lists every job skill. Findings sit on their role or skill (`application/_macros.html`).
+- **Fill the form** shows a spinner and blocks a second submit (inline script in `job_form.html`).
+
 ### AI interviews (`app/interview/`)
 
 See `app/interview/CLAUDE.md` (loads when working in that folder).

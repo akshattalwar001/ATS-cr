@@ -1,0 +1,31 @@
+{% from "application/_macros.html" import check_status, finding %}
+{% set how = {"direct": "Named in the resume", "components": "Shown through related skills", "inferred": "Inferred from the work described", "none": "Not shown in the resume"} %}
+<div class="card rise" style="--i:1" id="check-skill_history">
+  {{ check_status(check, chip_for) }}
+  {% for x in skills.findings %}{{ finding(x.f, x.summary, kind_labels, tab) }}{% endfor %}
+</div>
+<div class="card rise" style="--i:2">
+  <h2>Skills this job asks for</h2>
+  {% if not pipeline_finished %}<p class="mut">Processing has not finished, so some details may be missing.</p>{% endif %}
+  {% if not a.match_data %}<p class="notice">This application has no skill-by-skill results (it was processed before matching by meaning, or is still being processed). Re-score the job to fill them in.</p>
+  {% elif skills.method == "keyword" %}<p class="notice">Matched by keywords, because AI matching was unavailable. Roles are not linked to individual skills.</p>{% endif %}
+  {% if skills.rows %}
+  <ul class="skrows">
+  {% for s in skills.rows %}
+    <li class="{{ 'flagged' if s.findings }}">
+      <div class="sk-head"><b>{{ s.skill }}</b> <span class="mut">{{ "required" if s.kind == "required" else "nice to have" }}</span>
+        {% if s.assessed %}<span class="chip {{ 'shortlist' if s.type in ('direct','components') else ('review' if s.type == 'inferred' else 'reject') }}">{{ how[s.type] }}{% if s.component %}: {{ s.component }}{% endif %}</span>
+        {% else %}<span class="chip new">Not assessed</span>{% endif %}</div>
+      <div class="tl-meta">
+        {% if s.years is not none %}<span>{{ '%g'|format(s.years) }} years{% if s.stated %} (the resume&rsquo;s stated total; no dated roles){% endif %}</span>
+          {% if s.last_used %}<span>Last used {{ s.last_used }}</span>{% endif %}
+        {% elif s.assessed and s.type != "none" %}<span>Mentioned, but not tied to a dated job</span>{% endif %}
+      </div>
+      {% if s.roles %}<ul class="sk-roles">{% for r in s.roles %}<li>{{ r.title }} <span class="mono dim">{% if r.end %}{{ r.start }} – {{ r.end }}{% else %}{{ r.start }}{% endif %}</span></li>{% endfor %}</ul>{% endif %}
+      {% for x in s.findings %}{{ finding(x.f, x.summary, kind_labels, tab) }}{% endfor %}
+    </li>
+  {% endfor %}
+  </ul>
+  {% else %}<p>This job lists no skills.</p>{% endif %}
+  <p class="mut hint">Years count only jobs relevant to this role. A skill last used more than 2 years ago counts a little less in the score.</p>
+</div>

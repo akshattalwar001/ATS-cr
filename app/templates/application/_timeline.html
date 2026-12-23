@@ -1,0 +1,29 @@
+{% from "application/_macros.html" import check_status, finding %}
+<div class="card rise" style="--i:1" id="check-timeline">
+  {{ check_status(check, chip_for) }}
+  {% for x in timeline.findings %}{{ finding(x.f, x.summary, kind_labels, tab) }}{% endfor %}
+</div>
+<div class="card rise" style="--i:2">
+  <h2>Work history</h2>
+  {% if not pipeline_finished %}<p class="mut">Processing has not finished, so some details may be missing.</p>{% endif %}
+  {% if timeline.rows %}
+  <p class="mut hint">Newest first, as written in the resume. Two jobs at the same time are normal (contract or part-time work) and are only noted.</p>
+  <ol class="tline">
+  {% for r in timeline.rows %}
+    <li class="{{ 'flagged' if r.flagged }}">
+      <div class="tl-head"><b>{{ r.title }}</b><span class="mono">{% if r.end %}{{ r.start }} – {{ r.end }}{% else %}{{ r.start or "No dates" }}{% endif %}</span></div>
+      <div class="tl-meta">{% if r.duration %}<span>{{ r.duration }}</span>{% endif %}
+        {% if r.overlaps %}<span>Ran alongside another role</span>{% endif %}
+        {% if not r.confirmed %}<span>Dates not confirmed in the resume</span>{% endif %}
+        {% if r.flagged %}<span class="chip review">To verify</span>{% endif %}</div>
+      {% if r.skills %}<div class="tags">{% for s in r.skills %}<span>{{ s }}</span>{% endfor %}</div>{% endif %}
+      {% for x in r.findings %}{{ finding(x.f, x.summary, kind_labels, tab) }}{% endfor %}
+    </li>
+    {% if r.gap_before %}<li class="gap">Gap of {{ r.gap_before }}</li>{% endif %}
+  {% endfor %}
+  </ol>
+  {% else %}
+  <p>No dated roles were found in the resume.{% if timeline.stated_years %} The resume states {{ '%g'|format(timeline.stated_years) }} years of experience.{% endif %} <a class="lnk" href="?tab=resume">Read the resume</a></p>
+  {% endif %}
+  <p class="mut hint">Education: {{ timeline.education|capitalize if timeline.education else "not detected in the resume" }}</p>
+</div>

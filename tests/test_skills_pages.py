@@ -76,10 +76,10 @@ def rec():
 def test_overview_explains_every_point(rec):
     aid, _, _ = make("Overview Job", "ov1@x.com", md())
     page = rec.get(f"/recruiter/applications/{aid}").text
-    for text in ("How the score was built", "Through components: salesforce flow", "Not found",
+    for text in ("How the score was built", "Shown through related skills: salesforce flow", "Not found",
                  "Built Salesforce Flow automations for lead routing.", "Relevant experience",
                  "not counted, not relevant", "Outcomes credited", "Keyword stuffing", "never reject",
-                 "Not counted: 1 AI quote", "/ 50", "/ 10", "Profile signals"):
+                 "Not counted: 1 line the AI cited", "/ 50", "/ 10", "Profile signals"):
         assert text in page, text
     with SessionLocal() as db:
         b = db.get(Application, aid).breakdown
@@ -277,7 +277,7 @@ def test_overview_role_reasons_every_required_skill_and_discard_reasons(rec):
     data["skills"][0]["discard_reasons"] = ["too short to verify"]
     aid, _, _ = make("Overview Job", "ov5@x.com", data)
     page = rec.get(f"/recruiter/applications/{aid}").text
-    assert "not counted: its quote was not found in the resume" in page
+    assert "not counted: the supporting line was not found in the resume" in page
     assert "not counted: its dates could not be read" in page
     assert "not counted: its dates were not found in the resume" in page
     assert "<b>sql</b>" in page and "no relevant dated role shows it" in page

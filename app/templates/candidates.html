@@ -13,10 +13,31 @@
 {% if upload_error and not job.is_open %}<div class="notice err rise" style="margin-bottom:18px">{{ upload_error }}</div>{% endif %}
 <nav class="seg rise" style="--i:1" aria-label="Filter candidates">
 {% for v,l in [("all","All"),("review","Needs review"),("reject_queue","Reject queue"),("shortlisted","Shortlisted"),("hold","On hold"),("rejected","Rejected")] %}
-<a class="{{ 'on' if view==v }}" href="?view={{ v }}">{{ l }} <i>{{ counts[v] }}</i></a>{% endfor %}
+<a class="{{ 'on' if view==v }}" href="?{{ filters.query(v) }}">{{ l }} <i>{{ counts[v] }}</i></a>{% endfor %}
 </nav>
 
-<div class="card rise" style="--i:2;padding:0">
+<form class="card rise filters" style="--i:2" method="get" aria-label="Sort and filter candidates">
+  <input type="hidden" name="view" value="{{ view }}">
+  <div class="flt">
+    <label><span>Sort by score</span><select name="sort"><option value="desc">Highest first</option><option value="asc" {{ "selected" if filters.sort == "asc" }}>Lowest first</option></select></label>
+    <fieldset><legend>Score</legend>
+      <input type="number" name="min_score" min="0" max="100" step="any" placeholder="min" aria-label="Lowest score" value="{{ '%g'|format(filters.min_score) if filters.min_score is not none }}">
+      <input type="number" name="max_score" min="0" max="100" step="any" placeholder="max" aria-label="Highest score" value="{{ '%g'|format(filters.max_score) if filters.max_score is not none }}"></fieldset>
+    <fieldset><legend>Years of experience</legend>
+      <input type="number" name="min_years" min="0" max="60" step="any" placeholder="min" aria-label="Fewest years" value="{{ '%g'|format(filters.min_years) if filters.min_years is not none }}">
+      <input type="number" name="max_years" min="0" max="60" step="any" placeholder="max" aria-label="Most years" value="{{ '%g'|format(filters.max_years) if filters.max_years is not none }}"></fieldset>
+    <div class="flt-act"><button class="btn">Apply</button>{% if filters.active or filters.sort != "desc" %}<a class="lnk" href="?view={{ view }}">Clear filters</a>{% endif %}</div>
+  </div>
+  {% if skill_keys %}
+  <fieldset class="flt-skills"><legend>Skills</legend>
+    {% for s in skill_keys %}<label class="pick"><input type="checkbox" name="skill" value="{{ s }}" {{ "checked" if s in filters.skills }}><span>{{ s }}</span></label>{% endfor %}
+    <select name="match" aria-label="How many of the picked skills"><option value="any">Any of these</option><option value="all" {{ "selected" if filters.match == "all" }}>All of these</option></select>
+  </fieldset>
+  {% endif %}
+  {% if filters.active %}<p class="mut hint">Showing {{ apps|length }} of {{ total }}.{% if hidden %} {{ hidden }} hidden because the information a filter needs is not available.{% endif %}</p>{% endif %}
+</form>
+
+<div class="card rise" style="--i:3;padding:0">
   <div class="tbl-wrap"><table class="tbl">
     <thead><tr><th>Candidate</th><th style="width:230px">Score <span style="text-transform:none;letter-spacing:0;color:var(--dim)">(ticks: reject / shortlist)</span></th><th>Suggested</th><th>Decision</th></tr></thead>
     <tbody>
@@ -25,7 +46,9 @@
     <tr>
       <td><a class="who" href="/recruiter/applications/{{ a.id }}">
         <span class="avatar">{{ p[0][:1]|upper }}{{ p[-1][:1]|upper if p|length > 1 }}</span>
-        <span style="min-width:0"><span class="n">{{ a.candidate.name }}</span><small title="{{ a.explanation }}">{{ a.explanation or a.candidate.email }}</small></span></a></td>
+        <span style="min-width:0"><span class="n">{{ a.candidate.name }}</span><small title="{{ a.explanation }}">{{ a.explanation or a.candidate.email }}</small>
+        {% set f = facts[a.id] %}
+        <small class="rowfacts">{% if f.years is not none %}{{ '%g'|format(f.years) }} yrs{% else %}Years not available{% endif %} · {% if not f.has_skill_data %}skills not available{% elif f.required_total %}{{ f.required_matched }} of {{ f.required_total }} required skills{% else %}no required skills{% endif %}{% for s in filters.skills if s in f.matched %}{{ " · has " if loop.first else ", " }}{{ s }}{% if f.matched[s] == "inferred" %} (inferred){% endif %}{% endfor %}</small></span></a></td>
       <td>{% if a.score is not none %}
         <div style="display:flex;align-items:center;gap:14px"><span class="score" style="width:38px">{{ '%g'|format(a.score) }}</span>
         <div class="meter {{ a.auto_status }}" style="flex:1;--v:{{ a.score }};--r:{{ job.reject_threshold }};--s:{{ job.shortlist_threshold }};--i:{{ loop.index0 if loop.index0 < 14 else 14 }}"><span class="fill"></span><span class="tick r"></span><span class="tick s"></span></div></div>

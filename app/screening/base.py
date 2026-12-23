@@ -16,8 +16,8 @@ KIND_LABELS = {
 CHECKS = {
     "timeline": {
         "label": "Timeline", "factual": True, "kinds": ("timeline",),
-        "explain": "Looks at the dates of each job for overlapping full-time roles, job titles that go "
-                   "backwards, and titles that jump further than is usual.",
+        "explain": "Looks at the dates of each job for job titles that go "
+                   "backwards and titles that jump further than is usual. Overlapping jobs are normal and are not flagged.",
     },
     "skill_history": {
         "label": "Skill history", "factual": True, "kinds": ("skill_history",),

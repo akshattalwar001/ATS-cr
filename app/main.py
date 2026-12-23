@@ -27,7 +27,7 @@ from .interview.routes import router as interview_router
 from .interview.engine import DIFFICULTIES
 from .pipeline import is_unfinished, process_application, resume_application
 from .llm import llm_available
-from . import bulk_upload, job_autofill, mailer, progress, runs, shortlisting
+from . import bulk_upload, candidate_view, job_autofill, mailer, progress, runs, shortlisting
 from .resume_format import format_resume
 from .screening import checks_summary
 from .screening.base import CHECK_ORDER, CHECKS, KIND_LABELS, check_for_kind
@@ -799,23 +799,27 @@ def job_candidates(job_id: int, request: Request, view: str = "all", upload_erro
     job = db.get(Job, job_id)
     if not job:
         raise HTTPException(404)
-    apps = sorted(job.applications, key=lambda a: (a.score is None, -(a.score or 0)))
+    filters = candidate_view.parse_filters(request.query_params, job)
+    facts = {a.id: candidate_view.facts(a) for a in job.applications}
+    apps, _ = candidate_view.apply_filters(job.applications, filters, facts)
     human = lambda a: not a.decided_by_human  # noqa: E731
-    counts = {
-        "all": len(apps),
-        "review": sum(1 for a in apps if a.auto_status == "review" and human(a)),
-        "reject_queue": sum(1 for a in apps if a.auto_status == "reject" and human(a)),
-        "shortlisted": sum(1 for a in apps if a.status == "shortlisted"),
-        "hold": sum(1 for a in apps if a.status == "hold"),
-        "rejected": sum(1 for a in apps if a.status == "rejected"),
+    in_view = {
+        "all": lambda a: True,
+        "review": lambda a: a.auto_status == "review" and human(a),
+        "reject_queue": lambda a: a.auto_status == "reject" and human(a),
+        "shortlisted": lambda a: a.status == "shortlisted",
+        "hold": lambda a: a.status == "hold",
+        "rejected": lambda a: a.status == "rejected",
     }
-    if view == "reject_queue":
-        apps = [a for a in apps if a.auto_status == "reject" and not a.decided_by_human]
-    elif view == "review":
-        apps = [a for a in apps if a.auto_status == "review" and not a.decided_by_human]
-    elif view in ("shortlisted", "hold", "rejected"):
-        apps = [a for a in apps if a.status == view]
+    view = view if view in in_view else "all"
+    counts = {k: sum(1 for a in apps if keep(a)) for k, keep in in_view.items()}     # follow the filters
+    pool = [a for a in job.applications if in_view[view](a)]
+    hidden = candidate_view.apply_filters(pool, filters, facts)[1]
+    apps = [a for a in apps if in_view[view](a)]
     return templates.TemplateResponse(request, "candidates.html", {"job": job, "apps": apps, "view": view, "counts": counts,
+                                                                   "facts": facts, "filters": filters,
+                                                                   "skill_keys": candidate_view.job_skill_keys(job),
+                                                                   "total": len(pool), "hidden": hidden,
                                                                    "upload_error": UPLOAD_ERRORS.get(upload_error, ""),
                                                                    "past_fit": past_applicants_who_fit(db, job)})
 
@@ -924,7 +928,11 @@ def application_detail(app_id: int, request: Request, db: Session = Depends(get_
                 view, formatted = "original", None
         audit(db, user, "resume_viewed", a.id, f"tab={view}")
         db.commit()
+    facts = candidate_view.facts(a) if tab == "overview" else None
+    timeline = candidate_view.timeline(a, findings) if tab == "timeline" else None
+    skills = candidate_view.skill_history(a, findings) if tab == "skill_history" else None
     return templates.TemplateResponse(request, "application.html", {
+        "facts": facts, "timeline": timeline, "skills": skills,
         "a": a, "kind_labels": KIND_LABELS, "tab": tab, "tabs": tabs, "summary": summary,
         "view": view, "formatted": formatted,
         "pipeline_finished": progress.finished(a), "stage_list": progress.stages_view(a),

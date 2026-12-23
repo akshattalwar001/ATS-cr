@@ -1,0 +1,42 @@
+{# Shared by the check tabs, the timeline and the skill history, so "Mark checked" is the same everywhere. #}
+{% macro check_status(check, chip_for) %}
+  <h2 style="display:flex;justify-content:space-between;align-items:center;gap:12px">{{ check.label }}
+    <span class="chip {{ chip_for[check.status] }}">{{ check.status_label }}</span></h2>
+  <p class="mut" style="font-size:14px;margin:0 0 6px">{{ check.explain }}</p>
+  {% if check.ran_at %}<p class="mut mono" style="font-size:12.5px;margin:0">Last run {{ check.ran_at.replace("T", " ")[:16] }} UTC</p>{% endif %}
+  {% if not check.factual %}<div class="notice" style="margin:14px 0 0">A prompt for a person, not a fact. This never causes a rejection or changes the score.</div>{% endif %}
+
+  {% if check.status == "failed" %}
+  <div class="notice err" style="margin:14px 0 0"><b>This check could not run.</b> {{ check.reason or "No reason was recorded." }} It is not a pass: a person should look at this part of the resume.</div>
+  {% elif check.status == "not_run" %}
+  <div class="notice" style="margin:14px 0 0"><b>Not run.</b> {{ check.reason or "This check was skipped." }}</div>
+  {% elif check.status == "pending" %}
+  <div class="notice" style="margin:14px 0 0">Screening has not finished for this application yet. Reload in a moment.</div>
+  {% elif check.status == "not_recorded" %}
+  <div class="notice" style="margin:14px 0 0">The result of this check was not recorded when the application was screened, so it is not shown as passed. It fills in the next time the job is re-scored.</div>
+  {% elif check.status == "passed" %}
+  <div class="notice ok" style="margin:14px 0 0">This check ran and found nothing.</div>
+  {% endif %}
+{% endmacro %}
+
+{# One finding with its "Mark checked" form. The caller block, when given, shows the evidence. #}
+{% macro finding(f, summary, kind_labels, tab) %}
+  <div class="finding">
+    <div style="display:flex;justify-content:space-between;gap:12px;align-items:center">
+      <span class="chip {{ 'new' if not f.factual else 'review' }}">{{ kind_labels[f.kind] }}</span>
+      <span class="mut" style="font-size:12.5px">{% if f.state == "checked" %}Checked by {{ f.checked_by }}{% else %}Open{% endif %}</span>
+    </div>
+    <p style="margin:10px 0 4px">{{ summary }}</p>
+    {% if caller %}{{ caller() }}{% endif %}
+    {% if f.related_application_id %}<p style="font-size:13.5px"><a href="/recruiter/applications/{{ f.related_application_id }}">Open application #{{ f.related_application_id }}</a></p>{% endif %}
+    {% if f.state == "checked" %}
+    {% if f.note %}<p class="mut" style="font-size:13.5px">Note: {{ f.note }}</p>{% endif %}
+    {% else %}
+    <form method="post" action="/recruiter/findings/{{ f.id }}/check" style="display:flex;gap:8px;margin-top:8px">
+      <input type="hidden" name="tab" value="{{ tab }}">
+      <input name="note" placeholder="Note (optional)" aria-label="Note for this item" style="flex:1">
+      <button class="btn sm">Mark checked</button>
+    </form>
+    {% endif %}
+  </div>
+{% endmacro %}
