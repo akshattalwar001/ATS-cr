@@ -1,4 +1,5 @@
-"""Timeline checks on the visible resume text: overlapping full-time roles and title changes.
+"""Timeline checks on the visible resume text: title changes between roles that follow one another (overlapping
+roles are never a finding, specs/013).
 
 Everything here is fixed date arithmetic, no AI. Because one finding can reject an application,
 the rules are deliberately cautious: only month-level dates count for overlaps, part-time,
@@ -171,30 +172,24 @@ def find_issues(text: str, today: date | None = None) -> list[Finding]:
     roles = parse_roles(text)
     findings: list[Finding] = []
 
-    # Overlapping full-time roles (month-level dates only, more than one month).
+    # Overlapping roles are normal (contract work) and are never a finding (specs/013). Titles are compared only
+    # between roles that follow one another, so two roles held at the same time can never raise one.
     full = [r for r in roles if not r.part_time and r.months(today)]
-    seen = set()
-    for i, a in enumerate(full):
-        for b in full[i + 1:]:
-            (s1, e1), (s2, e2) = a.months(today), b.months(today)
-            overlap = min(e1, e2) - max(s1, s2) + 1
-            key = tuple(sorted([(a.title, a.start, a.end), (b.title, b.start, b.end)], key=str))
-            if overlap > 1 and key not in seen:
-                seen.add(key)
-                ra, rb = _fmt_role(a), _fmt_role(b)
-                findings.append(Finding(
-                    kind="timeline",
-                    summary=(f"Two full-time roles overlap by {overlap} months: "
-                             f"{ra['title'] or 'role'} ({ra['start']} – {ra['end']}) and "
-                             f"{rb['title'] or 'role'} ({rb['start']} – {rb['end']})")[:300],
-                    evidence={"type": "overlap", "roles": [ra, rb], "months": overlap}))
-
-    # Title changes between consecutive full-time roles.
-    ordered = sorted((r for r in full if title_rank(r.title) is not None), key=lambda r: r.months(today)[0])
-    for a, b in zip(ordered, ordered[1:]):
+    ranked = sorted((r for r in full if title_rank(r.title) is not None), key=lambda r: r.months(today))
+    for b in ranked:
+        start, end = b.months(today)
+        earlier = [a for a in ranked if a is not b and a.months(today)[0] < start
+                   and a.months(today)[1] - start + 1 <= 1]
+        if not earlier:
+            continue
+        a = max(earlier, key=lambda r: (r.months(today)[1], title_rank(r.title)))
         ra, rb = title_rank(a.title), title_rank(b.title)
-        gap = b.months(today)[0] - a.months(today)[0]
+        gap = start - a.months(today)[0]
+        alongside = [title_rank(r.title) for r in ranked
+                     if r is not b and min(end, r.months(today)[1]) - max(start, r.months(today)[0]) + 1 > 1]
         if ra - rb >= 2:
+            if any(ra - x < 2 for x in alongside):        # a comparable role runs alongside: not a drop
+                continue
             kind_ = "regression"
             text_ = f"Title level drops from '{a.title}' ({_label(a.start)}) to '{b.title}' ({_label(b.start)})"
         elif rb - ra >= 3 and gap < 12:

@@ -1,0 +1,21 @@
+{% extends "app.html" %}{% block title %}Library clean-up{% endblock %}
+{% block content %}
+<div class="head rise"><div><span class="eyebrow"><a href="/recruiter/skills">Skill library</a></span><h1>Library clean-up</h1>
+  <p class="mut" style="margin-top:6px;font-size:14px">A skill is either one skill or a family of single skills. These entries break that. Nothing changes until you approve it.</p></div></div>
+{% if notice %}<div class="notice ok rise" style="margin-bottom:18px">{{ notice }}</div>{% endif %}
+{% for p in proposals %}
+<div class="card rise" style="--i:1;margin-bottom:12px">
+  <h3 style="margin:0">{{ p.name }} <span class="mut mono" style="font-size:12px">{{ p.key }}</span></h3>
+  <p style="margin:8px 0 4px">{{ p.detail }}</p>
+  <p class="mut" style="font-size:13.5px;margin:4px 0">Now lists: {{ p.parts|join(", ") }}</p>
+  <p style="font-size:13.5px;margin:4px 0"><b>Proposed:</b> make {{ p.name }} one single skill, with no list under it.</p>
+  <p class="mut" style="font-size:13px;margin:4px 0">{% if p.jobs %}Open jobs using it: {% for j in p.jobs %}<a href="/recruiter/jobs/{{ j.id }}">{{ j.title }}</a>{{ ", " if not loop.last }}{% endfor %}. Approving re-scores them.{% else %}No open job uses it.{% endif %}</p>
+  {% if p.rejected %}<p class="mut" style="font-size:13px;margin:4px 0">Rejected on {{ p.rejected.at.strftime("%Y-%m-%d") }} by {{ p.rejected.by }}. You can still approve it.</p>{% endif %}
+  <form method="post" action="/recruiter/skills/cleanup/approve" style="display:flex;gap:10px;margin-top:10px">
+    <input type="hidden" name="key" value="{{ p.key }}"><input type="hidden" name="problem" value="{{ p.problem }}">
+    <button class="btn">Approve</button>
+    <button class="btn ghost" formaction="/recruiter/skills/cleanup/reject">Reject</button>
+  </form>
+</div>
+{% else %}<div class="card"><div class="empty"><b>The library follows the two-level rule.</b>Nothing to review.</div></div>{% endfor %}
+{% endblock %}

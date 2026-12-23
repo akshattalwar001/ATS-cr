@@ -83,8 +83,15 @@ def build():
     for i in range(25):
         c = g.person()
         roles, span = g.roles(overlap=True)
-        out.append(case(f"overlap{i:02d}", c, "timeline", "Two full-time roles overlap by about a year.",
-                        text=g.text(c, f"ov{i}", roles, span), planted="timeline overlap"))
+        out.append(case(f"overlap{i:02d}", c, "clean", "Two roles held at the same time: normal, never a finding.",
+                        text=g.text(c, f"ov{i}", roles, span)))
+    for i in range(25):
+        c = g.person()
+        y = date.today().year
+        roles = [f"Director of Engineering, {EMPLOYERS[i % len(EMPLOYERS)]}  Jan {y - 8} - Dec {y - 5}",
+                 f"Software Engineer, {EMPLOYERS[(i + 1) % len(EMPLOYERS)]}  Jan {y - 4} - Present"]
+        out.append(case(f"titledrop{i:02d}", c, "timeline", "A director role followed by a junior title.",
+                        text=g.text(c, f"td{i}", roles, 8), planted="title drop"))
     for i, tool in enumerate(["Kubernetes", "Docker", "Terraform", "React", "FastAPI"] * 4):
         c = g.person()
         roles, span = g.roles()

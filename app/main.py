@@ -9,6 +9,9 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
+from types import SimpleNamespace
+from urllib.parse import quote
+
 from fastapi import FastAPI, Depends, Request, Form, UploadFile, File, BackgroundTasks, HTTPException
 from fastapi.responses import RedirectResponse, HTMLResponse, FileResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -60,14 +63,17 @@ def _startup_processing() -> None:
         # specs/012 FR-024b: the one-time go-live re-score has its own switch (tests turn it off), so turning off
         # resume-on-startup never skips it.
         rollout = os.getenv("ATS_MATCHING_ROLLOUT", "1") != "0"
-        if resume or rollout:
-            from .pipeline import resume_unfinished, rollout_rescore
+        fairness = os.getenv("ATS_FAIRNESS_RESCORE", "1") != "0"     # specs/013: once, every job
+        if resume or rollout or fairness:
+            from .pipeline import fairness_rescore, resume_unfinished, rollout_rescore
 
             def _background():
                 if resume:
                     resume_unfinished()
                 if rollout:
                     rollout_rescore()      # once (resumable), re-score open jobs with skill matching
+                if fairness:
+                    fairness_rescore()
             threading.Thread(target=_background, name="resume-processing", daemon=True).start()
     except Exception:
         log.exception("startup processing hook failed")
@@ -112,6 +118,7 @@ def _ensure_schema():
     """Add columns introduced after a DB was first created. No-op on fresh DBs."""
     from sqlalchemy import text
     for ddl in ["ALTER TABLE jobs ADD COLUMN auto_shortlist BOOLEAN DEFAULT 1",
+                "ALTER TABLE jobs ADD COLUMN whole_skills JSON",
                 "ALTER TABLE applications ADD COLUMN shortlist_state VARCHAR(12) DEFAULT ''",
                 "ALTER TABLE applications ADD COLUMN auto_shortlisted_at TIMESTAMP",
                 "ALTER TABLE applications ADD COLUMN shortlist_reviewed_by VARCHAR(255) DEFAULT ''",
@@ -503,8 +510,9 @@ def _job_form_values(job: Job | None = None) -> dict:
                 "min_years": f"{job.min_years or 0:g}", "education_level": job.education_level or "",
                 "shortlist_threshold": f"{job.shortlist_threshold:g}", "reject_threshold": f"{job.reject_threshold:g}",
                 "auto_shortlist": job.auto_shortlist is None or bool(job.auto_shortlist), "use_llm": bool(job.use_llm),
-                "interview_difficulty": job.interview_difficulty or "medium"}
-    return {"title": "", "location": "", "description": "", "is_open": True, "required_skills": "",
+                "interview_difficulty": job.interview_difficulty or "medium",
+                "whole_skills": list(job.whole_skills or [])}
+    return {"whole_skills": [], "title": "", "location": "", "description": "", "is_open": True, "required_skills": "",
             "nice_skills": "", "knockouts": "", "min_years": "0", "education_level": "",
             "shortlist_threshold": "70", "reject_threshold": "35", "auto_shortlist": True, "use_llm": False,
             "interview_difficulty": "medium"}
@@ -556,7 +564,27 @@ def _skill_panel(db, v: dict, posted: dict | None = None) -> list[dict]:
                      "proposed": False, "orig_name": raw, "orig_components": []}
             e["kind"] = label
             out.append(e)
+    _mark_narrowed(db, out, v)
     return out
+
+
+def _mark_narrowed(db, panel: list[dict], v: dict) -> None:
+    """specs/013 FR-011: what each family counts without, ignoring the recruiter's undo (which is the checkbox)."""
+    from . import skill_library
+
+    def keys(label):
+        return [e["key"] for e in panel if e["kind"] == label]
+
+    preview = SimpleNamespace(required_skills=keys("Required"), nice_skills=keys("Nice-to-have"),
+                              knockouts=keys("Must-have"), whole_skills=[])
+    composites = skill_library.job_composites(db, preview)
+    names = {e["key"]: e["name"] for e in panel}
+    for e in panel:
+        c = composites.get(e["key"]) or {}
+        listed = c.get("listed_parts") if e["kind"] != "Must-have" else []
+        e["counted_without"] = [names.get(k, k) for k in listed or []]
+        e["dropped"] = bool(listed) and bool(c.get("dropped"))
+        e["whole"] = e["key"] in (v.get("whole_skills") or [])
 
 
 def _preview_skill_keys(db, v: dict, fields: list[str], user: str) -> dict:
@@ -606,6 +634,7 @@ def _apply_panel_edits(db, user: str, typed_keys: set, posted: dict) -> None:
     """On Save job: add the composites Fill the form proposed and apply the recruiter's edits to the library.
     Only skills still in the job's fields count. Audited (skill_library_added, skill_library_edited)."""
     from . import skill_library
+    before = skill_library.entries(db)
     for key, p in posted.items():
         if key not in typed_keys:
             continue
@@ -615,6 +644,11 @@ def _apply_panel_edits(db, user: str, typed_keys: set, posted: dict) -> None:
                   or comps != [skill_library.fold(c) for c in p["orig_components"] if skill_library.fold(c)])
         if p["proposed"]:
             if row is None:
+                after = {**before, key: {"name": p["name"] or key, "alt_names": list(p["alt_names"]),
+                                         "components": comps}}
+                problems = skill_library.new_problems(before, after, key)
+                if problems:
+                    raise ValueError(problems[0])
                 db.add(CompositeSkill(key=key, name=p["name"] or key,
                                       alt_names=sorted({skill_library.fold(a) for a in p["alt_names"]} - {key, ""}),
                                       components=list(dict.fromkeys(comps))[:skill_library.MAX_COMPONENTS],
@@ -694,7 +728,7 @@ def job_autofill_route(request: Request, db: Session = Depends(get_db), user: st
 
 
 @app.post("/recruiter/jobs/save")
-def job_save(db: Session = Depends(get_db), user: str = Depends(current_user),
+def job_save(request: Request, db: Session = Depends(get_db), user: str = Depends(current_user),
              job_id: int = Form(0), title: str = Form(...), description: str = Form(""),
              location: str = Form(""), required_skills: str = Form(""), nice_skills: str = Form(""),
              min_years: float = Form(0), education_level: str = Form(""), knockouts: str = Form(""),
@@ -704,7 +738,7 @@ def job_save(db: Session = Depends(get_db), user: str = Depends(current_user),
              sk_key: list[str] = Form([]), sk_name: list[str] = Form([]),
              sk_components: list[str] = Form([]), sk_orig_name: list[str] = Form([]),
              sk_orig_components: list[str] = Form([]), sk_proposed: list[str] = Form([]),
-             sk_alts: list[str] = Form([])):
+             sk_alts: list[str] = Form([]), whole_skills: list[str] = Form([])):
     if interview_difficulty not in DIFFICULTIES:
         raise HTTPException(400, "Choose easy, medium or hard.")
     job = db.get(Job, job_id) if job_id else Job()
@@ -719,9 +753,20 @@ def job_save(db: Session = Depends(get_db), user: str = Depends(current_user),
     for name in [x for names in raw.values() for x in names]:
         row = skill_library.lookup(db, name)
         typed_keys.add(row.key if row else skill_library.fold(name))
-    _apply_panel_edits(db, user, typed_keys,
-                       _panel_posted(sk_key, sk_name, sk_components, sk_orig_name, sk_orig_components,
-                                     sk_proposed, sk_alts))
+    posted = _panel_posted(sk_key, sk_name, sk_components, sk_orig_name, sk_orig_components, sk_proposed, sk_alts)
+    try:
+        _apply_panel_edits(db, user, typed_keys, posted)
+    except ValueError as e:                       # specs/013 FR-007: a change that would nest skills saves nothing
+        db.rollback()
+        audit(db, user, "skill_change_refused", detail=f"job form: {e}"[:300])
+        db.commit()
+        v = {"title": title, "location": location, "description": description, "is_open": bool(is_open),
+             **{f: ", ".join(names) for f, names in raw.items()}, "min_years": f"{min_years:g}",
+             "education_level": education_level, "shortlist_threshold": f"{shortlist_threshold:g}",
+             "reject_threshold": f"{reject_threshold:g}", "auto_shortlist": bool(auto_shortlist),
+             "use_llm": bool(use_llm), "interview_difficulty": interview_difficulty, "whole_skills": whole_skills}
+        return _job_form(request, db.get(Job, job_id) if job_id else None, v, db=db, posted=posted,
+                         skill_error=str(e))
     db.commit()
     # Gate 1 (specs/012): store library keys; unknown names get a composite (AI) or stay as typed. Committed before
     # the job is changed, so the write lock is never held across a Claude call (library-07).
@@ -731,6 +776,12 @@ def job_save(db: Session = Depends(get_db), user: str = Depends(current_user),
     job.required_skills, job.nice_skills, job.knockouts = (keys["required_skills"], keys["nice_skills"],
                                                            keys["knockouts"])
     job.min_years, job.education_level = min_years, education_level
+    scored = keys["required_skills"] + keys["nice_skills"]
+    kept = [k for k in dict.fromkeys(skill_library.fold(w) for w in whole_skills) if k in scored]
+    was = list(job.whole_skills or [])
+    if kept != was:                               # specs/013 FR-011: the recruiter's undo of a narrowing
+        audit(db, user, "job_whole_skill_kept", detail=f"{title}: on={kept} off={[k for k in was if k not in kept]}"[:300])
+    job.whole_skills = kept
     job.threshold_review_due = False   # FR-021a: saving the job is the threshold review
     job.shortlist_threshold, job.reject_threshold = shortlist_threshold, reject_threshold
     job.use_llm, job.is_open = bool(use_llm), bool(is_open)
@@ -1128,7 +1179,7 @@ def delete_candidate(cand_id: int, db: Session = Depends(get_db), user: str = De
 
 
 @app.get("/recruiter/skills", response_class=HTMLResponse)
-def skills_page(request: Request, q: str = "", new: str = "", notice: str = "", db: Session = Depends(get_db),
+def skills_page(request: Request, q: str = "", new: str = "", notice: str = "", why: str = "", db: Session = Depends(get_db),
                 user: str = Depends(current_user)):
     """The shared composite-skill library (specs/012 FR-005)."""
     from . import skill_library
@@ -1142,8 +1193,9 @@ def skills_page(request: Request, q: str = "", new: str = "", notice: str = "", 
     if new:
         rows = [c for c in rows if not c.reviewed]
     msg = {"saved": "Skill saved.", "merged": "Skills merged.", "removed": "Skill removed from the library.",
-           "unknown": "No such skill."}.get(notice, "")
+           "unknown": "No such skill.", "refused": why[:300]}.get(notice, "")
     return templates.TemplateResponse(request, "skills.html", {"skills": rows[:300], "q": q, "only_new": bool(new),
+                                                               "cleanup_count": len(skill_library.cleanup_proposals(db)),
                                                                "notice": msg})
 
 
@@ -1153,11 +1205,54 @@ def skills_merge(keep: str = Form(...), remove: str = Form(...), db: Session = D
     from . import skill_library
     try:
         skill_library.merge(db, keep, remove, actor=user)
+    except ValueError as e:
+        return _skill_refused(db, e)
     except Exception:
         db.rollback()
         return RedirectResponse("/recruiter/skills?notice=unknown", status_code=303)
     db.commit()
     return RedirectResponse("/recruiter/skills?notice=merged", status_code=303)
+
+
+def _skill_refused(db, e: ValueError):
+    """Keep the `skill_change_refused` audit row and show why; the change itself was never made."""
+    db.commit()
+    return RedirectResponse(f"/recruiter/skills?notice=refused&why={quote(str(e))}", status_code=303)
+
+
+@app.get("/recruiter/skills/cleanup", response_class=HTMLResponse)
+def skills_cleanup_page(request: Request, notice: str = "", db: Session = Depends(get_db),
+                        user: str = Depends(current_user)):
+    from . import skill_library
+    msg = {"approved": "Change applied. Open jobs using the skill are being re-scored.",
+           "rejected": "Noted. Nothing was changed; fix it by hand in the skill library.",
+           "stale": "That proposal no longer applies, so nothing was changed."}.get(notice, "")
+    return templates.TemplateResponse(request, "skills_cleanup.html",
+                                      {"proposals": skill_library.cleanup_proposals(db), "notice": msg})
+
+
+@app.post("/recruiter/skills/cleanup/approve")
+def skills_cleanup_approve(bg: BackgroundTasks, key: str = Form(...), problem: str = Form(...),
+                           db: Session = Depends(get_db), user: str = Depends(current_user)):
+    from . import skill_library
+    job_ids = skill_library.apply_cleanup(db, key, problem, user)
+    if job_ids is None:
+        return RedirectResponse("/recruiter/skills/cleanup?notice=stale", status_code=303)
+    for job in db.query(Job).filter(Job.id.in_(job_ids)).all() if job_ids else []:
+        for a in job.applications:
+            bg.add_task(process_application, a.id)
+        audit(db, user, "rescore_job", detail=job.title)
+    db.commit()
+    return RedirectResponse("/recruiter/skills/cleanup?notice=approved", status_code=303)
+
+
+@app.post("/recruiter/skills/cleanup/reject")
+def skills_cleanup_reject(key: str = Form(...), problem: str = Form(...), db: Session = Depends(get_db),
+                          user: str = Depends(current_user)):
+    from . import skill_library
+    ok = skill_library.reject_cleanup(db, key, problem, user)
+    db.commit()
+    return RedirectResponse(f"/recruiter/skills/cleanup?notice={'rejected' if ok else 'stale'}", status_code=303)
 
 
 def _skill_remove(db, key: str, user: str):
@@ -1175,6 +1270,8 @@ def _skill_save(db, key: str, name: str, alt_names: str, components: str, user: 
     from . import skill_library
     try:
         skill_library.update(db, key, name, csv_list(alt_names), csv_list(components), actor=user)
+    except ValueError as e:
+        return _skill_refused(db, e)
     except Exception:
         db.rollback()
         return RedirectResponse("/recruiter/skills?notice=unknown", status_code=303)

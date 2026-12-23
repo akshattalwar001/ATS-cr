@@ -28,6 +28,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from app.parser import SKILL_ALIASES  # noqa: E402
 from app.skill_library import fold  # noqa: E402  (the app's own fold, so seeded names match lookups exactly)
+from app.skill_library import check_two_levels
 
 API = "https://ec.europa.eu/esco/api"
 OUT = ROOT / "app" / "data" / "skill_seed.json"
@@ -182,7 +183,25 @@ def finalize(entries: list[dict]) -> list[dict]:
     return sorted(entries, key=lambda e: e["key"])
 
 
+def two_levels(entries: list[dict]) -> list[dict]:
+    """specs/013: an entry that is a part of another has no parts of its own, so the seed holds no chain."""
+    names = {}
+    for e in entries:
+        for a in e["alt_names"]:
+            names.setdefault(a, e["key"])
+    for e in entries:
+        names[e["key"]] = e["key"]
+    inner = {names[c] for e in entries for c in e["components"] if c in names and names[c] != e["key"]}
+    for e in entries:
+        e["components"] = [] if e["key"] in inner else [c for c in e["components"] if names.get(c) != e["key"]]
+    problems = check_two_levels({e["key"]: e for e in entries})
+    if problems:
+        raise SystemExit("The seed breaks the two-level rule:\n" + "\n".join(problems))
+    return entries
+
+
 def write(entries: list[dict]) -> None:
+    entries = two_levels(entries)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps({
         "attribution": "Contains information from ESCO (https://esco.ec.europa.eu), reused under the European "

@@ -15,7 +15,7 @@ from app.db import SessionLocal  # noqa: E402
 from app.models import Application, AuditLog, ProcessingRun  # noqa: E402
 
 from screening_fixtures import resume_text  # noqa: E402
-from test_screening_flow import (CLEAN, OVERLAP, JOB_TITLE, get, make_app, recruiter,  # noqa: E402,F401
+from test_screening_flow import (CLEAN, DROP, JOB_TITLE, get, make_app, recruiter,  # noqa: E402,F401
                                  setup_module as _flow_setup)
 
 
@@ -47,7 +47,7 @@ def test_new_application_has_a_pipeline_that_ends_done():
 
 
 def test_a_rejected_application_shows_the_flagged_stage_and_decision():
-    a = get(make_app(resume_text("pr2", OVERLAP)))
+    a = get(make_app(resume_text("pr2", DROP)))
     assert a.pipeline["timeline"]["state"] == "flagged" and a.pipeline["timeline"]["count"] == 1
     assert a.pipeline["decisions"]["state"] == "flagged"
 
@@ -94,7 +94,7 @@ def test_run_processes_each_message_and_tallies(recruiter, monkeypatch):
             _msg("run-b", subj, "run.b@example.com"),
             _msg("run-c", "Totally unrelated xyzzy", "run.c@example.com"),
             _msg("run-d", subj, "run.d@example.com", has=False)]
-    _fake_mailbox(monkeypatch, msgs, {"run-a": _att("ra", CLEAN), "run-b": _att("rb", OVERLAP),
+    _fake_mailbox(monkeypatch, msgs, {"run-a": _att("ra", CLEAN), "run-b": _att("rb", DROP),
                                      "run-c": _att("rc", CLEAN)})
     r = recruiter.post("/recruiter/fetch-email", follow_redirects=False)
     rid = int(r.headers["location"].rsplit("/", 1)[1])
@@ -110,7 +110,7 @@ def test_run_processes_each_message_and_tallies(recruiter, monkeypatch):
     assert by["run-d"]["outcome"] == "no_resume"
     assert s["progress"]["steps_done"] == s["progress"]["steps_total"] and s["progress"]["resumes_total"] == 3
     # Counts and states only: no finding details in the status JSON.
-    assert "overlap" not in str(s).lower() and "evidence" not in str(s)
+    assert "title level" not in str(s).lower() and "evidence" not in str(s)
     page = recruiter.get(f"/recruiter/runs/{rid}").text
     assert "All open jobs, up to 10: 2 new, 1 no resume, 1 no job match." in page and "ATS scoring" in page and "Open" in page
     # The applications are linked to the run and the usual audit entries exist.

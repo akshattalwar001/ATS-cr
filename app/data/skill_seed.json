@@ -94,14 +94,7 @@
    "alt_names": [
     "amazon web services"
    ],
-   "components": [
-    "ec2",
-    "s3",
-    "lambda",
-    "iam",
-    "cloudformation",
-    "rds"
-   ],
+   "components": [],
    "esco_uri": "",
    "source": "seed"
   },
@@ -109,13 +102,7 @@
    "key": "azure",
    "name": "azure",
    "alt_names": [],
-   "components": [
-    "azure functions",
-    "azure active directory",
-    "azure kubernetes service",
-    "azure blob storage",
-    "azure devops"
-   ],
+   "components": [],
    "esco_uri": "",
    "source": "seed"
   },
@@ -155,12 +142,7 @@
     "continuous integration",
     "gitlab ci"
    ],
-   "components": [
-    "github actions",
-    "jenkins",
-    "build pipelines",
-    "deployment automation"
-   ],
+   "components": [],
    "esco_uri": "",
    "source": "seed"
   },
@@ -297,11 +279,7 @@
    "alt_names": [
     "containers"
    ],
-   "components": [
-    "dockerfiles",
-    "docker compose",
-    "container images"
-   ],
+   "components": [],
    "esco_uri": "",
    "source": "seed"
   },
@@ -337,13 +315,7 @@
    "alt_names": [
     "google cloud"
    ],
-   "components": [
-    "bigquery",
-    "google kubernetes engine",
-    "cloud run",
-    "cloud storage",
-    "cloud functions"
-   ],
+   "components": [],
    "esco_uri": "",
    "source": "seed"
   },
@@ -481,12 +453,7 @@
    "alt_names": [
     "k8s"
    ],
-   "components": [
-    "helm",
-    "kubectl",
-    "pods and deployments",
-    "kubernetes networking"
-   ],
+   "components": [],
    "esco_uri": "",
    "source": "seed"
   },
@@ -589,13 +556,7 @@
     "observability",
     "prometheus"
    ],
-   "components": [
-    "metrics",
-    "logging",
-    "alerting",
-    "dashboards",
-    "tracing"
-   ],
+   "components": [],
    "esco_uri": "",
    "source": "seed"
   },
@@ -782,11 +743,7 @@
     "vector database",
     "vector db"
    ],
-   "components": [
-    "retrieval",
-    "chunking",
-    "reranking"
-   ],
+   "components": [],
    "esco_uri": "",
    "source": "seed"
   },
@@ -924,13 +881,7 @@
    "key": "scrum",
    "name": "scrum",
    "alt_names": [],
-   "components": [
-    "sprint planning",
-    "daily stand ups",
-    "sprint reviews",
-    "sprint retrospectives",
-    "backlog refinement"
-   ],
+   "components": [],
    "esco_uri": "",
    "source": "seed"
   },
@@ -991,15 +942,10 @@
   {
    "key": "sql",
    "name": "sql",
-   "alt_names": [],
-   "components": [
-    "query tuning",
-    "indexing",
-    "stored procedures",
-    "postgresql",
-    "mysql",
+   "alt_names": [
     "sqlite"
    ],
+   "components": [],
    "esco_uri": "http://data.europa.eu/esco/skill/598de5b0-5b58-4ea7-8058-a4bc4d18c742",
    "source": "seed"
   },
@@ -1015,13 +961,7 @@
    "key": "statistics",
    "name": "statistics",
    "alt_names": [],
-   "components": [
-    "statistical process control",
-    "biostatistics",
-    "hypothesis testing",
-    "regression analysis",
-    "probability"
-   ],
+   "components": [],
    "esco_uri": "http://data.europa.eu/esco/skill/7ee4c2ea-b349-4bd2-81a3-ec31475d4833",
    "source": "seed"
   },

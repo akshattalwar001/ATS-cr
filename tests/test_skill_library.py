@@ -71,16 +71,15 @@ def test_seed_has_no_wrong_esco_concepts():
         assert db.query(CompositeSkill).filter_by(key="salesforce").one().components
 
 
-def test_unknown_name_becomes_a_new_composite(fake_claude):
+def test_unknown_name_becomes_one_skill_without_parts(fake_claude):
     fake_claude.answers["skill_normalize"] = {"skills": [{"raw": "Salesforce admin, Flows", "existing_key": "",
-        "new_name": "Salesforce CRM", "new_alt_names": ["sfdc"],
-        "new_components": ["Salesforce Flow", "Salesforce access management", "Salesforce administration"]}]}
+        "new_name": "Salesforce CRM", "new_alt_names": ["sfdc"]}]}
     with SessionLocal() as db:
         keys = lib.normalize(db, ["Salesforce admin, Flows"])
         db.commit()
         c = db.query(CompositeSkill).filter_by(key="salesforce crm").one()
         assert keys == ["salesforce crm"] and not c.reviewed and c.source == "job"
-        assert "salesforce flow" in c.components and "sfdc" in c.alt_names
+        assert c.components == [] and "sfdc" in c.alt_names
         assert db.query(AuditLog).filter_by(action="skills_normalized").count() >= 1
 
 
@@ -102,21 +101,22 @@ def test_ai_failure_keeps_names_as_typed(fake_claude):
 
 def test_merge_rewrites_jobs_and_remove_keeps_names():
     with SessionLocal() as db:
+        db.add(CompositeSkill(key="orch", name="Orchestration", alt_names=[], components=[], source="job"))
         db.add(CompositeSkill(key="k8s ops", name="K8s ops", alt_names=["k8 ops"], components=["helm"], source="job",
                               reviewed=False))
         job = Job(title="Merge Job", required_skills=["k8s ops", "python"], nice_skills=["k8s ops"])
         db.add(job)
         db.commit()
-        lib.merge(db, "kubernetes", "k8s ops", actor="rec@x.com")
+        lib.merge(db, "orch", "k8s ops", actor="rec@x.com")
         db.commit()
         db.refresh(job)
-        assert job.required_skills == ["kubernetes", "python"] and job.nice_skills == ["kubernetes"]
-        k = db.query(CompositeSkill).filter_by(key="kubernetes").one()
+        assert job.required_skills == ["orch", "python"] and job.nice_skills == ["orch"]
+        k = db.query(CompositeSkill).filter_by(key="orch").one()
         assert "k8s ops" in k.alt_names and "helm" in k.components
-        lib.remove(db, "kubernetes", actor="rec@x.com")
+        lib.remove(db, "orch", actor="rec@x.com")
         db.commit()
         db.refresh(job)
-        assert job.required_skills == ["kubernetes", "python"]           # jobs keep the name
+        assert job.required_skills == ["orch", "python"]                 # jobs keep the name
         assert {a.action for a in db.query(AuditLog).filter(AuditLog.actor == "rec@x.com")} >= \
             {"skill_library_merged", "skill_library_removed"}
 
@@ -175,19 +175,12 @@ def test_ai_cannot_steal_an_alt_name_or_duplicate_a_skill(fake_claude):
             key="postgresql").one().alt_names)
 
 
-def test_empty_seed_entry_gets_components_once(fake_claude):
-    fake_claude.answers["skill_normalize"] = {"skills": [{"raw": "redis", "existing_key": "redis", "new_name": "",
-        "new_alt_names": [], "new_components": ["Redis Streams", "Redis clustering"]}]}
+def test_a_known_single_skill_is_never_broken_into_parts(fake_claude):
     with SessionLocal() as db:
         assert lib.normalize(db, ["Redis"]) == ["redis"]
         db.commit()
-        r = db.query(CompositeSkill).filter_by(key="redis").one()
-        assert r.components == ["redis streams", "redis clustering"] and not r.reviewed
-    assert "redis" in fake_claude.calls[-1]["prompt"]
-    n = len(fake_claude.calls)
-    with SessionLocal() as db:
-        assert lib.normalize(db, ["Redis"]) == ["redis"]
-    assert len(fake_claude.calls) == n                                # never asked again
+        assert db.query(CompositeSkill).filter_by(key="redis").one().components == []
+    assert fake_claude.calls == []
 
 
 def test_normalize_fields_makes_one_call_for_a_whole_job(fake_claude):
@@ -245,18 +238,18 @@ def recruiter():
 def test_library_page_search_edit_and_job_save_normalises(recruiter, fake_claude):
     page = recruiter.get("/recruiter/skills?q=sql").text
     assert "Skill library" in page and "postgresql" in page
-    r = recruiter.post("/recruiter/skills/sql", data={"name": "SQL", "alt_names": "postgres, mysql",
+    r = recruiter.post("/recruiter/skills/figma", data={"name": "Figma", "alt_names": "",
                                                       "components": "query tuning, joins"}, follow_redirects=False)
     assert r.status_code == 303 and "saved" in r.headers["location"]
     with SessionLocal() as db:
-        c = db.query(CompositeSkill).filter_by(key="sql").one()
+        c = db.query(CompositeSkill).filter_by(key="figma").one()
         assert c.components == ["query tuning", "joins"] and c.reviewed
-    form = {"job_id": "0", "title": "Normalised Job", "required_skills": "Python, SQL", "nice_skills": "",
+    form = {"job_id": "0", "title": "Normalised Job", "required_skills": "Python, Figma", "nice_skills": "",
             "knockouts": "", "min_years": "2", "education_level": "", "shortlist_threshold": "70",
             "reject_threshold": "35", "is_open": "on", "interview_difficulty": "medium"}
     assert recruiter.post("/recruiter/jobs/save", data=form, follow_redirects=False).status_code == 303
     with SessionLocal() as db:
         job = db.query(Job).filter_by(title="Normalised Job").one()
-        assert job.required_skills == ["python", "sql"] and job.threshold_review_due is False
+        assert job.required_skills == ["python", "figma"] and job.threshold_review_due is False
     edit = recruiter.get(f"/recruiter/jobs/{job.id}/edit").text
     assert "Skills as matched" in edit and "query tuning" in edit

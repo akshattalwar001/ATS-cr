@@ -12,7 +12,7 @@ from app.db import SessionLocal  # noqa: E402
 from app.models import Application  # noqa: E402
 
 from screening_fixtures import resume_text  # noqa: E402
-from test_screening_flow import (CLEAN, OVERLAP, audits, get, make_app, outbox, recruiter,  # noqa: E402,F401
+from test_screening_flow import (CLEAN, DROP, audits, get, make_app, outbox, recruiter,  # noqa: E402,F401
                                  setup_module as _flow_setup)
 
 TABS = ["overview", "resume", "timeline", "skill_history", "document", "duplicates", "plausibility", "interview"]
@@ -49,11 +49,11 @@ def test_interview_tab_without_interviews(recruiter):
 
 
 def test_actions_redirect_back_to_the_same_tab(recruiter):
-    aid = make_app(resume_text("tab4", OVERLAP))  # rejected by screening, awaiting confirmation
+    aid = make_app(resume_text("tab4", DROP))  # rejected by screening, awaiting confirmation
     r = recruiter.post(f"/recruiter/applications/{aid}/screening/confirm", data={"tab": "document"},
                        follow_redirects=False)
     assert r.status_code == 303 and "tab=document" in r.headers["location"] and "notice=" in r.headers["location"]
-    aid2 = make_app(resume_text("tab5", OVERLAP))
+    aid2 = make_app(resume_text("tab5", DROP))
     r = recruiter.post(f"/recruiter/applications/{aid2}/screening/overturn", data={"tab": "resume", "status": "hold"},
                        follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"].endswith("?tab=resume")
@@ -63,7 +63,7 @@ def test_actions_redirect_back_to_the_same_tab(recruiter):
 
 
 def test_scorecard_has_one_line_per_check_with_links(recruiter):
-    aid = make_app(resume_text("sc1", OVERLAP))
+    aid = make_app(resume_text("sc1", DROP))
     page = _page(recruiter, aid).text
     for key in ["timeline", "skill_history", "document", "duplicates", "plausibility"]:
         assert f"/recruiter/applications/{aid}?tab={key}" in page, key
@@ -79,9 +79,9 @@ def test_clean_candidate_shows_clear_and_every_check_says_it_found_nothing(recru
 
 
 def test_timeline_tab_lists_the_roles_and_marking_checked_lowers_the_count(recruiter):
-    aid = make_app(resume_text("sc3", OVERLAP))
+    aid = make_app(resume_text("sc3", DROP))
     tl = _page(recruiter, aid, "timeline").text
-    assert "overlap by 19 months" in tl and "Senior Engineer" in tl and "Lead Developer" in tl
+    assert "Title level drops" in tl and "Director of Engineering" in tl and "Software Engineer" in tl
     assert "<i title=\"open items\">1</i>" in _page(recruiter, aid, "overview").text.replace("\n", "")
     fid = get(aid).findings[0].id
     recruiter.post(f"/recruiter/findings/{fid}/check", data={"note": "ok", "tab": "timeline"}, follow_redirects=False)
@@ -115,7 +115,7 @@ def test_ai_notes_tab_is_labelled_a_prompt_not_a_fact(recruiter):
 
 
 def test_rejection_banner_links_to_the_checks_behind_it(recruiter):
-    aid = make_app(resume_text("sc7", OVERLAP))
+    aid = make_app(resume_text("sc7", DROP))
     assert f'href="?tab=timeline"' in _page(recruiter, aid).text
 
 
@@ -124,7 +124,7 @@ def test_check_tabs_never_expose_findings_to_candidates(tab):
     from fastapi.testclient import TestClient
     from app.main import app
     anon = TestClient(app)
-    aid = make_app(resume_text("sc8", OVERLAP))
+    aid = make_app(resume_text("sc8", DROP))
     r = anon.get(f"/recruiter/applications/{aid}?tab={tab}", follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/recruiter/login"
 

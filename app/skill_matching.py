@@ -105,7 +105,8 @@ SYSTEM = (
     "- type 'components': the resume does not name the skill but names one of its listed components, or a "
     "concrete tool, product feature, library or sub-technology that belongs to it (e.g. 'DAGs' or 'sensors' for "
     "Airflow, 'record-triggered Flows' or 'permission sets' for Salesforce). component: which one. quotes: the "
-    "exact line(s).\n"
+    "exact line(s). A skill listed without components is one indivisible skill: a concrete feature or concept of "
+    "it counts as 'direct', never 'components'.\n"
     "- type 'inferred': the resume names neither the skill nor any component, tool or feature of it, but describes "
     "tasks or results that show it. "
     "inferred_from: the exact lines of that work. Never infer a skill from the name of a school, university or "
@@ -130,11 +131,14 @@ def _job_block(job, composites: dict[str, dict]) -> str:
         out = []
         for k in keys:
             c = composites.get(k) or {"name": k, "alt_names": [], "components": []}
+            if kind != "must-have" and c.get("dropped"):
+                continue
+            parts = c.get("full_components", c["components"]) if kind == "must-have" else c["components"]
             extra = []
             if c["alt_names"]:
                 extra.append("also written: " + ", ".join(c["alt_names"][:10]))
-            if c["components"]:
-                extra.append("components: " + ", ".join(c["components"][:15]))
+            if parts:
+                extra.append("components: " + ", ".join(parts[:15]))
             out.append(f"- key '{k}' ({kind}): {c['name']}" + (f" [{'; '.join(extra)}]" if extra else ""))
         return out
     lines = [f"JOB TITLE: {job.title}", f"JOB DESCRIPTION: {(job.description or '')[:MAX_JOB_TEXT]}",
@@ -147,6 +151,19 @@ def _job_block(job, composites: dict[str, dict]) -> str:
 
 def _keys(values) -> list[str]:
     return [skill_library.fold(v) for v in (values or []) if skill_library.fold(v)]
+
+
+def _job_skills(job, composites: dict | None):
+    """(kind, key) for every skill this job counts: a family fully listed as separate skills is left out."""
+    for kind, vals in _kinds(job):
+        for k in _keys(vals):
+            if kind != "knockout" and ((composites or {}).get(k) or {}).get("dropped"):
+                continue
+            yield kind, k
+
+
+def _narrowed(job, composites: dict | None) -> dict:
+    return {k: c["listed_parts"] for k, c in (composites or {}).items() if c.get("listed_parts")}
 
 
 def _kinds(job):
@@ -354,7 +371,7 @@ def keyword_match(job, masked: str, today: date | None = None, composites: dict 
     """Today's keyword rules in match_data shape: job-like dated roles count, outcomes and signals not assessed."""
     tl = _tl()
     today = today or date.today()
-    skills = [_keyword_skill(k, kind, masked, composites) for kind, vals in _kinds(job) for k in _keys(vals)]
+    skills = [_keyword_skill(k, kind, masked, composites) for kind, k in _job_skills(job, composites)]
     matched = _matched_keys(skills)
     roles = []
     for r in tl.parse_roles(masked):                    # skips education, project and certification lines
@@ -366,7 +383,8 @@ def keyword_match(job, masked: str, today: date | None = None, composites: dict 
                           "dates_verified": True, "_span": span})
     return {"version": VERSION, "method": "keyword", "votes": 1, "skills": skills,
             "roles": [_public_role(r) for r in roles], "experience": _experience(roles, matched, masked, today),
-            "outcomes": [], "signals": [], "not_assessed": ["outcomes", "signals"]}
+            "outcomes": [], "signals": [], "not_assessed": ["outcomes", "signals"],
+            "narrowed": _narrowed(job, composites)}
 
 
 def _public_role(r: dict) -> dict:
@@ -406,7 +424,7 @@ def match_application(db, job, masked: str, today: date | None = None) -> dict:
     """match_data for one application. Never raises: falls back to keyword matching."""
     today = today or date.today()
     keys = [k for _, vals in _kinds(job) for k in _keys(vals)]
-    composites = {c["key"]: c for c in skill_library.composites_for(db, keys)}
+    composites = skill_library.job_composites(db, job)
     if not claude_client.available():
         with tracing.ai_span(STEP, "anthropic", claude_client.model_for(STEP)):
             ai_calls.record(STEP, "skipped")
@@ -459,15 +477,45 @@ def verify_skills(out: MatchOut, job, masked: str, composites: dict | None = Non
     for s in out.skills:
         answered.setdefault(skill_library.fold(s.skill), []).append(s)
     skills = []
-    for kind, vals in _kinds(job):
-        for k in _keys(vals):
-            entries = answered.get(k)
-            if not entries:                                 # FR-012a: left out -> keywords, never "not found"
-                skills.append(_keyword_skill(k, kind, masked, composites))
-                continue
-            built = [_verify_entry(k, kind, s, norm) for s in entries]
-            skills.append(max(built, key=_strength))        # max keeps the first of equals
+    for kind, k in _job_skills(job, composites):
+        entries = answered.get(k)
+        if not entries:                                     # FR-012a: left out -> keywords, never "not found"
+            skills.append(_keyword_skill(k, kind, masked, composites))
+            continue
+        built = [_verify_entry(k, kind, s, norm) for s in entries]
+        best = max(built, key=_strength)                    # max keeps the first of equals
+        c = (composites or {}).get(k)
+        # specs/013 FR-009: only a family is matched "through components".
+        if c and best["type"] == "components" and not c.get("full_components", c["components"]):
+            best.update(type="direct", component="")
+        skills.append(best)
+    _one_line_one_skill(skills, composites)
     return skills
+
+
+def _one_line_one_skill(skills: list[dict], composites: dict | None) -> None:
+    """specs/013 FR-012: a line that counts for a separately listed part does not also count for its family."""
+    for e in skills:
+        c = (composites or {}).get(e["skill"]) or {}
+        if e["kind"] == "knockout" or not c.get("listed_parts"):
+            continue
+        taken = {}
+        for other in skills:
+            if other["kind"] != "knockout" and other["skill"] in c["listed_parts"] and other["type"] != "none":
+                for q in other["quotes"] + other["inferred_from"]:
+                    taken.setdefault(_norm(q), composites.get(other["skill"], {}).get("name") or other["skill"])
+        dropped = [q for q in e["quotes"] + e["inferred_from"] if _norm(q) in taken]
+        if not dropped:
+            continue
+        e["discarded"] = e["discarded"] + dropped
+        e["discard_reasons"] = e["discard_reasons"] + [f"counted for {taken[_norm(q)]}" for q in dropped]
+        e["quotes"] = [q for q in e["quotes"] if _norm(q) not in taken]
+        e["inferred_from"] = [q for q in e["inferred_from"] if _norm(q) not in taken]
+        if not e["quotes"] or e["type"] == "inferred":
+            e["type"] = "inferred" if e["inferred_from"] else "none"
+            e["component"] = ""
+            if e["type"] == "none":
+                e["quotes"] = []
 
 
 def _assemble(out: MatchOut, skills: list[dict], job, masked: str, today: date, votes: int) -> dict:
@@ -506,7 +554,9 @@ def _assemble(out: MatchOut, skills: list[dict], job, masked: str, today: date, 
 
 def build_match_data(out: MatchOut, job, masked: str, today: date, composites: dict | None = None) -> dict:
     """Verify everything one AI answer returned and turn it into stored match_data."""
-    return _assemble(out, verify_skills(out, job, masked, composites), job, masked, today, votes=1)
+    data = _assemble(out, verify_skills(out, job, masked, composites), job, masked, today, votes=1)
+    data["narrowed"] = _narrowed(job, composites)
+    return data
 
 
 def _merge(entries: list[dict]) -> dict:
@@ -540,7 +590,10 @@ def combine(outs: list[MatchOut], job, masked: str, today: date, composites: dic
         combined.append(merged)
     agreement = [sum(1 for a, b in zip(run, combined) if a["type"] == b["type"]) for run in per_run]
     best = agreement.index(max(agreement))
-    return _assemble(outs[best], combined, job, masked, today, votes=len(outs))
+    _one_line_one_skill(combined, composites)          # merged runs may bring a part's line back (specs/013)
+    data = _assemble(outs[best], combined, job, masked, today, votes=len(outs))
+    data["narrowed"] = _narrowed(job, composites)
+    return data
 
 
 def counts(match_data: dict) -> str:

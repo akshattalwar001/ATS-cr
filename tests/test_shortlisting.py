@@ -22,7 +22,7 @@ from screening_fixtures import filler  # noqa: E402
 from test_screening_flow import EMAIL, PW, get, make_app, setup_module as _flow_setup  # noqa: E402
 
 STRONG_ROLES = ["Software Engineer, Acme  Jan 2018 - Present"]
-OVERLAP = ["Senior Engineer, Acme  Jan 2020 - Present", "Lead Developer, Beta  Jun 2020 - Dec 2021"]
+DROP = ["Director of Engineering, Acme  Jan 2015 - Dec 2018", "Software Engineer, Beta  Jan 2019 - Present"]
 JOB_A, JOB_B, JOB_OFF = "Shortlist Job A", "Shortlist Job B", "Shortlist Job Off"
 
 
@@ -116,7 +116,7 @@ def test_job_with_the_setting_off_never_shortlists():
 
 
 def test_an_integrity_finding_stops_shortlisting_and_rejection_wins():
-    aid = make_app(strong("sl3", OVERLAP), job_id=jid(JOB_A))
+    aid = make_app(strong("sl3", DROP), job_id=jid(JOB_A))
     a = get(aid)
     assert (a.status, a.decision_source, a.shortlist_state) == ("rejected", "screening", "")
 

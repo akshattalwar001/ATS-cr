@@ -2468,12 +2468,12 @@
   "screen1@example.com": {
    "ai_review": "review note (1354 chars)",
    "audit": [
+    "auto_shortlisted",
     "scored",
-    "screening_rejected",
     "screening_run",
     "skills_matched"
    ],
-   "auto_status": "reject",
+   "auto_status": "shortlist",
    "breakdown": {
     "deduction": 0.0,
     "education": 11.1,
@@ -2497,11 +2497,9 @@
     "required": 55.6,
     "required_missing": []
    },
-   "decision_source": "screening",
+   "decision_source": "shortlist",
    "explanation": "Required skills: 4/4 matched; Nice-to-have: 0/3 matched; Relevant experience: ~7.0 yrs vs 4 required; Education: bachelor vs bachelor; Matched by keywords (AI matching unavailable); outcomes and profile signals not assessed, parts scaled x100/90",
-   "findings": [
-    "timeline"
-   ],
+   "findings": [],
    "knocked_out": false,
    "pipeline": {
     "decisions": "flagged",
@@ -2513,13 +2511,13 @@
     "read": "done",
     "scoring": "done",
     "skill_history": "done",
-    "timeline": "flagged"
+    "timeline": "done"
    },
-   "rejection_state": "awaiting_confirmation",
+   "rejection_state": "",
    "score": 88.9,
    "screening_status": "ok",
-   "shortlist_state": "",
-   "status": "rejected"
+   "shortlist_state": "auto",
+   "status": "shortlisted"
   },
   "screen2@example.com": {
    "ai_review": "review note (1372 chars)",

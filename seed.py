@@ -116,7 +116,7 @@ def main():
     # Demo cases for resume integrity screening (shown on the dashboard as automated rejections).
     first_job = jobs[0]
     demo = [
-        ("Overlap Demo", "screen1@example.com", "+1 555 0301 0001", "timeline overlap",
+        ("Overlap Demo", "screen1@example.com", "+1 555 0301 0001", "two full-time roles at once (not flagged)",
          ["Senior Engineer, Acme  Jan 2020 - Present", "Lead Developer, Beta  Jun 2020 - Dec 2021"]),
         ("Genuine Contractor", "screen2@example.com", "+1 555 0302 0002", "contractor with overlapping contracts (not flagged)",
          ["Software Engineer, Acme  Jan 2019 - Mar 2022", "Contract Developer (contract), Beta  Jun 2020 - Dec 2020"]),

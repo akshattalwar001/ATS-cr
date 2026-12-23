@@ -13,6 +13,8 @@ plausibility, timeline and progression continuity, cross-application template cl
 multi-signal checks (document forensics, identity signals), and a neutral human verification
 checklist rather than automated rejection."
 
+> **Changed by specs/013**: overlapping roles are no longer a finding, and title drops or jumps are only compared between roles that follow one another.
+
 ## Clarifications
 
 ### Session 2026-12-15

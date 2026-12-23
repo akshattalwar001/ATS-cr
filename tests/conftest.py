@@ -14,6 +14,7 @@ def _offline(monkeypatch):
     monkeypatch.setenv("ATS_RESUME_ON_STARTUP", "0")
     # Nor does the one-time skill-matching go-live re-score run when tests start the app (specs/012).
     monkeypatch.setenv("ATS_MATCHING_ROLLOUT", "0")
+    monkeypatch.setenv("ATS_FAIRNESS_RESCORE", "0")
 
 
 class FakeClaude:

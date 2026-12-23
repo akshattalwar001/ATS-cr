@@ -350,7 +350,7 @@ def test_autofill_previews_new_composites_and_save_adds_them_with_edits(rec, fak
     from app.models import CompositeSkill
     fake_claude.answers["skill_normalize"] = {"skills": [
         {"raw": "Quantum Widgetry", "existing_key": "", "new_name": "Quantum Widgetry",
-         "new_alt_names": ["qw"], "new_components": ["widget tuning", "qubit care"]}]}
+         "new_alt_names": ["qw"]}]}
     monkeypatch.setattr(job_autofill, "available", lambda: True)
     monkeypatch.setattr(job_autofill, "extract_job_fields", lambda text: job_autofill.AutofillResult(
         "ok", {"title": "Widget Lead", "required_skills": ["Quantum Widgetry", "Python"]}))
@@ -358,14 +358,14 @@ def test_autofill_previews_new_composites_and_save_adds_them_with_edits(rec, fak
             "knockouts": "", "min_years": "0", "shortlist_threshold": "70", "reject_threshold": "35",
             "interview_difficulty": "medium"}
     page = rec.post("/recruiter/jobs/autofill", data=form).text
-    assert "added to the library when you save" in page and 'value="widget tuning, qubit care"' in page
+    assert "added to the library when you save" in page
     with SessionLocal() as db:
         assert db.query(CompositeSkill).filter_by(key="quantum widgetry").first() is None   # nothing kept yet
     save = {**{k: v for k, v in form.items() if k != "source_text"}, "title": "Widget Lead",
             "required_skills": "quantum widgetry, python", "is_open": "on",
             "sk_key": ["quantum widgetry"], "sk_name": ["Quantum Widgetry"],
             "sk_components": ["widget tuning, qubit care, flux"], "sk_orig_name": ["Quantum Widgetry"],
-            "sk_orig_components": ["widget tuning, qubit care"], "sk_proposed": ["1"], "sk_alts": ["qw"]}
+            "sk_orig_components": [""], "sk_proposed": ["1"], "sk_alts": ["qw"]}
     calls = len(fake_claude.calls)
     assert rec.post("/recruiter/jobs/save", data=save, follow_redirects=False).status_code == 303
     assert not any("Quantum Widgetry" in c["prompt"] for c in fake_claude.calls[calls:])   # not resolved again

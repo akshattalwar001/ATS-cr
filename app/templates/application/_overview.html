@@ -65,8 +65,9 @@
   {% set sigs = md.signals|selectattr("verified")|list %}
   {% if sigs %}<h3 style="font-size:14px;margin:16px 0 6px">Profile signals</h3><ul style="margin:0;padding-left:18px;font-size:13.5px">{% for g in sigs %}<li>{{ {"stuffing": "Keyword stuffing", "incoherence": "Scattered profile"}[g.kind] }}: {{ g.reason }} (&minus;{{ g.severity }})<div class="mut" style="font-size:12.5px">&ldquo;{{ g.quote }}&rdquo;</div></li>{% endfor %}</ul><p class="mut" style="font-size:12.5px">Signals lower the score only; they never reject anyone.</p>{% endif %}
 
+  {% if md.narrowed %}<p class="mut" style="margin-top:12px;font-size:13px">{% for fam, parts in md.narrowed.items() %}<b>{{ fam }}</b> is counted without {{ parts|join(", ") }}, listed separately for this job. {% endfor %}</p>{% endif %}
   {% set disc = md.skills|selectattr("discarded")|list %}
-  {% if disc %}{% set ndisc = disc|map(attribute="discarded")|map("length")|sum %}<details style="margin-top:14px"><summary class="mut" style="font-size:13px">Not counted: {{ ndisc }} AI quote{{ "s" if ndisc != 1 }} that could not be verified</summary>
+  {% if disc %}{% set ndisc = disc|map(attribute="discarded")|map("length")|sum %}<details style="margin-top:14px"><summary class="mut" style="font-size:13px">Not counted: {{ ndisc }} AI quote{{ "s" if ndisc != 1 }}</summary>
   <ul style="font-size:12.5px">{% for m in disc %}{% set reasons = m.discard_reasons or [] %}{% for q in m.discarded %}<li><b>{{ m.skill }}</b>: &ldquo;{{ q }}&rdquo; <span class="mut">({{ reasons[loop.index0] if loop.index0 < reasons|length else "not found in the resume" }})</span></li>{% endfor %}{% endfor %}</ul></details>{% endif %}
 </div>
 {% endif %}

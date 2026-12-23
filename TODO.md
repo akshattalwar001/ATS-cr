@@ -79,3 +79,89 @@ Parked work to pick up later. Features still go through the build-feature workfl
 - [ ] **Turn on the live overturn rate.** Recruiters confirm or overturn at least 10 of the automatic shortlists and
       10 of the automatic screening rejections waiting in the app (26 on 22 Dec 2026), so `/recruiter/quality` can
       show a real overturn rate instead of "Not enough data". Added 2026-12-22.
+
+## Walkthrough feedback (owner, 2026-12-23)
+
+Noted during the owner's end-to-end run-through; to be implemented together once the run-through is done.
+
+- [ ] **Show progress while Fill the form runs.** Clicking **Fill the form** on the New job page
+      (`app/templates/job_form.html:30`, `POST /recruiter/jobs/autofill`) gives no sign that anything is happening
+      until the page reloads, and the Claude call plus skill normalisation can take several seconds. Show a loading
+      bar or spinner with a short status ("Reading the posting…"), and disable the button so it can't be clicked
+      twice. No client-side framework: a small inline script on submit is enough. Raised by the owner, 2026-12-23.
+- [ ] **Explore parallel resume processing (exploration first, no build yet).** Today every resume goes through the
+      graph one at a time: a mailbox fetch or upload loops over files in one background job (`app/runs.py`,
+      `bulk_upload.py:148`, `email_intake.py:141`), careers-form and Re-score tasks queue in one worker, and only the
+      3 skill-matching votes run in parallel (`skill_matching.py:419`). No Batch API is used. A 50-resume upload takes
+      about 50 × one resume, mostly waiting on Claude. Explore and measure: a small worker pool (3–5 resumes at once)
+      within Anthropic rate limits; the Message Batches API for bulk, non-urgent work like Re-score (about half the
+      cost, results in minutes to hours); and what each needs (SQLite single-writer waits, the per-application run
+      lock, checkpoints, run-page progress, Quality page rate-limit counts). Output: timings before and after on a
+      fixed set, and a recommendation. Raised by the owner, 2026-12-23.
+- [ ] **Filter and sort panel on the job's candidate list** (`/recruiter/jobs/{id}`, `job_candidates` in
+      `app/main.py:746`, `candidates.html`). Today the list is always sorted by score, highest first, and the only
+      filters are the status tabs (All, To review, Reject queue, Shortlisted, Hold, Rejected). Add a filter panel the
+      recruiter can combine with those tabs:
+      - **Score:** sort highest → lowest (and back), plus a minimum/maximum score range.
+      - **Skills:** pick one or more of the job's skills and show only candidates matched on them, from the stored
+        verified matches in `Application.match_data` (say whether inferred and keyword matches count, and show
+        "all of" vs "any of").
+      - **Experience:** minimum (and maybe maximum) years, from the relevant-experience months in `match_data`
+        (fall back to the parsed years for candidates scored before spec 012).
+      Server-rendered (query string, no client framework), filters kept in the URL so a view can be shared, and a
+      "clear filters" link. Raised by the owner, 2026-12-23. New behaviour: goes through build-feature.
+- [ ] **Candidate page: redesign for HR and recruiters, and always show the Timeline and Skill history data.** The
+      candidate page (`/recruiter/applications/{id}`, `app/templates/application/`) needs a UI/UX pass aimed at the
+      real user, an HR or recruitment person rather than an engineer: clearer layout, less jargon, the key facts first.
+      Specifically, the **Timeline** and **Skill history** tabs (`_check.html`) today show details only when the
+      integrity check found a problem; when it passes the recruiter sees just "This check ran and found nothing".
+      Always show the underlying data so the recruiter can see what the candidate has done:
+      - **Timeline:** the candidate's dated roles and education in order (title, employer, start–end, length, gaps),
+        with any finding highlighted on it, from the parsed roles / `match_data` roles.
+      - **Skill history:** for each job skill, how long and how recently the candidate used it and in which roles
+        (the months-with-recency already computed in `match_data`), with any finding highlighted.
+      Masked data only where the page already shows masked data; no new AI call. Raised by the owner, 2026-12-23.
+      New behaviour: goes through build-feature.
+- [x] **Overlapping jobs must not trigger anything.** Done in specs/013 (2026-12-23). Today the timeline check (`app/screening/timeline.py:174`,
+      `find_issues`) flags two "full-time" roles that overlap by more than one month, and because `timeline` is a
+      factual check, one such finding **rejects the application automatically**. A role is treated as part-time only
+      if its line says contract, freelance, consultant, part-time and similar, so a contractor who lists two
+      concurrent engagements without those words is rejected. The owner's rule: overlapping roles are normal (contract
+      work, several engagements at once) and should not raise a finding at all, and certainly not reject. This applies to every job, system-wide, not as a
+      per-job setting. Seen on a Salesforce Developer candidate with 8 of 11 required skills matched who was rejected
+      only for two overlapping full-time roles. On
+      2026-12-23 the demo database had 21 overlap findings on 7 applications, and all 7 were rejected by screening.
+      Change: drop the overlap rule from the factual checks (decide whether it disappears entirely or only appears as
+      neutral information on the always-visible Timeline, see the candidate page item above); keep title regressions
+      and jumps as they are unless the owner says otherwise; re-score every job (not only the one where this was seen) so the affected
+      automatic rejections are withdrawn; update `app/screening/CLAUDE.md`, the screening tests and the screening eval set. Raised by the owner,
+      2026-12-23. Behaviour change: goes through build-feature.
+- [x] **Overlapping skills in a job's skill list are counted twice.** Done in specs/013 (2026-12-23). Seen on the new Salesforce Developer job (job 8,
+      made with Fill the form): the required list has the umbrella skill **salesforce**, whose library components
+      already include salesforce flow, apex, lightning web components, soql, administration and access management,
+      and also **salesforce apex** and **salesforce flow** as separate required skills. One Apex line in a resume
+      therefore earns credit twice (under "salesforce" and under "salesforce apex"), the 50 required-skill points are
+      split across overlapping items, and the list looks repetitive to a recruiter. Several other job-made composites
+      also repeat "salesforce administration" as a component. Fix at gate 1 (`skill_library.normalize_fields`, and
+      the autofill prompt in `app/job_autofill.py`): detect when one listed skill is a component, alias or near-duplicate
+      of another listed skill (apex vs salesforce apex), and either merge them or drop the umbrella, telling the
+      recruiter under "Skills as matched" what was merged and letting them undo it. Also decide whether a component
+      matched for an umbrella skill can count again for a separately listed skill.
+      **Owner's rule on what a component is:** components are the smallest units and are not broken down further.
+      Salesforce is a composite whose components are skills such as Salesforce Apex, Salesforce Flow and Lightning
+      Web Components. Salesforce Apex is itself a component: triggers, classes, batch Apex, SOQL and governor limits
+      are concepts inside it, not components of it. Today gate 1 turns every unknown skill into a new composite with
+      5-6 made-up "components" (see salesforce apex, salesforce flow, leankor, gantt charting above), so a skill that
+      should be a single unit gets decomposed into concepts and can be matched "through components" from them.
+      Change the library model and the gate-1 prompt so a skill is either a composite (made of component skills) or an
+      atomic component skill, never decomposed into concepts; concepts may still help Claude recognise the skill as
+      evidence, but are not scored as components. Revisit the existing job-made composites (`source=job`) on
+      `/recruiter/skills` against this rule.
+      **No skill-inside-skill chains.** Today a component can itself be a library skill with its own components, so the
+      tree can go skill → skill → skill (for example salesforce → salesforce flow → flow design …, and cloud → gcp →
+      bigquery). On 2026-12-23 the library had 122 skills and 16 components that are themselves composites. Rule:
+      exactly two levels, composite → indivisible component skills (Salesforce administration, Salesforce Flow and
+      Salesforce Apex are each one indivisible unit). Gate 1, the library edit and merge screens and the seed build
+      (`tools/build_skill_seed.py`) must enforce it, refuse cycles, and the existing nested entries need a one-time
+      clean-up the owner reviews. Raised by the owner, 2026-12-23.
+      Behaviour change: goes through build-feature.

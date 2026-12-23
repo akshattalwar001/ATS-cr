@@ -173,6 +173,61 @@ def rollout_rescore() -> int:
     return total
 
 
+FAIR_DONE, FAIR_JOB = "fairness_rescore", "fairness_rescore_job"
+
+
+def fairness_rescore() -> int:
+    """specs/013 FR-003, FR-004: once, re-score every application of every job (open and closed), so stored overlap
+    findings are replaced and unconfirmed rejections with no factual finding left are withdrawn by screening itself.
+
+    Resumable like the skill-matching rollout: a job is marked done only after its applications were re-scored.
+    Recruiter decisions are never changed (screening leaves them alone). Never raises."""
+    from sqlalchemy import select
+    from .models import Job
+    try:
+        with SessionLocal() as db:
+            if db.scalar(select(AuditLog.id).where(AuditLog.action == FAIR_DONE)):
+                return 0
+            done_jobs = {d for (d,) in db.execute(select(AuditLog.detail).where(AuditLog.action == FAIR_JOB))}
+            job_ids = [j for j in db.scalars(select(Job.id).order_by(Job.id)) if f"job={j}" not in done_jobs]
+    except Exception:
+        log.exception("fairness re-score could not start")
+        return 0
+    total = jobs_done = 0
+    for job_id in job_ids:
+        try:
+            with SessionLocal() as db:
+                job = db.get(Job, job_id)
+                if job is None:
+                    jobs_done += 1
+                    continue
+                todo = [a.id for a in job.applications]
+                if todo:
+                    normalize_job_skills(db, job)
+                db.commit()
+            for app_id in todo:
+                try:
+                    process_application(app_id)
+                    total += 1
+                except Exception:
+                    log.exception("fairness re-score of application %s failed", app_id)
+            with SessionLocal() as db:
+                db.add(AuditLog(actor="system", action=FAIR_JOB, detail=f"job={job_id}"))
+                db.commit()
+            jobs_done += 1
+        except Exception:
+            log.exception("fairness re-score of job %s failed; it is retried at the next start", job_id)
+    if jobs_done == len(job_ids):
+        try:
+            with SessionLocal() as db:
+                db.add(AuditLog(actor="system", action=FAIR_DONE,
+                                detail=f"{jobs_done} jobs, {total} applications re-scored"))
+                db.commit()
+        except Exception:
+            log.exception("could not record the fairness re-score as done")
+    return total
+
+
 def is_unfinished(app: Application) -> bool:
     """True when the candidate page should offer Resume processing."""
     return app.processing_state == "running" and not orchestration.is_active(app.id)

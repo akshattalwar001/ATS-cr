@@ -39,6 +39,7 @@ class Job(Base):
     verification_questions: Mapped[int] = mapped_column(Integer, default=2)
     # specs/012 FR-021a: thresholds were set for the old score weights; shown until the job is next saved.
     threshold_review_due: Mapped[bool] = mapped_column(Boolean, default=False)
+    whole_skills: Mapped[list] = mapped_column(JSON, default=list)  # families counted with all parts (specs/013)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     applications: Mapped[list["Application"]] = relationship(back_populates="job", cascade="all, delete-orphan")
 

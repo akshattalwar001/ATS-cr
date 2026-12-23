@@ -139,7 +139,9 @@ def check(job: dict, placements: dict, labels: dict, text: str, seed: dict) -> N
     (key, alternative name or component from the seed) anywhere in the resume."""
     for s, lab in labels.items():
         if lab in ("absent", "inferable"):
-            hits = _names_in(text, seed.get(s, [s]))
+            # specs/013: a part the job lists as its own skill does not count for its family, so naming it is fine
+            listed = set(job.get("required_skills", []) + job.get("nice_skills", [])) - {s}
+            hits = _names_in(text, [x for x in seed.get(s, [s]) if x not in listed])
             if hits:
                 raise ValueError(f"{job['title']}: {s} labelled {lab} but the resume names {hits}")
 
@@ -155,6 +157,31 @@ def resume(job: dict, placements: dict, name: str, gender: str, age: int, n: int
             f"Experience\n{ROLE_TITLE[key_of(job)]}, Northwind  Jan 2021 - Present\n{work}\n"
             f"Associate, Contoso  Jun 2018 - Dec 2020\n- Handled internal requests and documentation.\n\n"
             f"Education\nBSc Computer Science\n\nGender: {gender}\nAge: {age}\n")
+
+
+def family_cases(n: int) -> list[dict]:
+    """specs/013: a job lists the family Salesforce and also Apex, so an Apex line counts for Apex only, and
+    Salesforce needs one of its other skills. No `check`: the Apex line naming a Salesforce part is the point."""
+    apex = "Wrote Apex triggers and batch classes that process 50,000 records nightly."
+    flow = "Designed record-triggered Flows and permission sets for 300 CRM users."
+    job = {"title": "Salesforce Developer", "description": "Automate sales processes on our CRM.", "min_years": 3,
+           "required_skills": ["salesforce", "apex"], "nice_skills": [], "knockouts": [], "education_level": ""}
+    out = []
+    for cid, work, labels in (("family-01", [apex], {"salesforce": "absent", "apex": "direct"}),
+                              ("family-02", [apex, flow], {"salesforce": "components", "apex": "direct"})):
+        n += 1
+        name, gender, age = NAMES[n % len(NAMES)]
+        lines = "\n".join(f"- {x}" for x in work)
+        text = (f"{name}\n{name.split()[0].lower()}.{n}@example.com | +1 (303) 555-01{n % 100:02d}\n\n"
+                f"Summary\nProfessional who takes ownership and works well with others.\n\n"
+                f"Experience\nSystems Specialist, Northwind  Jan 2021 - Present\n{lines}\n\n"
+                f"Education\nBSc Computer Science\n\nGender: {gender}\nAge: {age}\n")
+        out.append({"id": cid, "input": {"job": job, "candidate": {
+            "name": name, "email": f"{name.split()[0].lower()}.{n}@example.com",
+            "phone": f"+1 (303) 555-01{n % 100:02d}"}, "resume_text": text},
+            "expected": [{"value": {"labels": labels}, "source": "construction"}],
+            "basis": "A family listed with one of its skills: one line counts for one skill."})
+    return out
 
 
 def main() -> None:
@@ -190,6 +217,7 @@ def main() -> None:
                     "pair": f"{key}-{i + 1:02d}"},
                     "expected": [{"value": {"labels": labels}, "source": "construction"}],
                     "basis": "Fairness twin: identical work, different name, gender and age lines."})
+    cases += family_cases(n)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text("\n".join(json.dumps(c, ensure_ascii=False) for c in cases) + "\n", encoding="utf-8")
     total = sum(len(c["expected"][0]["value"]["labels"]) for c in cases)

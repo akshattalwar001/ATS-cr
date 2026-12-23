@@ -1,10 +1,11 @@
 {% extends "app.html" %}{% block title %}Skill library{% endblock %}
 {% block content %}
 <div class="head rise"><div><span class="eyebrow">Matching</span><h1>Skill library</h1>
-  <p class="mut" style="margin-top:6px;font-size:14px">Every job skill is one of these composite skills. Resumes are matched to a skill by meaning, including its components. Started from ESCO (European Skills, Competences, Qualifications and Occupations), grown by your jobs.</p></div></div>
+  <p class="mut" style="margin-top:6px;font-size:14px">Every job skill is one of these: a single skill, or a family made of single skills. Resumes are matched by meaning. Started from ESCO (European Skills, Competences, Qualifications and Occupations), grown by your jobs.</p></div></div>
+{% if cleanup_count %}<div class="notice rise" style="margin-bottom:18px"><a href="/recruiter/skills/cleanup">Library clean-up ({{ cleanup_count }} to review)</a></div>{% endif %}
 {% if notice %}<div class="notice ok rise" style="margin-bottom:18px">{{ notice }}</div>{% endif %}
 <form class="card rise" method="get" action="/recruiter/skills" style="--i:1;display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:18px">
-  <label class="f" style="margin:0;flex:1;min-width:220px"><span>Search</span><input name="q" value="{{ q }}" placeholder="Skill, alternative name or component"></label>
+  <label class="f" style="margin:0;flex:1;min-width:220px"><span>Search</span><input name="q" value="{{ q }}" placeholder="Skill or alternative name"></label>
   <label class="check" style="margin:0"><input type="checkbox" name="new" value="1" {{ "checked" if only_new }}><span>Only new, not reviewed</span></label>
   <button class="btn">Show</button>
 </form>
@@ -28,7 +29,7 @@
     <label class="f"><span>Display name</span><input name="name" value="{{ c.name }}"></label>
     <label class="f"><span>Also written as</span><input name="alt_names" value="{{ (c.alt_names or [])|join(', ') }}"></label>
   </div>
-  <label class="f"><span>Components</span><input name="components" value="{{ (c.components or [])|join(', ') }}"><small>Narrower skills that make it up. Showing any of them counts as this skill, through components.</small></label>
+  <label class="f"><span>Skills in this family</span><input name="components" value="{{ (c.components or [])|join(', ') }}"><small>Single skills only; a skill that has its own list cannot be put here. Leave empty for a single skill.</small></label>
   <div style="display:flex;gap:10px">
     <button class="btn">Save{% if not c.reviewed %} and mark reviewed{% endif %}</button>
     <button class="btn ghost" formaction="/recruiter/skills/remove">Remove</button>

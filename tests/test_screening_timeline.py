@@ -19,25 +19,21 @@ def test_parses_month_and_year_ranges():
     assert [(r.start, r.end) for r in roles] == [((2020, 1), (2022, 3)), ((2022, 3), None), ((2015, None), (2017, None))]
 
 
-def test_full_time_overlap_over_one_month_is_flagged():
-    f = _timeline(["Senior Engineer, Acme  Jan 2020 - Present", "Lead Developer, Beta  Jun 2020 - Dec 2021"])
-    overlaps = [x for x in f if x.evidence["type"] == "overlap"]
-    assert len(overlaps) == 1 and overlaps[0].evidence["months"] == 19
-    assert "overlap by 19 months" in overlaps[0].summary and overlaps[0].kind == "timeline"
-
-
-def test_adjacent_roles_and_one_month_overlap_are_not_flagged():
+def test_overlapping_full_time_roles_are_never_flagged():
+    assert _timeline(["Senior Engineer, Acme  Jan 2020 - Present", "Lead Developer, Beta  Jun 2020 - Dec 2021"]) == []
     assert _timeline(["Engineer, Acme  Jan 2020 - Mar 2021", "Engineer, Beta  Mar 2021 - Present"]) == []
 
 
-def test_contract_part_time_and_intern_overlaps_are_not_flagged():
-    for marker in ("Contract", "Part-time", "Freelance", "Consultant", "Intern"):
-        f = _timeline(["Software Engineer, Acme  Jan 2020 - Present", f"{marker} Developer, Beta  Jun 2020 - Dec 2021"])
-        assert not [x for x in f if x.evidence["type"] == "overlap"], marker
-
-
-def test_year_only_overlaps_are_not_flagged():
-    assert _timeline(["Engineer, Acme  2019 - 2021", "Engineer, Beta  2020 - 2022"]) == []
+def test_no_title_drop_or_jump_between_roles_held_at_the_same_time():
+    # specs/013: a junior-titled engagement beside a senior one is not a drop, and the reverse is not a jump
+    assert _timeline(["Director of Engineering, Acme  Jan 2015 - Present",
+                      "Software Engineer, Beta  Jan 2019 - Present"]) == []
+    assert _timeline(["Software Engineer, Acme  Jan 2019 - Present",
+                      "Director of Engineering, Beta  Jun 2019 - Present"]) == []
+    # two roles started together after an earlier senior one: the senior one of the pair keeps it from being a drop
+    assert _timeline(["Director of Engineering, Acme  Jan 2012 - Dec 2018",
+                      "Director of Engineering, Beta  Jan 2019 - Present",
+                      "Software Engineer, Gamma  Feb 2019 - Present"]) == []
 
 
 def test_education_and_projects_are_not_jobs():

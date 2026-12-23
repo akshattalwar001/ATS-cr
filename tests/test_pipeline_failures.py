@@ -18,8 +18,8 @@ from app.models import Application, AuditLog, Candidate, Job  # noqa: E402
 from app.screening import checks_summary  # noqa: E402
 
 Base.metadata.create_all(engine)
-OVERLAP_RESUME = "\n".join(["Summary", "steady engineer " * 20, "Experience",
-                            "Senior Engineer, Acme  Jan 2020 - Present", "Lead Developer, Beta  Jun 2020 - Dec 2021",
+DROP_RESUME = "\n".join(["Summary", "steady engineer " * 20, "Experience",
+                            "Director of Engineering, Acme  Jan 2015 - Dec 2018", "Software Engineer, Beta  Jan 2019 - Present",
                             "- Built python services and data tooling for internal teams " * 2,
                             "Skills", "python, sql"])
 
@@ -43,7 +43,7 @@ def test_crash_marks_unfinished_stages_failed(monkeypatch):
     def boom(*a, **k):
         raise RuntimeError("scoring blew up")
     monkeypatch.setattr(processing, "score_from_matches", boom)   # the scoring step lives in the graph (specs/011, 012)
-    aid = _new_app(OVERLAP_RESUME)
+    aid = _new_app(DROP_RESUME)
     with pytest.raises(RuntimeError):
         pipeline.process_application(aid)
     with SessionLocal() as db:
@@ -57,7 +57,7 @@ def test_store_failure_never_shows_passed(monkeypatch):
     def fail_store(*a, **k):
         raise RuntimeError("database write failed")
     monkeypatch.setattr(processing, "store_and_decide", fail_store)
-    aid = _new_app(OVERLAP_RESUME)
+    aid = _new_app(DROP_RESUME)
     pipeline.process_application(aid)
     with SessionLocal() as db:
         a = db.get(Application, aid)
