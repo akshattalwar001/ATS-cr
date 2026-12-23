@@ -1,6 +1,6 @@
 ---
 name: "build-feature"
-description: "Mandatory entry point for building any new feature, capability, page, workflow, integration or behaviour change in this ATS project. Drives the request through the complete GitHub Spec Kit spec-driven development cycle in order (constitution check, specify, clarify, plan, tasks, analyze, implement, test, converge, docs) by invoking each speckit-* skill, with gates between phases, and can resume a feature already part-way through. Use whenever the user says they want to build, add, create, implement, introduce, support or change a feature or behaviour (\"I want to build X\", \"add X\", \"let's make the system do X\", \"go ahead with spec 00N\", \"continue the feature\"), even if they do not mention specs. Not for typo fixes, pure refactors with no behaviour change, dependency bumps, questions, or a bug fix that restores already-specified behaviour."
+description: "Mandatory entry point for building any new feature, capability, page, workflow, integration or behaviour change in this ATS project. Drives the request through the complete GitHub Spec Kit spec-driven development cycle in order (refine the request for approval, constitution check, specify, clarify, plan, tasks, analyze, implement, test, converge, docs) by invoking each speckit-* skill, with gates between phases, and can resume a feature already part-way through. Use whenever the user says they want to build, add, create, implement, introduce, support or change a feature or behaviour (\"I want to build X\", \"add X\", \"let's make the system do X\", \"go ahead with spec 00N\", \"continue the feature\"), even if they do not mention specs. Not for typo fixes, pure refactors with no behaviour change, dependency bumps, questions, or a bug fix that restores already-specified behaviour."
 argument-hint: "Feature description, or a spec folder such as specs/005-llm-evaluation-suite to resume"
 user-invocable: true
 disable-model-invocation: false
@@ -65,6 +65,18 @@ Read `.specify/feature.json` and list `specs/`. Then decide which case applies:
 Before any phase starts, show the user the phase list with the current position. Keep the task list
 tool in step with it.
 
+## 1b. Refine the request (new features and changes only)
+
+For a **new feature** or a **change to an existing feature**, invoke the `refine-feature-request`
+skill with the user's request before Phase A. It turns the request into a structured brief and waits
+for the user to approve it. Do not start Phase A or Specify until the brief is approved. From then
+on, the **approved brief** is the feature description: pass it to `speckit-specify` in Phase 2.
+
+Skip this step when:
+- **resuming** a spec already in progress (the spec already holds the approved description), or
+- the arguments say refinement is already done (`refine-feature-request` invoked this skill with an
+  approved brief).
+
 ## 2. Phase sequence
 
 Run the phases in this order. After each phase, confirm its "Done When" items were met before moving
@@ -92,8 +104,8 @@ The user reviews every generated document before the cycle moves on. After each 
 - Only invoke `speckit-constitution` when an amendment is agreed, or when no constitution exists.
 
 ### Phase 2: Specify, using `speckit-specify`
-- Pass the user's feature description, in their words, plus any decisions already made in the
-  conversation.
+- Pass the approved feature brief from step 1b (or, when it was skipped, the user's description in
+  their words), plus any decisions already made in the conversation.
 - Output: `specs/<NNN>-<name>/spec.md` and `checklists/requirements.md`, with
   `.specify/feature.json` updated.
 - Then run the **review gate** for `spec.md`.
@@ -165,8 +177,8 @@ The user reviews every generated document before the cycle moves on. After each 
   them and run one cycle each.
 - **Keep decisions in the artifacts, not only in chat.** If the user decides something mid-way, write
   it into the spec or plan before acting on it.
-- **The user stops the workflow only at gates.** These are the review gates (spec, plan, checklist,
-  tasks), clarify answers, constitution conflicts, CRITICAL or HIGH analyze findings, failing tests
+- **The user stops the workflow only at gates.** These are the feature brief approval, the review
+  gates (spec, plan, checklist, tasks), clarify answers, constitution conflicts, CRITICAL or HIGH analyze findings, failing tests
   that need a decision, and the end. Between gates,
   keep going without asking "shall I continue?".
 - **Git:**
