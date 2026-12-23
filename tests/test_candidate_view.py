@@ -156,7 +156,7 @@ def test_skill_findings_go_on_their_skill_or_above_the_list():
 # ---- filters
 
 def test_parse_drops_bad_values():
-    q = QueryParams("sort=sideways&min_score=80&max_score=20&min_years=abc&max_years=nan&skill=python&skill=cobol"
+    q = QueryParams("sort=sideways&min_score=80&max_score=20&min_years=2&max_years=5&skill=python&skill=cobol"
                     "&match=most")
     assert parse_filters(q, job()) == Filters(skills=["python"])
 
@@ -188,10 +188,18 @@ def test_skills_any_and_all():
     assert _ids(Filters(skills=["python", "sql"], match="all")) == ([1], 1)
 
 
-def test_years_range_hides_and_counts_unknown():
-    assert _ids(Filters(min_years=2, max_years=5)) == ([2], 2)
+def test_experience_orders_hide_nobody_and_put_unknown_last():
+    assert _ids(Filters(sort="most_exp")) == ([1, 2, 3, 4], 0)
+    assert _ids(Filters(sort="least_exp")) == ([2, 1, 3, 4], 0)     # 3 and 4: years unknown
+
+
+def test_equal_experience_is_ordered_by_higher_score():
+    apps = [app(1, 40, md([], months=24)), app(2, 80, md([], months=24))]
+    f = {a.id: facts(a) for a in apps}
+    for sort in ("most_exp", "least_exp"):
+        assert [a.id for a in apply_filters(apps, Filters(sort=sort), f)[0]] == [2, 1]
 
 
 def test_query_round_trips():
-    f = Filters(sort="asc", min_score=10, skills=["python", "sql"], match="all", max_years=5.5)
+    f = Filters(sort="most_exp", min_score=10, skills=["python", "sql"], match="all")
     assert parse_filters(QueryParams(f.query("hold")), job()) == f

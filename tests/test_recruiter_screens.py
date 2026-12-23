@@ -134,11 +134,21 @@ def test_sort_and_filters_combine_with_the_status_tabs(recruiter):
     assert _list(recruiter, job_id, "min_score=40&max_score=90")[1] == ["High", "Mid"]
     assert _list(recruiter, job_id, "skill=python&skill=kubernetes")[1] == ["High", "Mid"]
     assert _list(recruiter, job_id, "skill=python&skill=kubernetes&match=all")[1] == ["High"]
-    page, names = _list(recruiter, job_id, "view=review&skill=python&max_years=5")
+    page, names = _list(recruiter, job_id, "view=review&skill=python&max_score=70")
     assert names == ["Mid"] and "has python (inferred)" in page and "1 of 2 required skills" in page
     assert "Showing 1 of 2. 1 hidden" in page
-    assert 'href="?view=all&amp;max_years=5&amp;skill=python"' in page and 'href="?view=review">Clear filters' in page
+    assert 'href="?view=all&amp;max_score=70&amp;skill=python"' in page and 'href="?view=review">Clear filters' in page
     assert "All <i>1</i>" in page and "Needs review <i>1</i>" in page
+    assert "Skills (1 picked)" in page and '<details class="skill-dd">' in page
+
+
+def test_experience_order_and_no_year_filter(recruiter):
+    job_id, _ = _three("Experience")
+    assert _list(recruiter, job_id, "sort=most_exp")[1] == ["High", "Mid", "Low"]
+    page, names = _list(recruiter, job_id, "sort=least_exp&min_years=5")
+    assert names == ["Mid", "High", "Low"]                      # unknown last; the old parameter is ignored
+    assert 'name="min_years"' not in page and "Most experience" in page and "Least experience" in page
+    assert 'href="?view=review&amp;sort=least_exp"' in page
 
 
 def test_bad_parameters_are_ignored_and_filtering_changes_nothing(recruiter):

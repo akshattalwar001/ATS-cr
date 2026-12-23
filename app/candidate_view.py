@@ -11,7 +11,6 @@ from .scoring import _credit
 from .screening import timeline as tl
 
 GAP_MONTHS = 3
-MAX_YEARS = 60
 # A date line such as "Duration: Oct 2021 - Present" leaves only the label: not a job title.
 LABEL_TITLES = {"", "role", "duration", "period", "dates", "date", "tenure", "from"}
 
@@ -52,6 +51,9 @@ def facts(app) -> dict:
     return out
 
 
+SORTS = ("desc", "asc", "most_exp", "least_exp")
+
+
 @dataclass
 class Filters:
     sort: str = "desc"
@@ -59,20 +61,17 @@ class Filters:
     max_score: float | None = None
     skills: list[str] = field(default_factory=list)
     match: str = "any"
-    min_years: float | None = None
-    max_years: float | None = None
 
     @property
     def active(self) -> bool:
-        return bool(self.skills) or any(v is not None for v in (self.min_score, self.max_score,
-                                                               self.min_years, self.max_years))
+        return bool(self.skills) or self.min_score is not None or self.max_score is not None
 
     def query(self, view: str) -> str:
         """The page address for these filters on a status tab."""
         q = [("view", view)]
         if self.sort != "desc":
             q.append(("sort", self.sort))
-        q += [(n, f"{v:g}") for n in ("min_score", "max_score", "min_years", "max_years")
+        q += [(n, f"{v:g}") for n in ("min_score", "max_score")
               if (v := getattr(self, n)) is not None]
         q += [("skill", s) for s in self.skills]
         if self.skills and self.match != "any":
@@ -101,12 +100,11 @@ def parse_filters(params, job) -> Filters:
     """Query parameters to filters. A bad value is dropped, never an error (contracts/ui.md)."""
     allowed = set(job_skill_keys(job))
     min_score, max_score = _range(params, "min_score", "max_score", 100)
-    min_years, max_years = _range(params, "min_years", "max_years", MAX_YEARS)
-    return Filters(sort="asc" if params.get("sort") == "asc" else "desc",
+    sort = params.get("sort")
+    return Filters(sort=sort if sort in SORTS else "desc",
                    min_score=min_score, max_score=max_score,
                    skills=list(dict.fromkeys(s for s in params.getlist("skill") if s in allowed)),
-                   match="all" if params.get("match") == "all" else "any",
-                   min_years=min_years, max_years=max_years)
+                   match="all" if params.get("match") == "all" else "any")
 
 
 def _inside(value, lo, hi) -> bool:
@@ -116,25 +114,31 @@ def _inside(value, lo, hi) -> bool:
 def apply_filters(apps: list, filters: Filters, facts_by_id: dict) -> tuple[list, int]:
     """(kept applications, sorted; how many were hidden because a filter needs a figure they do not have)."""
     by_score = filters.min_score is not None or filters.max_score is not None
-    by_years = filters.min_years is not None or filters.max_years is not None
     kept, hidden = [], 0
     for a in apps:
         f = facts_by_id[a.id]
-        if (by_score and a.score is None) or (filters.skills and not f["has_skill_data"]) \
-                or (by_years and f["years"] is None):
+        if (by_score and a.score is None) or (filters.skills and not f["has_skill_data"]):
             hidden += 1
             continue
         if by_score and not _inside(a.score, filters.min_score, filters.max_score):
-            continue
-        if by_years and not _inside(f["years"], filters.min_years, filters.max_years):
             continue
         if filters.skills:
             have = [s in f["matched"] for s in filters.skills]
             if not (all(have) if filters.match == "all" else any(have)):
                 continue
         kept.append(a)
-    sign = 1 if filters.sort == "asc" else -1
-    kept.sort(key=lambda a: (a.score is None, sign * (a.score or 0)))     # unscored last either way
+    if filters.sort in ("most_exp", "least_exp"):
+        direction = 1 if filters.sort == "least_exp" else -1
+
+        def key(a):                                   # unknown years last; equal years: higher score first
+            years = facts_by_id[a.id]["years"]
+            return (years is None, direction * (years or 0), a.score is None, -(a.score or 0))
+    else:
+        direction = 1 if filters.sort == "asc" else -1
+
+        def key(a):                                   # unscored last either way
+            return (a.score is None, direction * (a.score or 0))
+    kept.sort(key=key)
     return kept, hidden
 
 

@@ -5,11 +5,10 @@ Existing `view` and `upload_error`, plus (all optional, all combine):
 
 | Parameter | Values |
 |---|---|
-| `sort` | `desc` (default), `asc` |
+| `sort` | `desc` (default, highest score), `asc`, `most_exp`, `least_exp` |
 | `min_score`, `max_score` | 0-100 |
 | `skill` | repeatable; a skill key listed by the job (required or nice-to-have) |
 | `match` | `any` (default), `all` |
-| `min_years`, `max_years` | 0-60 |
 
 The filter form submits by GET and keeps `view`. Tab links keep the filters. "Clear filters" keeps only `view`.
 Always 200 for an existing job, whatever the parameter values.

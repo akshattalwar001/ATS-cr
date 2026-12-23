@@ -400,6 +400,14 @@ pre.txt{white-space:pre-wrap;margin:0;font:13px/1.7 var(--mono);color:#c9c6c0}
 .filters select{width:auto}
 .filters input,.filters select{padding:8px 11px}
 .flt-act{display:flex;gap:14px;align-items:center;font-size:13.5px}
+.flt-skills{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start}
+.skill-dd{min-width:240px;max-width:360px;border:1px solid var(--line2);border-radius:10px}
+.skill-dd>summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;gap:14px;padding:8px 11px;font-size:14px}
+.skill-dd>summary::-webkit-details-marker{display:none}
+.skill-dd>summary::after{content:"";width:7px;height:7px;align-self:center;border:solid var(--mut);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.skill-dd[open]>summary::after{transform:rotate(225deg)}
+.filters .skill-dd fieldset{display:block;max-height:260px;overflow-y:auto;padding:4px 6px 8px;border-top:1px solid var(--line2)}
+.skill-dd .pick{display:flex;border:0;border-radius:6px;padding:6px}
 .pick{display:inline-flex;gap:7px;align-items:center;border:1px solid var(--line2);border-radius:99px;padding:4px 11px;font-size:13px;cursor:pointer}
 .pick input{accent-color:var(--acc);margin:0}
 .filters .hint{margin:0}

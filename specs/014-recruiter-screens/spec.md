@@ -13,6 +13,7 @@
 ### Session 2026-12-23
 
 - Q: What should each row of a job's candidate list show? → A: As today, plus relevant years and required skills matched (for example 8 of 11); picked skills are named on the row, inferred ones marked.
+- Q: After trying the filter panel, what should change? → A: Skills go in one dropdown with tick boxes; the minimum and maximum experience boxes are removed and the list can instead be ordered by most or least experience.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -37,7 +38,7 @@ A recruiter or HR person opens a candidate and sees the key facts first, in plai
 
 ### User Story 2 - Narrow a long candidate list (Priority: P2)
 
-On a job's candidate list, the recruiter sorts by score, sets a score range, picks skills and sets an experience range, together with the status tabs.
+On a job's candidate list, the recruiter sorts by score or experience, sets a score range and picks skills from a dropdown, together with the status tabs.
 
 **Why this priority**: With tens of applicants per job, finding the right few means scrolling and opening each one.
 
@@ -48,7 +49,7 @@ On a job's candidate list, the recruiter sorts by score, sets a score range, pic
 1. **Given** a job's candidate list, **When** the recruiter chooses "lowest first", **Then** the list is ordered by score ascending.
 2. **Given** a score range, **When** applied, **Then** only candidates whose score is inside it, ends included, are listed.
 3. **Given** two picked skills, **When** "any" is chosen, **Then** candidates matched on either are listed; **When** "all" is chosen, only those matched on both.
-4. **Given** a minimum and/or maximum number of years, **When** applied, **Then** only candidates whose relevant experience is inside the range are listed.
+4. **Given** "Most experience" or "Least experience" is chosen, **When** applied, **Then** candidates are listed in that order of relevant years, with those of unknown experience last.
 5. **Given** active filters, **When** the recruiter switches status tab, **Then** the filters stay and the tab counts reflect them.
 6. **Given** active filters, **When** the page address is opened again, **Then** the same view appears; **When** "Clear filters" is chosen, the full list returns on the same tab.
 7. **Given** candidates with no data for an active filter, **When** it is applied, **Then** they are hidden and the page says how many.
@@ -78,6 +79,7 @@ After clicking "Fill the form", the recruiter sees at once that the app is worki
 - A finding that cannot be tied to a listed role or skill: still shown on its tab.
 - Candidate scored before skill matching by meaning, or matched by keywords only: the tabs show what is available and say how it was obtained.
 - Candidate still being processed: no filter data; the tabs say processing has not finished.
+- Equal experience: the higher score comes first. An old address that still has a minimum or maximum number of years loads with those values ignored.
 - Minimum above maximum, non-numeric or out-of-range filter values, or a skill the job no longer lists: the bad value is ignored and the page still loads.
 - A job with no listed skills: the skill filter is not offered.
 
@@ -100,9 +102,9 @@ After clicking "Fill the form", the recruiter sees at once that the app is worki
 
 **Candidate list**
 
-- **FR-011**: Recruiters MUST be able to sort by score in either direction (default: highest first) and set a minimum and/or maximum score.
-- **FR-012**: Recruiters MUST be able to pick one or more of the job's required and nice-to-have skills and choose "any" (default) or "all". Direct, through-components, keyword and inferred matches all count.
-- **FR-013**: Recruiters MUST be able to set a minimum and/or maximum number of years of relevant experience.
+- **FR-011**: Recruiters MUST be able to order the list from one "Sort by" choice: highest score (default), lowest score, most experience or least experience; and set a minimum and/or maximum score.
+- **FR-012**: Recruiters MUST be able to open one skills dropdown, which shows how many are picked, and pick one or more of the job's required and nice-to-have skills and choose "any" (default) or "all". Direct, through-components, keyword and inferred matches all count.
+- **FR-013**: Ordering by experience uses relevant years. It MUST NOT hide anyone: candidates with unknown experience are listed last.
 - **FR-014**: Filters MUST combine with each other and with the status tabs, be held in the page address, and be removable with "Clear filters".
 - **FR-015**: With filters active, the status tab counts MUST reflect them, and the page MUST say how many candidates are shown out of the total and how many were hidden for lack of data.
 - **FR-016**: "Past applicants who fit" is not affected by the filters.
@@ -125,7 +127,7 @@ After clicking "Fill the form", the recruiter sees at once that the app is worki
 
 - **SC-001**: A recruiter can tell, without scrolling on a laptop screen, a candidate's score, suggestion, decision, missing required skills and whether anything needs attention.
 - **SC-002**: 100% of candidates with dated roles show them on the Timeline, with or without findings.
-- **SC-003**: A recruiter can reduce a list to candidates with two chosen skills and a minimum experience in under 30 seconds, without opening any candidate.
+- **SC-003**: A recruiter can reduce a list to candidates with two chosen skills and the most experienced first in under 30 seconds, without opening any candidate.
 - **SC-004**: A filtered view reopened from its address lists the same candidates in the same order.
 - **SC-005**: Visible feedback appears within half a second of clicking "Fill the form", and one click sends exactly one request.
 - **SC-006**: Every action that works on these screens today still works.
@@ -136,7 +138,7 @@ After clicking "Fill the form", the recruiter sees at once that the app is worki
 - A gap longer than 3 months is worth showing; shorter ones are normal notice periods.
 - "Relevant experience" means the same figure the score uses; for older applications it is the years read from the resume, and the page says so.
 - Other candidate tabs (Resume, Interview, the other checks) keep their content and take only the shared visual changes.
-- The owner accepted (2026-12-23) that a maximum-experience filter can act as a stand-in for age; both minimum and maximum are offered.
+- Ordering by experience replaces the minimum and maximum experience filter (owner, 2026-12-23), so no one is excluded by years of experience.
 - Desktop and laptop use comes first; the screens must remain usable on a narrow window.
 - Builds on specs/012 (skill matching) and specs/013 (overlaps are never findings).
 - Out of scope: parallel resume processing, the careers site, and interview pages.

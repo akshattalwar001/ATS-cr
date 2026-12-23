@@ -114,3 +114,11 @@ tests/
 ## Complexity Tracking
 
 No constitution violations.
+
+## Filter change (2026-12-23)
+
+- The skill tick boxes sit in a native expandable dropdown (no scripting) whose label shows how many are picked;
+  the any/all choice sits beside it.
+- One "Sort by" list replaces "Sort by score": highest score, lowest score, most experience, least experience.
+- The minimum and maximum years fields and their parsing are removed. Experience order uses the same years figure
+  the row shows.

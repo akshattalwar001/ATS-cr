@@ -65,3 +65,11 @@ T009 and T010; US3 alongside US2.
 ## Implementation strategy
 
 US1 first (the biggest gain for recruiters) and check it, then US2, then US3.
+
+## Phase 7: Filter change (2026-12-23)
+
+- [X] T027 [US2] Update `tests/test_candidate_view.py` and `tests/test_recruiter_screens.py`: experience orders (unknown last, ties by score), old year parameters ignored, skills dropdown with picked count
+- [X] T028 [US2] In `app/candidate_view.py` replace the year range with the `most_exp` and `least_exp` orders
+- [X] T029 [US2] In `app/templates/candidates.html` add the single "Sort by" list and the skills dropdown, and remove the year fields
+- [X] T030 [US2] Style the dropdown in `app/static/style.css` and bump the version in `app/templates/_head.html`
+- [X] T031 Run `pytest`, check the list in the running app, update `CLAUDE.md` and mark spec 014 Implemented

@@ -1,4 +1,13 @@
+import os
+import tempfile
+
 import pytest
+
+# Before any test module imports the app: the database and uploads are always throwaway. Without this, a test file
+# that imports the app without setting its own would open the developer's real ats.db.
+_tmp = tempfile.mkdtemp()
+os.environ["DATABASE_URL"] = f"sqlite:///{_tmp}/t.db"
+os.environ["UPLOAD_DIR"] = f"{_tmp}/up"
 
 
 @pytest.fixture(autouse=True)
