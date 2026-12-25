@@ -1,0 +1,3 @@
+# Tests only. Never installed on the live system.
+-r requirements.in
+pytest==9.2.0

@@ -26,8 +26,10 @@ Resumes are matched to the job's skills by meaning (Claude, every match proven b
 # Setup
 python -m venv .venv
 .venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+pip install -r requirements-dev.txt  # Python 3.12; the live system uses requirements.txt (no test tools)
 copy .env.example .env               # then fill in keys
+python -m app.db_update              # create or update the database (backs up SQLite first)
+python -m app.db_update trial        # try the update on a temporary copy; `check` only reports
 
 # Run (http://127.0.0.1:8000, recruiter area at /recruiter)
 uvicorn app.main:app --reload
@@ -123,4 +125,6 @@ Every new feature or behaviour change goes through one OpenSpec change by invoki
 - Keep live network calls (Graph, LLMs, speech server) behind thin modules so tests can stub them; new tests must run offline. Only `app/claude_client.py` imports `anthropic`; LangGraph is imported only in `app/orchestration/` and `app/interview/graph.py`.
 - Only `app/tracing.py` imports OpenTelemetry; other code calls its functions.
 - Record user-visible actions with `audit()`.
+- The app never changes the database structure: a model change needs a numbered step in `app/migrations/versions/` (a released step is never edited). The app refuses to start on an out-of-date database.
+- Package versions are fixed: edit `requirements.in` or `requirements-dev.in`, then regenerate the lists (README, "Changing packages").
 - Pages are server-rendered Jinja2 using the shared stylesheet; there is no client-side framework.

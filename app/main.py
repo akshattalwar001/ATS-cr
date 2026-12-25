@@ -19,8 +19,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import ai_calls, brand, phoenix_ui, tracing
-from .db import Base, engine, get_db
+from . import ai_calls, brand, phoenix_ui, schema, tracing
+from .db import get_db
 from .models import Recruiter, Job, Candidate, Application, AuditLog, ProcessingRun, ScreeningFinding, CompositeSkill
 from .session_key import session_key
 from .web import BASE, NeedLogin, audit, current_user, templates
@@ -114,82 +114,7 @@ def brand_favicon_recruiter():
     return Response(brand.favicon(True), media_type="image/svg+xml", headers=SVG_HEADERS)
 
 
-Base.metadata.create_all(engine)
-
-
-def _ensure_schema():
-    """Add columns introduced after a DB was first created. No-op on fresh DBs."""
-    from sqlalchemy import text
-    for ddl in ["ALTER TABLE recruiters ADD COLUMN session_version INTEGER DEFAULT 0",
-                "ALTER TABLE jobs ADD COLUMN auto_shortlist BOOLEAN DEFAULT 0",
-                "ALTER TABLE jobs ADD COLUMN auto_reject BOOLEAN DEFAULT FALSE",
-                "ALTER TABLE jobs ADD COLUMN whole_skills JSON",
-                "ALTER TABLE applications ADD COLUMN shortlist_state VARCHAR(12) DEFAULT ''",
-                "ALTER TABLE applications ADD COLUMN auto_shortlisted_at TIMESTAMP",
-                "ALTER TABLE applications ADD COLUMN shortlist_reviewed_by VARCHAR(255) DEFAULT ''",
-                "ALTER TABLE applications ADD COLUMN shortlist_reviewed_at TIMESTAMP",
-                "ALTER TABLE applications ADD COLUMN shortlist_locked BOOLEAN DEFAULT 0",
-                "ALTER TABLE applications ADD COLUMN ai_review TEXT DEFAULT ''",
-                "ALTER TABLE jobs ADD COLUMN interview_difficulty VARCHAR(10) DEFAULT 'medium'",
-                "ALTER TABLE applications ADD COLUMN source_message_id VARCHAR(255) DEFAULT ''",
-                "ALTER TABLE applications ADD COLUMN job_match VARCHAR(8) DEFAULT ''",
-                "ALTER TABLE applications ADD COLUMN match_subject VARCHAR(255) DEFAULT ''",
-                "ALTER TABLE interview_sessions ADD COLUMN candidate_context JSON",
-                "ALTER TABLE interview_sessions ADD COLUMN personalised BOOLEAN DEFAULT 0",
-                "ALTER TABLE interview_turns ADD COLUMN competency VARCHAR(200) DEFAULT ''",
-                "ALTER TABLE interview_sessions ADD COLUMN job_id INTEGER REFERENCES jobs(id)",
-                "ALTER TABLE interview_sessions ADD COLUMN consent_notice TEXT DEFAULT ''",
-                "ALTER TABLE interview_sessions ADD COLUMN consented_at TIMESTAMP",
-                "ALTER TABLE interview_sessions ADD COLUMN invited_at TIMESTAMP",
-                "ALTER TABLE interview_sessions ADD COLUMN invited_to VARCHAR(255) DEFAULT ''",
-                "ALTER TABLE applications ADD COLUMN decision_source VARCHAR(20) DEFAULT ''",
-                "ALTER TABLE applications ADD COLUMN rejection_state VARCHAR(30) DEFAULT ''",
-                "ALTER TABLE applications ADD COLUMN auto_rejected_at TIMESTAMP",
-                "ALTER TABLE applications ADD COLUMN rejection_reviewed_by VARCHAR(255) DEFAULT ''",
-                "ALTER TABLE applications ADD COLUMN rejection_reviewed_at TIMESTAMP",
-                "ALTER TABLE applications ADD COLUMN screening_locked BOOLEAN DEFAULT 0",
-                "ALTER TABLE applications ADD COLUMN notice_sent_at TIMESTAMP",
-                "ALTER TABLE applications ADD COLUMN notice_mode VARCHAR(10) DEFAULT ''",
-                "ALTER TABLE applications ADD COLUMN screened_at TIMESTAMP",
-                "ALTER TABLE applications ADD COLUMN screening_status VARCHAR(20) DEFAULT ''",
-                "ALTER TABLE applications ADD COLUMN doc_meta JSON",
-                "ALTER TABLE applications ADD COLUMN shingles JSON",
-                "ALTER TABLE applications ADD COLUMN person_key VARCHAR(255) DEFAULT ''",
-                "ALTER TABLE interview_sessions ADD COLUMN invite_mode VARCHAR(10) DEFAULT ''",
-                "ALTER TABLE applications ADD COLUMN screening_checks JSON",
-                "ALTER TABLE applications ADD COLUMN pipeline JSON",
-                "ALTER TABLE applications ADD COLUMN processing_run_id INTEGER",
-                "ALTER TABLE jobs ADD COLUMN proctoring_level VARCHAR(10) DEFAULT 'standard'",
-                "ALTER TABLE jobs ADD COLUMN verification_questions INTEGER DEFAULT 2",
-                "ALTER TABLE interview_sessions ADD COLUMN proctoring_level VARCHAR(10) DEFAULT ''",
-                "ALTER TABLE interview_sessions ADD COLUMN verification_planned INTEGER DEFAULT 0",
-                "ALTER TABLE interview_sessions ADD COLUMN verification_note VARCHAR(200) DEFAULT ''",
-                "ALTER TABLE interview_sessions ADD COLUMN proctoring_consent_text TEXT DEFAULT ''",
-                "ALTER TABLE interview_sessions ADD COLUMN proctoring_consented_at TIMESTAMP",
-                "ALTER TABLE interview_sessions ADD COLUMN proctoring_waived_by VARCHAR(255) DEFAULT ''",
-                "ALTER TABLE interview_sessions ADD COLUMN proctoring_waiver_reason VARCHAR(300) DEFAULT ''",
-                "ALTER TABLE interview_sessions ADD COLUMN integrity_rating VARCHAR(20) DEFAULT ''",
-                "ALTER TABLE interview_sessions ADD COLUMN integrity_score INTEGER DEFAULT 0",
-                "ALTER TABLE interview_turns ADD COLUMN kind VARCHAR(15) DEFAULT 'skill'",
-                "ALTER TABLE interview_turns ADD COLUMN claim TEXT DEFAULT ''",
-                "ALTER TABLE interview_turns ADD COLUMN verification JSON",
-                "ALTER TABLE applications ADD COLUMN trace_id VARCHAR(32) DEFAULT ''",
-                "ALTER TABLE applications ADD COLUMN trace_span_id VARCHAR(16) DEFAULT ''",
-                "ALTER TABLE applications ADD COLUMN uploaded_by VARCHAR(255) DEFAULT ''",
-                "ALTER TABLE applications ADD COLUMN processing_state VARCHAR(16) DEFAULT ''",
-                "ALTER TABLE applications ADD COLUMN match_data JSON",
-                "ALTER TABLE candidates ADD COLUMN consider_other_roles BOOLEAN DEFAULT 0",
-                "ALTER TABLE candidates ADD COLUMN consider_other_roles_at TIMESTAMP",
-                "ALTER TABLE jobs ADD COLUMN threshold_review_due BOOLEAN DEFAULT 0",
-                "ALTER TABLE candidates ADD COLUMN consent_basis VARCHAR(20) DEFAULT ''"]:
-        try:
-            with engine.begin() as conn:
-                conn.execute(text(ddl))
-        except Exception:
-            pass  # column already exists
-
-
-_ensure_schema()
+schema.require_current()      # before anything below reads or writes the database
 ai_calls.prune(180)  # telemetry for /recruiter/quality; never raises
 tracing.setup()  # OpenTelemetry traces when ATS_TRACING_ENDPOINT is set (specs/006); never raises
 

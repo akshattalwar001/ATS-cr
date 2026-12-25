@@ -38,6 +38,8 @@ def _stub_claude():
 
 def snapshot() -> dict:
     _stub_claude()
+    from app.db_update import run_steps
+    run_steps(os.environ["DATABASE_URL"])      # seeding needs an up-to-date database
     # The recorded results include automatic shortlists, so this run opens the fairness lock and switches it on.
     from sqlalchemy import event
     from app import fairness_gate, shortlisting

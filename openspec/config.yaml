@@ -1,8 +1,10 @@
 schema: spec-driven
 skillsScope: project
 
-# ATS-cr project rules (the constitution), version 3.5.0.
+# ATS-cr project rules (the constitution), version 4.0.0.
 # Ratified 2026-12-15. Moved here from .specify/memory/constitution.md on 2026-12-25.
+# 4.0.0: database changes are numbered update steps; the startup column changes are gone (change
+# update-database-safely).
 # 3.5.0: Principle II: automatic shortlisting also needs a current fairness pass, no AI second score and
 # skills matched by the AI (change lock-automatic-shortlisting).
 # 3.4.0: Principles II and III now state the limits spec 016 added to automatic rejection.
@@ -156,8 +158,11 @@ context: |
 
   - Tests MUST run offline with `pytest`: LLMs, Graph and mail are stubbed and no keys are needed.
     New tests MUST follow the same rule.
-  - There is no migrations framework: every new column MUST get a best-effort
-    `ALTER TABLE ... ADD COLUMN` line in `_ensure_schema` in `app/main.py`.
+  - Every change to the database structure, and every one-off change to stored data that a release needs, MUST be a
+    numbered update step in `app/migrations/versions/`, run by `python -m app.db_update` and never at app startup. A
+    step that has been released MUST NOT be edited. The startup tasks that predate this rule stay: filling the skill
+    library, creating the first recruiter login, pruning AI call records, and the one-time corrections and re-scores
+    in `_startup_processing`. Nothing new is added to them. LangGraph creates its own checkpoint tables.
   - Pages are server-rendered Jinja2 using the shared stylesheet; there is no client-side
     framework, build step or bundler. After changing `app/static/style.css`, bump the `?v=`
     number in `app/templates/_head.html`.
@@ -177,7 +182,7 @@ rules:
 operations:
   apply:
     guidance:
-      - Every new column needs a line in `_ensure_schema` in `app/main.py`.
+      - A change to `app/models.py` needs a new numbered step in `app/migrations/versions/`.
       - After changing `app/static/style.css`, bump the `?v=` number in `app/templates/_head.html`.
       - Document every new setting in `.env.example`.
       - Never mark a task done while its tests fail.

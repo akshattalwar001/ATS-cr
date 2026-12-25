@@ -12,6 +12,10 @@ os.environ["DATABASE_URL"] = f"sqlite:///{_tmp}/t.db"
 os.environ["UPLOAD_DIR"] = f"{_tmp}/up"
 os.environ["SECRET_KEY"] = "test-suite-session-key-0123456789abcdef"   # never writes .session_key into the repo
 
+from app.db_update import run_steps  # noqa: E402
+
+run_steps(os.environ["DATABASE_URL"])        # the app refuses to start on a database that is not up to date
+
 
 @pytest.fixture(autouse=True)
 def _offline(monkeypatch):

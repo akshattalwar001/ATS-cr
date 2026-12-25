@@ -3,6 +3,9 @@ paths:
   - "app/models.py"
   - "app/main.py"
   - "app/db.py"
+  - "app/schema.py"
+  - "app/db_update.py"
+  - "app/migrations/**"
 ---
 
 # Data model (`app/models.py`)
@@ -16,4 +19,9 @@ paths:
 - **`AuditLog`:** append-only.
 - **`AICall`:** one AI call (step, outcome, duration); no prompt or resume text. Pruned after 180 days at startup. Written only by `ai_calls.record()`.
 
-There is no migrations framework. `_ensure_schema` in `main.py` runs best-effort `ALTER TABLE ... ADD COLUMN` on startup, so add a line there for every new column.
+## Changing the structure
+
+Add a step in `app/migrations/versions/` (next number, `down_revision` = the last one); `tests/test_db_update.py` fails while
+the models and the steps differ. `app/migrations/baseline.py` and released steps are frozen. `app/schema.py` says whether a
+database is current (the app refuses to start otherwise); `app/db_update.py` backs up, runs, checks and tries steps. On SQLite
+every step is one transaction, so a failed step changes nothing. LangGraph's checkpoint tables are its own.

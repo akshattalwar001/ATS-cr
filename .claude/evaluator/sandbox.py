@@ -94,8 +94,8 @@ def start(args) -> None:
         src.backup(dst)
         src.close(), dst.close()
     password = secrets.token_urlsafe(16)
-    prep = ("import sys; from app.main import _ensure_schema, hash_pw; from app.db import Base, engine, SessionLocal; "
-            "from app.models import Recruiter; Base.metadata.create_all(engine); _ensure_schema(); db = SessionLocal(); "
+    prep = ("import sys; from app.db_update import update; update(); from app.main import hash_pw; "
+            "from app.db import SessionLocal; from app.models import Recruiter; db = SessionLocal(); "
             "db.add(Recruiter(email=sys.argv[1], password_hash=hash_pw(sys.stdin.read()))); db.commit()")
     steps = [([sys.executable, "-c", prep, LOGIN], password)]
     if args.data == "demo":

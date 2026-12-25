@@ -4,7 +4,7 @@ A small hiring app built with FastAPI. It has a public careers page where people
 
 ## What you need first
 
-1. Python 3.11 or newer installed on your computer.
+1. Python 3.12 installed on your computer. Other versions are refused.
 2. A terminal (PowerShell on Windows, or Terminal on Mac and Linux).
 3. Optional: an Anthropic (Claude) API key if you want the AI features (AI review, job form autofill, AI notes and AI interviews). You can skip this and rule scoring still works.
 
@@ -47,8 +47,10 @@ You will know it worked when you see `(.venv)` at the start of your terminal lin
 ### 4. Install the packages
 
 ```
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 ```
+
+Every package has a fixed version. On the live system use `requirements.txt` instead, which leaves out the test tools.
 
 ### 5. Set up your settings file
 
@@ -68,7 +70,15 @@ ANTHROPIC_API_KEY=your-key-goes-here
 
 If you do not have a key, just leave it blank. The app will still run, it just skips the AI review text, autofill and AI notes, and AI interviews cannot be set up.
 
-### 6. Add some demo data (optional but recommended)
+### 6. Create the database
+
+```
+python -m app.db_update
+```
+
+Run it once before the first start. See "Updating the database" for later updates.
+
+### 7. Add some demo data (optional but recommended)
 
 This creates 3 example jobs and about 45 fake candidates so you have something to look at right away:
 
@@ -212,6 +222,45 @@ All of these go in your `.env` file. They are all optional.
 - `PUBLIC_BASE_URL`: the address candidates use to reach this app, used in the emailed link.
 - `OUTBOX_DIR`: where dry-run invitations are saved. Defaults to `outbox`.
 - `GRAPH_AUTH_MODE`, `GRAPH_TENANT_ID`, `GRAPH_CLIENT_ID`, `GRAPH_CLIENT_SECRET`, `INTAKE_MAILBOX`: turn on email intake from a hiring mailbox. See the "Email intake" section below.
+
+## Updating the database
+
+The app never changes its database by itself. After getting new code it may refuse to start and ask you to update.
+
+1. Stop the app.
+2. Install the packages again: `pip install -r requirements-dev.txt`.
+3. Optional: `python -m app.db_update trial` runs the update on a temporary copy and reports table names and row counts only.
+4. Run `python -m app.db_update`. For a SQLite database it first saves a copy beside it, such as
+   `ats.backup-20261225-101500.db`, and prints its name.
+5. Start the app.
+
+`python -m app.db_update check` only says whether an update is waiting.
+
+On PostgreSQL no copy is made for you: back the database up first (for example with `pg_dump`).
+
+### Undoing an update
+
+There is no reverse step. Undo by restoring the backup:
+
+1. Stop the app.
+2. Rename `ats.db` to something else and delete `ats.db-wal` and `ats.db-shm` if they are there.
+3. Copy the backup file to `ats.db`.
+4. Go back to the earlier version of the code, then start the app.
+
+**Anything added after the backup was made is lost.** Backups hold personal data: keep them out of Git (the
+`.db` ending is already ignored) and delete them when you no longer need them.
+
+If a step fails, the command says which one and why, and the database stays as it was after the last good step.
+
+## Changing packages
+
+Edit `requirements.in` (the app) or `requirements-dev.in` (tests), then regenerate both lists with
+[uv](https://docs.astral.sh/uv/):
+
+```
+uv pip compile requirements.in --universal --python-version 3.12 -o requirements.txt
+uv pip compile requirements-dev.in --universal --python-version 3.12 -c requirements.txt -o requirements-dev.txt
+```
 
 ## Email intake (resumes sent to a mailbox)
 

@@ -7,9 +7,10 @@ from sqlalchemy import create_engine, delete, select, text as sql
 from test_screening_flow import (CLEAN, DROP, EMAIL, REJECT, audits, get, kinds, make_app, outbox,  # noqa: F401
                                  recruiter, setup_module)
 from test_shortlisting import strong
+from legacy_db import make_old
 from screening_fixtures import filler, make_pdf, resume_text
 
-from app import main, pipeline, shortlisting
+from app import db_update, main, pipeline, shortlisting
 from app.db import SessionLocal
 from app.models import AuditLog, Job, ScreeningFinding
 from app.pipeline import process_application
@@ -99,13 +100,10 @@ def test_the_setting_is_off_unless_turned_on():
         assert db.get(Job, new_job()).auto_reject is False
 
 
-def test_a_job_from_before_the_setting_counts_as_off(tmp_path, monkeypatch):
-    old = create_engine(f"sqlite:///{(tmp_path / 'old.db').as_posix()}")
-    with old.begin() as c:
-        c.execute(sql("CREATE TABLE jobs (id INTEGER PRIMARY KEY, title VARCHAR)"))
-        c.execute(sql("INSERT INTO jobs (title) VALUES ('Old job')"))
-    monkeypatch.setattr(main, "engine", old)
-    main._ensure_schema()
+def test_a_job_from_before_the_setting_counts_as_off(tmp_path):
+    url = make_old(tmp_path / "old.db", today=False)
+    db_update.update(url)
+    old = create_engine(url)
     with old.connect() as c:
         assert not c.execute(sql("SELECT auto_reject FROM jobs")).scalar_one()
     old.dispose()

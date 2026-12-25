@@ -230,6 +230,8 @@ def poll_mailbox(mark_read: bool = True, run_id: int | None = None, on_retrieved
 
 def _cli() -> None:
     import sys
+    from . import schema
+    schema.require_current()
     cmd = sys.argv[1] if len(sys.argv) > 1 else "poll"
     if cmd == "login":
         from . import graph_client as gc

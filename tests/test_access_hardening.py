@@ -114,6 +114,8 @@ with SessionLocal() as db:
     db.delete(db.scalar(select(Recruiter)))
     db.commit()
 seed.main()
+from app import schema
+assert schema.state() == "current"      # reloading keeps the database up to date
 with SessionLocal() as db:
     r = db.scalar(select(Recruiter))
     assert r and not check_pw("recruiter123", r.password_hash)
@@ -122,6 +124,7 @@ with SessionLocal() as db:
 
 def test_seeding_keeps_logins_and_audit_and_makes_no_known_password(tmp_path):
     env = {**os.environ, "DATABASE_URL": f"sqlite:///{(tmp_path / 's.db').as_posix()}", "UPLOAD_DIR": str(tmp_path / "up")}
+    subprocess.run([sys.executable, "-m", "app.db_update"], cwd=ROOT, env=env, check=True, timeout=120)
     r = subprocess.run([sys.executable, "-c", SEED_CHECK], cwd=ROOT, env=env, capture_output=True, text=True, timeout=120)
     assert r.returncode == 0, r.stderr[-2000:]
     assert "shown once" in r.stdout
