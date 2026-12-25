@@ -3,6 +3,8 @@ from test_shortlisting import get, jid, make_app, setup_module, strong, REJECT, 
 from test_shortlisting import recruiter  # noqa: F401
 from test_profile_tabs import TABS
 
+from app import graph_client
+
 
 def _panel(c, aid, tab="overview"):
     page = c.get(f"/recruiter/applications/{aid}?tab={tab}").text
@@ -18,12 +20,17 @@ def test_automatic_shortlist_and_the_decision_form_are_on_every_tab(recruiter):
             assert words in panel, (tab, words)
 
 
-def test_automatic_rejection_shows_reason_confirm_overturn_and_resend(recruiter):
+def test_automatic_rejection_shows_reason_confirm_overturn_and_resend(recruiter, monkeypatch):
     aid = make_app(strong("panel2", roles=REJECT), job_id=jid(JOB_A))
     panel = _panel(recruiter, aid)
     for words in ["Rejected automatically by resume screening", "A serious finding triggered this",
                   "Confirm rejection and notify candidate", f"{aid}/screening/overturn"]:
         assert words in panel, words
+
+    def refused(to, subject, body):
+        raise RuntimeError("403")
+    monkeypatch.setenv("INVITE_SEND", "1")   # "Resend notice" shows only after a real send has failed
+    monkeypatch.setattr(graph_client, "send_mail", refused)
     recruiter.post(f"/recruiter/applications/{aid}/screening/confirm", data={"tab": "overview"})
     panel = _panel(recruiter, aid)
     for words in ["Rejected automatically by resume screening", "Confirmed by", "Resend notice",

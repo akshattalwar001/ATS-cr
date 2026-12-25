@@ -34,6 +34,9 @@ Python, SQL, Docker, AWS
 """
 
 
+IDS = {}   # filled by setup_module: other test files share the database, so ids are never assumed
+
+
 def setup_module():
     with SessionLocal() as db:
         db.add(Recruiter(email=EMAIL, password_hash=hash_pw(PW)))
@@ -41,11 +44,13 @@ def setup_module():
         cand = Candidate(name="Ann Lee", email="ann@example.com", phone="+44 7700 900123", consent=True)
         db.add_all([job, cand])
         db.flush()
-        db.add(Application(job_id=job.id, candidate_id=cand.id, resume_path="x.txt", resume_text=RESUME,
-                           parsed={"years_experience": 6}))
-        db.add(Application(job_id=job.id, candidate_id=cand.id, resume_path="y.txt", resume_text="",
-                           parsed={}))
+        full = Application(job_id=job.id, candidate_id=cand.id, resume_path="x.txt", resume_text=RESUME,
+                           parsed={"years_experience": 6})
+        empty = Application(job_id=job.id, candidate_id=cand.id, resume_path="y.txt", resume_text="",
+                            parsed={})
+        db.add_all([full, empty])
         db.commit()
+        IDS.update(job=job.id, cand=cand.id, full=full.id, empty=empty.id)
 
 
 def _app(app_id):
@@ -59,7 +64,7 @@ def _app(app_id):
 
 # ---------- candidate_context ----------
 def test_context_removes_identity_and_sensitive_sections():
-    ctx = build_context(_app(1))
+    ctx = build_context(_app(IDS["full"]))
     blob = repr(ctx)
     for leak in ("Ann", "ann@example.com", "7700", "food bank", "football", "Hiking", "chess", "Tamil", "Spanish"):
         assert leak not in blob, leak
@@ -70,14 +75,13 @@ def test_context_removes_identity_and_sensitive_sections():
 
 def test_context_is_empty_without_usable_resume():
     assert build_context(None) == {}
-    assert build_context(_app(2)) == {}
+    assert build_context(_app(IDS["empty"])) == {}
 
 
 def test_context_snippets_are_capped():
     long = "\n".join(f"Built python service number {i} with SQL reporting and Docker deploys." for i in range(20))
     with SessionLocal() as db:
-        cand = db.get(Candidate, 1)
-        a = Application(job_id=1, candidate_id=1, resume_path="z.txt", resume_text=long + "\n" + "word " * 40,
+        a = Application(job_id=IDS["job"], candidate_id=IDS["cand"], resume_path="z.txt", resume_text=long + "\n" + "word " * 40,
                         parsed={})
         db.add(a); db.commit(); aid = a.id
     ctx = build_context(_app(aid))
@@ -163,8 +167,8 @@ def test_question_steps_get_context_and_competency_grading_does_not(spies):
 
 
 async def _question_steps(spies):
-    ctx = build_context(_app(1))
-    sid = _session(1, ctx)
+    ctx = build_context(_app(IDS["full"]))
+    sid = _session(IDS["full"], ctx)
     await engine.prepare(sid)
     assert spies["prep"] == (ctx, "python")
     assert spies["posting"]["required_skills"] == ["python", "sql"]
@@ -214,7 +218,7 @@ def _create(c, **form):
 
 
 def test_create_personalised_stores_context_and_shows_report_panel(recruiter):
-    s = _create(recruiter, application_id=1, personalise="on")
+    s = _create(recruiter, application_id=IDS["full"], personalise="on")
     assert s.personalised and s.candidate_context and s.candidate_context["evidence"]
     page = recruiter.get(f"/recruiter/interviews/{s.id}").text
     assert "Resume context given to the AI" in page and "Flask API" in page
@@ -222,7 +226,7 @@ def test_create_personalised_stores_context_and_shows_report_panel(recruiter):
 
 
 def test_create_without_checkbox_is_not_personalised(recruiter):
-    s = _create(recruiter, application_id=1)
+    s = _create(recruiter, application_id=IDS["full"])
     assert not s.personalised and s.candidate_context is None
     assert "Resume context given to the AI" not in recruiter.get(f"/recruiter/interviews/{s.id}").text
 
@@ -233,12 +237,12 @@ def test_unlinked_interview_has_no_context(recruiter):
 
 
 def test_new_form_offers_checkbox_only_with_resume(recruiter):
-    assert "Personalise questions from the resume" in recruiter.get("/recruiter/interviews/new?application_id=1").text
-    assert "Personalise questions from the resume" not in recruiter.get("/recruiter/interviews/new?application_id=2").text
+    assert "Personalise questions from the resume" in recruiter.get(f"/recruiter/interviews/new?application_id={IDS['full']}").text
+    assert "Personalise questions from the resume" not in recruiter.get(f"/recruiter/interviews/new?application_id={IDS['empty']}").text
 
 
 def test_intro_note_for_personalised_candidate():
-    s_id = _session(1, build_context(_app(1)))
+    s_id = _session(IDS["full"], build_context(_app(IDS["full"])))
     with SessionLocal() as db:
         token = db.get(InterviewSession, s_id).token
     page = TestClient(app).get(f"/interview/{token}").text

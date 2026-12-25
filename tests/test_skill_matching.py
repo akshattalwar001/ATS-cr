@@ -10,12 +10,20 @@ os.environ.setdefault("UPLOAD_DIR", f"{_tmp}/up")
 
 import pytest  # noqa: E402
 
-from app import skill_matching as sm  # noqa: E402
+from app import skill_library, skill_matching as sm  # noqa: E402
 from app.claude_client import ClaudeError  # noqa: E402
 from app.db import Base, SessionLocal, engine  # noqa: E402
 from app.scoring import score_from_matches  # noqa: E402
 
 Base.metadata.create_all(engine)
+
+
+def setup_module():
+    with SessionLocal() as db:
+        skill_library.seed_if_empty(db)   # "salesforce" is a family only in the library; the app seeds it at startup
+        db.commit()
+
+
 TODAY = date(2026, 12, 1)
 RESUME = """SUMMARY
 Platform engineer who automates CRM work for sales teams.

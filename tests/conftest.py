@@ -18,8 +18,10 @@ def _offline(monkeypatch):
     # Graph settings too: without them no token can be fetched, so an unstubbed mailbox call fails
     # instead of reading the real hiring mailbox.
     for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "GRAPH_TENANT_ID", "GRAPH_CLIENT_ID",
-                 "GRAPH_CLIENT_SECRET", "INTAKE_MAILBOX"):
+                 "GRAPH_CLIENT_SECRET", "INTAKE_MAILBOX", "INVITE_SEND"):
         monkeypatch.delenv(name, raising=False)
+    # Dry-run emails go to a throwaway folder, never the developer's outbox/.
+    monkeypatch.setenv("OUTBOX_DIR", f"{_tmp}/outbox")
     # Unfinished processing runs are never resumed by tests starting the app (specs/011).
     monkeypatch.setenv("ATS_RESUME_ON_STARTUP", "0")
     # Nor does the one-time skill-matching go-live re-score run when tests start the app (specs/012).

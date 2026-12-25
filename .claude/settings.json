@@ -1,4 +1,24 @@
 {
+  "permissions": {
+    "deny": [
+      "Read(.env)",
+      "Edit(.env)",
+      "Read(*.db)",
+      "Edit(*.db)",
+      "Read(*.db-wal)",
+      "Edit(*.db-wal)",
+      "Read(*.db-shm)",
+      "Edit(*.db-shm)",
+      "Read(/uploads/**)",
+      "Edit(/uploads/**)",
+      "Read(/outbox/**)",
+      "Edit(/outbox/**)",
+      "Read(.session_key)",
+      "Edit(.session_key)",
+      "Read(.graph_token_cache.json)",
+      "Edit(.graph_token_cache.json)"
+    ]
+  },
   "hooks": {
     "Stop": [
       {
@@ -7,6 +27,12 @@
             "type": "command",
             "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/spec_commit_check.py\"",
             "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/test_gate.py\"",
+            "timeout": 600,
+            "statusMessage": "Running the tests (app code or tests changed)"
           }
         ]
       }

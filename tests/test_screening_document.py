@@ -7,7 +7,7 @@ os.environ["UPLOAD_DIR"] = f"{_tmp}/up"
 
 import pytest  # noqa: E402
 
-from app.db import SessionLocal  # noqa: E402
+from app.db import Base, SessionLocal, engine  # noqa: E402
 from app.models import Application, Candidate, Job  # noqa: E402
 from app.parser import extract_text  # noqa: E402
 from app.pipeline import process_application  # noqa: E402
@@ -17,6 +17,7 @@ from screening_fixtures import filler, make_docx, make_pdf, resume_text  # noqa:
 
 VISIBLE = resume_text("doc", ["Software Engineer, Acme  Jan 2020 - Present"]).splitlines()
 KEYWORDS = "python kubernetes docker terraform react aws"
+Base.metadata.create_all(engine)   # this file never starts the app, which is what normally creates the tables
 
 
 @pytest.mark.parametrize("method", ["white", "gray_white", "cmyk_white", "tiny", "off_page"])

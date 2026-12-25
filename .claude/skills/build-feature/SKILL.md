@@ -142,6 +142,21 @@ and carry them forward. A fix that changes what gets built goes back to the owne
   the cost and wait for a yes. If they say no, report that it was not run.
 - Fix failures before continuing.
 
+**Evaluator (gate).** Required when the change touches scoring, automatic rejection or shortlisting, name
+hiding (masking), logins, or anything that reads, stores or shows candidate data. Optional otherwise.
+
+- Launch the `evaluator` subagent fresh each round (never a fork). Give it only the change name and
+  "Round N of 3". Never tell it how you built the change, what you think works or what to skip.
+- It reports pass or fail per requirement, from a throwaway copy of the app. It cannot edit anything. If
+  the agent type is not available, run `claude -p --agent evaluator "Change <name>. Round N of 3."`.
+- Record each round in `tasks.md` as `Evaluator round N: PASS` or `FAIL (requirements ...)`, so a resumed
+  session keeps count.
+- On FAIL, fix the cause, run the tests and start the next round. If you think a finding is wrong, show it
+  to the user; do not argue with the evaluator or reword the requirement.
+- **After 3 failed rounds, stop** and ask the user, with what still fails and what you tried.
+- Show the user the last report. Anything "Not tested" is listed in the final report.
+- If Converge adds code afterwards, run the evaluator again on the finished change.
+
 ## 9. Converge
 
 Read the code against every requirement, scenario and task. Report each requirement as met, partly
@@ -150,14 +165,16 @@ then go back to Apply, Test and Converge. Stop after 3 rounds and tell the user 
 
 ## 10. Docs
 
-- Update `CLAUDE.md` for new commands, settings, architecture, routes, data fields, audit actions or
-  invariants, and `.env.example` for new settings.
+- Update the guide in `.claude/rules/` for the area you changed (architecture, routes, settings, data fields,
+  audit actions). `CLAUDE.md` itself changes only for new commands, invariants or conventions, or a new guide.
+  Keep it under 200 lines. Document new settings in `.env.example`.
 - If building it changed what was agreed, update the change's documents too.
 - Update `docs/backlog.md` and `docs/roadmap.md` if they exist. They are local and never committed.
 
 ## 11. Archive, using `openspec-archive-change`
 
-- Only when every task is ticked, the tests pass and converge has nothing missing.
+- Only when every task is ticked, the tests pass, converge has nothing missing and, where it is required,
+  the last evaluator round is a PASS.
 - Choose "Sync now", so `openspec/specs/` describes the new behaviour. Then run
   `openspec validate --specs`.
 - Finish with the final report and tell the user what to click to check it themselves.
@@ -168,7 +185,7 @@ then go back to Apply, Test and Converge. Stop after 3 rounds and tell the user 
 - **One feature per change.** If the request holds several independent features, propose splitting it.
 - **Decisions go in the documents,** not only in chat, before you act on them.
 - **Stop only at gates:** the brief, clarifying answers, the two reviews, rule conflicts, CRITICAL or
-  HIGH findings, paid evaluations, failing tests that need a decision, and the end. Between gates,
+  HIGH findings, paid evaluations, failing tests that need a decision, 3 failed evaluator rounds, and the end. Between gates,
   keep going without asking "shall I continue?".
 - **Git:** ask before every commit and every push. After archiving, the Stop hook
   (`.claude/hooks/spec_commit_check.py`) reminds you to ask. Do not create branches or pull requests
