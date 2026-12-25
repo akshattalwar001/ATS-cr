@@ -1,21 +1,20 @@
-"""Stop hook: when a spec cycle has finished but is not committed, have Claude commit it through a subagent.
+"""Stop hook: when an OpenSpec change is archived but not committed, have Claude ask the user about committing it.
 
-A spec cycle is finished when specs/<NNN-name>/spec.md says `**Status**: Implemented`. If that spec
-folder still has uncommitted changes, this hook blocks the stop and tells Claude to:
-  1. launch a subagent that stages only that feature's files and commits them with a written message,
-  2. then ask the user whether to push (never push without a yes).
+A change is finished when its folder is in openspec/changes/archive/. If that folder still has
+uncommitted files, this hook blocks the stop once and tells Claude to:
+  1. ask the user whether to commit it (never commit without a yes),
+  2. on a yes, launch a subagent that stages only that change's files and commits them,
+  3. then ask whether to push (never push without a yes).
 
 Does nothing on ordinary turns, and never loops: when the stop was already continued by a hook
 (`stop_hook_active`), it lets Claude stop. Never fails the turn: any error means "do nothing".
 
-Re-fire guard: once a spec is handed off, a marker in .git/spec-commit-handoff/ suppresses it for
-HANDOFF_MINUTES, so a stop while the commit subagent is still running does not start a second one.
-A committed spec drops out on its own (clean folder) and its marker is removed; an expired marker
-means the commit never landed, so the hook asks again.
+Re-ask guard: once a change has been raised, a marker in .git/spec-commit-handoff/ keeps it quiet
+for REMIND_HOURS, so "not now" is respected. A committed change drops out on its own (clean folder)
+and its marker is removed.
 """
 import json
 import os
-import re
 import subprocess
 import sys
 import time
@@ -26,7 +25,8 @@ def _git(root: Path, *args: str) -> str:
     return subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, timeout=20).stdout
 
 
-HANDOFF_MINUTES = 15
+ARCHIVE = "openspec/changes/archive"
+REMIND_HOURS = 12
 
 
 def _marker_dir(root: Path) -> Path | None:
@@ -41,19 +41,12 @@ def _marker(mdir: Path, folder: str) -> Path:
     return mdir / folder.replace("/", "__")
 
 
-def pending_specs(root: Path) -> list[str]:
-    out = []
-    for spec in sorted((root / "specs").glob("*/spec.md")):
-        try:
-            text = spec.read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            continue
-        if not re.search(r"^\*\*Status\*\*:\s*Implemented\b", text, re.M):
-            continue
-        folder = spec.parent.relative_to(root).as_posix()
-        if _git(root, "status", "--porcelain", "--", folder).strip():
-            out.append(folder)
-    return out
+def pending_changes(root: Path) -> list[str]:
+    base = root / ARCHIVE
+    if not base.is_dir():
+        return []
+    folders = [f"{ARCHIVE}/{d.name}" for d in sorted(base.iterdir()) if d.is_dir()]
+    return [f for f in folders if _git(root, "status", "--porcelain", "--", f).strip()]
 
 
 def main() -> int:
@@ -74,36 +67,40 @@ def main() -> int:
     if not top:
         return 0
     root = Path(top)
-    specs = pending_specs(root)
+    changes = pending_changes(root)
     mdir = _marker_dir(root)
     if mdir is not None:
-        if mdir.is_dir():  # drop markers of specs that are committed now
+        if mdir.is_dir():  # drop markers of changes that are committed now
             for m in mdir.iterdir():
-                if m.name not in {_marker(mdir, f).name for f in specs}:
+                if m.name not in {_marker(mdir, f).name for f in changes}:
                     m.unlink(missing_ok=True)
-        fresh = time.time() - HANDOFF_MINUTES * 60
-        specs = [f for f in specs if not (_marker(mdir, f).exists() and _marker(mdir, f).stat().st_mtime > fresh)]
-    if not specs:
+        fresh = time.time() - REMIND_HOURS * 3600
+        changes = [f for f in changes
+                   if not (_marker(mdir, f).exists() and _marker(mdir, f).stat().st_mtime > fresh)]
+    if not changes:
         return 0
     if mdir is not None:
         mdir.mkdir(parents=True, exist_ok=True)
-        for f in specs:
+        for f in changes:
             _marker(mdir, f).write_text(time.strftime("%Y-%m-%dT%H:%M:%S"), encoding="utf-8")
-    names = ", ".join(specs)
+    names = ", ".join(changes)
     reason = (
-        f"Spec cycle finished but not committed: {names}. Before stopping:\n"
-        "1. Launch ONE general-purpose subagent (Agent tool) per spec folder to commit it. Tell it to: "
-        "read the folder's spec.md, plan.md and tasks.md; run `git status --porcelain`; stage ONLY the "
-        "spec folder and the files the spec, plan or tasks name, or that this session changed for "
-        "the feature (app code, templates, tests, CLAUDE.md, .env.example); leave unrelated or "
-        "unknown untracked files (e.g. .archify/) unstaged; never stage .env, ats.db, uploads/, "
-        "outbox/ or .graph_token_cache.json; write a commit message with a short imperative subject "
-        "naming the feature and spec number and a body of 2-5 lines on what changed; end it with the "
-        "project's Co-Authored-By attribution line; run `git commit` (no --no-verify, no amend); "
-        "NEVER push; report the commit hash, subject and the files left unstaged.\n"
-        "2. Check the subagent's result with `git log -1 --stat`.\n"
-        "3. Tell the user what was committed and ask whether to push to the remote (one question, "
-        "Push / Not now buttons). Push only after the user says yes."
+        f"OpenSpec change archived but not committed: {names}. Before stopping:\n"
+        "1. Ask the user whether to commit it (one question, Commit / Not now), unless you already "
+        "asked this turn. The GitHub repo is public: if the change describes a security problem that "
+        "is not fixed yet, say so in the question and recommend Not now. Do NOT commit without a yes.\n"
+        "2. On a yes, launch ONE general-purpose subagent (Agent tool) per change to commit it. Tell "
+        "it to: read the change's proposal.md, design.md and tasks.md; run `git status --porcelain`; "
+        "stage ONLY the archived change folder, the openspec/specs/ files it updated, and the files "
+        "the change names or that this session changed for it (app code, templates, tests, CLAUDE.md, "
+        ".env.example); leave unrelated or unknown files (e.g. .archify/, TODO.md, briefs/) unstaged; "
+        "never stage docs/, .env, ats.db, uploads/, outbox/, .session_key or .graph_token_cache.json; "
+        "write a commit message with a short imperative subject naming the change and a body of 2-5 "
+        "lines on what changed; end it with the project's Co-Authored-By attribution line; run "
+        "`git commit` (no --no-verify, no amend); NEVER push; report the commit hash, subject and the "
+        "files left unstaged.\n"
+        "3. Check the subagent's result with `git log -1 --stat`, tell the user what was committed, and "
+        "ask whether to push. Push only after the user says yes."
     )
     print(json.dumps({"decision": "block", "reason": reason}))
     return 0

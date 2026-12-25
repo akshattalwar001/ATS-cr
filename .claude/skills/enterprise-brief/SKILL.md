@@ -24,7 +24,8 @@ minutes, not a technical write-up. Every item answers "why does an enterprise bu
    scorecard becomes this brief's "Before" column. No history → "Before" = the state before the first brief.
 2. Collect what changed since that date, from the repository only (never invent):
    - `git log --since=<last date> --oneline` and the commit bodies;
-   - `specs/*/spec.md` whose Status changed to Implemented, and their user stories (in plain words);
+   - folders in `openspec/changes/archive/` dated since then, and what each `proposal.md` changed (in plain
+     words). Work before 25 December 2026 is in `specs/*/spec.md` with Status Implemented;
    - test count: run `pytest -q` and note the total (compare with the last entry);
    - evaluation results: the newest reports in `evals/reports/` (status, key metrics, failing areas) and accepted
      baselines in `evals/baselines/`;

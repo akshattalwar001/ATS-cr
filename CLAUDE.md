@@ -247,7 +247,7 @@ There is no migrations framework. `_ensure_schema` in `main.py` runs best-effort
 
 ## Feature workflow
 
-Every new feature or behaviour change goes through the full Spec Kit cycle by invoking the `build-feature` skill (`.claude/skills/build-feature/`). The cycle runs specify, clarify, plan, tasks, analyze, implement, test, converge, then docs, with gates between phases. Specs live in `specs/NNN-name/`. Typo fixes, refactors with no behaviour change, dependency bumps and bug fixes that restore already-specified behaviour are exempt.
+Every new feature or behaviour change goes through one OpenSpec change by invoking the `build-feature` skill (`.claude/skills/build-feature/`), never `openspec-propose` or `openspec-apply-change` directly. The cycle runs brief, clarify, propose, owner review, analyze, apply, test, converge, docs, then archive, with gates between phases. Project rules live in `openspec/config.yaml`, current behaviour in `openspec/specs/`, open changes in `openspec/changes/`. `specs/NNN-name/` is read-only history from Spec Kit: never edit or convert it. Typo fixes, refactors with no behaviour change, dependency bumps and bug fixes that restore already-specified behaviour are exempt.
 
 ## Conventions
 
