@@ -1,8 +1,10 @@
 schema: spec-driven
 skillsScope: project
 
-# ATS-cr project rules (the constitution), version 3.4.0.
+# ATS-cr project rules (the constitution), version 3.5.0.
 # Ratified 2026-12-15. Moved here from .specify/memory/constitution.md on 2026-12-25.
+# 3.5.0: Principle II: automatic shortlisting also needs a current fairness pass, no AI second score and
+# skills matched by the AI (change lock-automatic-shortlisting).
 # 3.4.0: Principles II and III now state the limits spec 016 added to automatic rejection.
 #
 # Changing a rule needs the project owner's approval, with the reason and the effect on existing
@@ -44,6 +46,8 @@ context: |
        the job's shortlist threshold, no knockout keyword was missed, the resume has enough text
        (`MIN_WORDS`), no integrity finding of any kind exists (factual or AI note), the job has
        automatic shortlisting turned on, and no person has decided or overturned the application.
+       It also needs a stored fairness result that says pass for the scoring in use, a job that does not use
+       the AI second score, and skills matched by the AI rather than the keyword fallback.
        An AI score or AI note alone MUST NOT shortlist. The rule score MAY rest on matches Claude
        made under Principle III (stored with code-verified quotes); such a shortlist stays marked as
        automated, audited and overturnable like any other.

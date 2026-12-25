@@ -1,5 +1,6 @@
 """The Claude Code setup in .claude/: the failing-test Stop hook and the evaluator's guard."""
 import importlib.util
+import io
 import json
 import subprocess
 from pathlib import Path
@@ -115,6 +116,12 @@ def test_evaluator_may_test_and_look(command):
 ])
 def test_evaluator_may_not_change_or_leak(command):
     assert guard.bash_problem(command)
+
+
+@pytest.mark.parametrize("tool, code", [("SubagentHandback", 0), ("Write", 2), ("Edit", 2), ("SendMessage", 2)])
+def test_evaluator_may_hand_back_its_report_and_nothing_else_new(tool, code, monkeypatch):
+    monkeypatch.setattr(guard.sys, "stdin", io.StringIO(json.dumps({"tool_name": tool, "tool_input": {}})))
+    assert guard.main() == code
 
 
 def test_evaluator_reads_only_inside_the_project_and_no_private_files():

@@ -33,8 +33,8 @@ class Job(Base):
     use_llm: Mapped[bool] = mapped_column(Boolean, default=False)
     # One AI-interview difficulty per job, so every candidate for the role is held to the same bar.
     interview_difficulty: Mapped[str] = mapped_column(String(10), default="medium")  # easy, medium, hard
-    # Automatic shortlisting (app/shortlisting.py): on by default, switch off per job.
-    auto_shortlist: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Automatic shortlisting (app/shortlisting.py): off by default, and locked until a fairness pass (fairness_gate.py).
+    auto_shortlist: Mapped[bool] = mapped_column(Boolean, default=False)
     # Allows integrity screening to reject applications to this job (specs/016). Off unless a recruiter turns it on.
     auto_reject: Mapped[bool] = mapped_column(Boolean, default=False)
     # AI interview extras (specs/003-ats-v1-product-scope). Copied onto each interview when it is created.

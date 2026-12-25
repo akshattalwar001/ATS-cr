@@ -28,7 +28,7 @@ from .interview.routes import router as interview_router
 from .interview.engine import DIFFICULTIES
 from .pipeline import is_unfinished, process_application, resume_application
 from .llm import llm_available
-from . import bulk_upload, candidate_view, job_autofill, mailer, progress, runs, shortlisting
+from . import bulk_upload, candidate_view, fairness_gate, job_autofill, mailer, progress, runs, shortlisting
 from .resume_format import format_resume
 from .screening import checks_summary
 from .screening.base import CHECK_ORDER, CHECKS, KIND_LABELS, check_for_kind
@@ -121,7 +121,7 @@ def _ensure_schema():
     """Add columns introduced after a DB was first created. No-op on fresh DBs."""
     from sqlalchemy import text
     for ddl in ["ALTER TABLE recruiters ADD COLUMN session_version INTEGER DEFAULT 0",
-                "ALTER TABLE jobs ADD COLUMN auto_shortlist BOOLEAN DEFAULT 1",
+                "ALTER TABLE jobs ADD COLUMN auto_shortlist BOOLEAN DEFAULT 0",
                 "ALTER TABLE jobs ADD COLUMN auto_reject BOOLEAN DEFAULT FALSE",
                 "ALTER TABLE jobs ADD COLUMN whole_skills JSON",
                 "ALTER TABLE applications ADD COLUMN shortlist_state VARCHAR(12) DEFAULT ''",
@@ -526,13 +526,13 @@ def _job_form_values(job: Job | None = None) -> dict:
                 "nice_skills": ", ".join(job.nice_skills or []), "knockouts": ", ".join(job.knockouts or []),
                 "min_years": f"{job.min_years or 0:g}", "education_level": job.education_level or "",
                 "shortlist_threshold": f"{job.shortlist_threshold:g}", "reject_threshold": f"{job.reject_threshold:g}",
-                "auto_shortlist": job.auto_shortlist is None or bool(job.auto_shortlist), "use_llm": bool(job.use_llm),
+                "auto_shortlist": bool(job.auto_shortlist), "use_llm": bool(job.use_llm),
                 "auto_reject": bool(job.auto_reject),
                 "interview_difficulty": job.interview_difficulty or "medium",
                 "whole_skills": list(job.whole_skills or [])}
     return {"whole_skills": [], "title": "", "location": "", "description": "", "is_open": True, "required_skills": "",
             "nice_skills": "", "knockouts": "", "min_years": "0", "education_level": "",
-            "shortlist_threshold": "70", "reject_threshold": "35", "auto_shortlist": True, "auto_reject": False,
+            "shortlist_threshold": "70", "reject_threshold": "35", "auto_shortlist": False, "auto_reject": False,
             "use_llm": False,
             "interview_difficulty": "medium"}
 
@@ -680,7 +680,7 @@ def _apply_panel_edits(db, user: str, typed_keys: set, posted: dict) -> None:
 
 def _job_form(request: Request, job: Job | None, v: dict, db=None, posted: dict | None = None, **extra):
     return templates.TemplateResponse(request, "job_form.html", {
-        "job": job, "v": v, "llm_ok": llm_available(), "difficulties": DIFFICULTIES,
+        "job": job, "v": v, "lock": fairness_gate.check(), "llm_ok": llm_available(), "difficulties": DIFFICULTIES,
         "autofill_ok": job_autofill.available(), "source_text": "", "autofill": None,
         "skill_panel": _skill_panel(db, v, posted) if db is not None else [], **extra})
 
@@ -765,6 +765,26 @@ def job_save(request: Request, db: Session = Depends(get_db), user: str = Depend
     job = db.get(Job, job_id) if job_id else Job()
     if job is None:
         raise HTTPException(404)
+
+    def form_again(status: int, **extra):
+        """The form with what was typed, when nothing is saved."""
+        v = {"title": title, "location": location, "description": description, "is_open": bool(is_open),
+             "required_skills": required_skills, "nice_skills": nice_skills, "knockouts": knockouts,
+             "min_years": f"{min_years:g}", "education_level": education_level,
+             "shortlist_threshold": f"{shortlist_threshold:g}", "reject_threshold": f"{reject_threshold:g}",
+             "auto_shortlist": bool(auto_shortlist), "auto_reject": bool(auto_reject), "use_llm": bool(use_llm),
+             "interview_difficulty": interview_difficulty, "whole_skills": whole_skills}
+        posted = _panel_posted(sk_key, sk_name, sk_components, sk_orig_name, sk_orig_components, sk_proposed, sk_alts)
+        response = _job_form(request, db.get(Job, job_id) if job_id else None, v, db=db, posted=posted, **extra)
+        response.status_code = status
+        return response
+
+    # Refused before anything is written or any AI call is made.
+    lock = fairness_gate.check()
+    if auto_shortlist and lock.locked:
+        audit(db, user, "job_auto_shortlist_refused", detail=f"{title}: {lock.state}"[:300])
+        db.commit()
+        return form_again(409, lock_refused=True)
     from . import skill_library
     # FR-004: first the recruiter's panel edits and the composites Fill the form proposed go into the library
     # (audited), only for skills still in the form.
@@ -781,14 +801,7 @@ def job_save(request: Request, db: Session = Depends(get_db), user: str = Depend
         db.rollback()
         audit(db, user, "skill_change_refused", detail=f"job form: {e}"[:300])
         db.commit()
-        v = {"title": title, "location": location, "description": description, "is_open": bool(is_open),
-             **{f: ", ".join(names) for f, names in raw.items()}, "min_years": f"{min_years:g}",
-             "education_level": education_level, "shortlist_threshold": f"{shortlist_threshold:g}",
-             "reject_threshold": f"{reject_threshold:g}", "auto_shortlist": bool(auto_shortlist),
-             "auto_reject": bool(auto_reject),
-             "use_llm": bool(use_llm), "interview_difficulty": interview_difficulty, "whole_skills": whole_skills}
-        return _job_form(request, db.get(Job, job_id) if job_id else None, v, db=db, posted=posted,
-                         skill_error=str(e))
+        return form_again(200, skill_error=str(e))
     db.commit()
     # Gate 1 (specs/012): store library keys; unknown names get a composite (AI) or stay as typed. Committed before
     # the job is changed, so the write lock is never held across a Claude call (library-07).
@@ -807,6 +820,8 @@ def job_save(request: Request, db: Session = Depends(get_db), user: str = Depend
     job.threshold_review_due = False   # FR-021a: saving the job is the threshold review
     job.shortlist_threshold, job.reject_threshold = shortlist_threshold, reject_threshold
     job.use_llm, job.is_open = bool(use_llm), bool(is_open)
+    if bool(auto_shortlist) != bool(job.auto_shortlist):
+        audit(db, user, "job_auto_shortlist_changed", detail=f"{title}: {'on' if auto_shortlist else 'off'}")
     job.auto_shortlist = bool(auto_shortlist)
     if bool(auto_reject) != bool(job.auto_reject):       # specs/016 FR-008
         audit(db, user, "job_auto_reject_changed", detail=f"{title}: {'on' if auto_reject else 'off'}")

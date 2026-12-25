@@ -25,6 +25,7 @@ STRONG_ROLES = ["Software Engineer, Acme  Jan 2018 - Present"]
 DROP = ["Director of Engineering, Acme  Jan 2015 - Dec 2018", "Software Engineer, Beta  Jan 2019 - Present"]
 REJECT = DROP + ["Kubernetes (30 years)"]   # serious: longer than the tool has existed (specs/016)
 JOB_A, JOB_B, JOB_OFF = "Shortlist Job A", "Shortlist Job B", "Shortlist Job Off"
+pytestmark = pytest.mark.usefixtures("open_lock")
 
 
 def setup_module():

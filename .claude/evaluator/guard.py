@@ -59,6 +59,8 @@ def main() -> int:
         if tool == "Grep":
             given.setdefault("output_mode", "")
         problem = file_problem(given)
+    elif tool == "SubagentHandback":                     # only returns the report to the caller
+        problem = None
     else:
         problem = f"The evaluator may not use {tool}."
     if problem:

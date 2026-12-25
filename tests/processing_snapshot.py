@@ -38,6 +38,13 @@ def _stub_claude():
 
 def snapshot() -> dict:
     _stub_claude()
+    # The recorded results include automatic shortlists, so this run opens the fairness lock and switches it on.
+    from sqlalchemy import event
+    from app import fairness_gate, shortlisting
+    from app.models import Job
+    fairness_gate.check = lambda: fairness_gate.Lock("open")
+    shortlisting.matched_by_ai = lambda app: True
+    event.listen(Job, "init", lambda target, args, kwargs: kwargs.setdefault("auto_shortlist", True))
     import seed
     from app.db import SessionLocal
     from app.models import Application, AuditLog

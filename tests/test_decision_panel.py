@@ -1,4 +1,5 @@
 """specs/015 FR-011, FR-012: the decision is beside every tab, and automatic decisions stay marked and overturnable."""
+import pytest
 from test_shortlisting import get, jid, make_app, setup_module, strong, REJECT, JOB_A  # noqa: F401  (sets the test database)
 from test_shortlisting import recruiter  # noqa: F401
 from test_profile_tabs import TABS
@@ -11,6 +12,7 @@ def _panel(c, aid, tab="overview"):
     return page.split('<aside class="decision"')[1].split("</aside>")[0]
 
 
+@pytest.mark.usefixtures("open_lock")
 def test_automatic_shortlist_and_the_decision_form_are_on_every_tab(recruiter):
     aid = make_app(strong("panel1"), job_id=jid(JOB_A))
     for tab in TABS:

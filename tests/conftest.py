@@ -1,5 +1,7 @@
+import json
 import os
 import tempfile
+from pathlib import Path
 
 import pytest
 
@@ -27,6 +29,21 @@ def _offline(monkeypatch):
     # Nor does the one-time skill-matching go-live re-score run when tests start the app (specs/012).
     monkeypatch.setenv("ATS_MATCHING_ROLLOUT", "0")
     monkeypatch.setenv("ATS_FAIRNESS_RESCORE", "0")
+    # A committed fairness result never changes what tests see: automatic shortlisting is locked unless a test opens it.
+    from app import fairness_gate
+    monkeypatch.setattr(fairness_gate, "RESULT_PATH", Path(_tmp) / "no-fairness-result.json")
+
+
+@pytest.fixture
+def open_lock(monkeypatch, tmp_path):
+    """A stored fairness pass for the scoring in use. Stubbed or keyword matches also count as AI matches, so a test
+    of automatic shortlisting keeps the scores it had."""
+    from app import fairness_gate, shortlisting
+    path = tmp_path / "fairness_result.json"
+    path.write_text(json.dumps({"result": "pass", "date": "2026-12-25", "fingerprint": fairness_gate.fingerprint()}))
+    monkeypatch.setattr(fairness_gate, "RESULT_PATH", path)
+    monkeypatch.setattr(shortlisting, "matched_by_ai", lambda app: True)
+    return path
 
 
 class FakeClaude:
