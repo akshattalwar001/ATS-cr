@@ -7,6 +7,7 @@ from pathlib import Path
 
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import OperationalError
 
 from .db import DATABASE_URL
 
@@ -62,7 +63,10 @@ def state(url: str = DATABASE_URL) -> str:
 
 def require_current(url: str = DATABASE_URL) -> None:
     """Stop the program before it touches a database at the wrong version."""
-    found = state(url)
+    try:
+        found = state(url)
+    except OperationalError:
+        sys.exit("The database cannot be reached. Check that it is running and that DATABASE_URL is right.")
     if found == "behind":
         sys.exit(f"The database is not up to date. Stop the app and run: {COMMAND}")
     if found == "newer":

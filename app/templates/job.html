@@ -1,5 +1,7 @@
 {% extends "base.html" %}{% block title %}{{ job.title }}{% endblock %}
+{% import "_ui.html" as ui %}
 {% block content %}
+{% set typed = typed or {} %}
 <div class="wrap"><div class="jobgrid">
   <section>
     <a class="lnk" href="/">&larr; All roles</a>
@@ -18,16 +20,17 @@
       <p class="mut">Takes about two minutes.</p>
       {% if done == "1" %}<div class="notice ok mt" role="status">Application received. We will be in touch by email.</div>
       {% elif done == "dup" %}<div class="notice err mt" role="alert">You already applied to this role with that email address.</div>{% endif %}
+      {% if errors %}<div class="notice err mt" role="alert"><b>Not sent.</b> Check the fields marked below, then choose your resume file again.</div>{% endif %}
       <form method="post" action="/jobs/{{ job.id }}/apply" enctype="multipart/form-data">
-        <label class="f"><span>Full name</span><input name="name" autocomplete="name" required></label>
+        <label class="f"><span>Full name</span><input name="name" autocomplete="name" required value="{{ typed.name }}">{{ ui.err(errors, "name") }}</label>
         <div class="row">
-          <label class="f"><span>Email</span><input type="email" name="email" autocomplete="email" required></label>
-          <label class="f"><span>Phone <em class="opt">(optional)</em></span><input name="phone" autocomplete="tel"></label>
+          <label class="f"><span>Email</span><input type="email" name="email" autocomplete="email" required value="{{ typed.email }}">{{ ui.err(errors, "email") }}</label>
+          <label class="f"><span>Phone <em class="opt">(optional)</em></span><input name="phone" autocomplete="tel" value="{{ typed.phone }}">{{ ui.err(errors, "phone") }}</label>
         </div>
         <label class="f"><span>Resume</span><input type="file" name="resume" accept=".pdf,.docx,.txt" required><small>PDF, DOCX or TXT, up to 5 MB.</small></label>
-        <label class="check"><input type="checkbox" name="consent" required>
+        <label class="check"><input type="checkbox" name="consent" required {{ "checked" if errors }}>
           <span><b>I agree to how my data is used.</b> You store my application and use automated scoring and screening to help sort it. Some applications can be declined by automated screening; a person reviews every such decision, and I can ask for another review.</span></label>
-        <label class="check"><input type="checkbox" name="consider_other_roles">
+        <label class="check"><input type="checkbox" name="consider_other_roles" {{ "checked" if typed.consider_other_roles }}>
           <span><b>Also consider me for other roles at {{ company }}</b> (optional). Keep my application on file. The skills matched from my resume are compared automatically with {{ company }}'s other open jobs, and recruiters for those jobs can see them and contact me. I can withdraw this at any time by applying again without this box ticked, or by asking the recruiter.</span></label>
         <p class="mt-l"><button class="btn primary wide tall">Submit application</button></p>
       </form>

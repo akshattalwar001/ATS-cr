@@ -44,7 +44,8 @@ class Job(Base):
     threshold_review_due: Mapped[bool] = mapped_column(Boolean, default=False)
     whole_skills: Mapped[list] = mapped_column(JSON, default=list)  # families counted with all parts (specs/013)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
-    applications: Mapped[list["Application"]] = relationship(back_populates="job", cascade="all, delete-orphan")
+    applications: Mapped[list["Application"]] = relationship(back_populates="job", cascade="all, delete-orphan",
+                                                             order_by="Application.id")
 
 
 class Candidate(Base):
@@ -60,7 +61,8 @@ class Candidate(Base):
     consider_other_roles: Mapped[bool] = mapped_column(Boolean, default=False)
     consider_other_roles_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
-    applications: Mapped[list["Application"]] = relationship(back_populates="candidate", cascade="all, delete-orphan")
+    applications: Mapped[list["Application"]] = relationship(back_populates="candidate", cascade="all, delete-orphan",
+                                                             order_by="Application.id")
 
 
 class Application(Base):
@@ -115,7 +117,7 @@ class Application(Base):
     person_key: Mapped[str] = mapped_column(String(255), default="", index=True)
     findings: Mapped[list["ScreeningFinding"]] = relationship(
         back_populates="application", cascade="all, delete-orphan",
-        foreign_keys="ScreeningFinding.application_id")
+        foreign_keys="ScreeningFinding.application_id", order_by="ScreeningFinding.id")
     # Per-check screening result: {check: {status, flagged, reason, ran_at}}. See screening.base.CHECKS.
     screening_checks: Mapped[dict] = mapped_column(JSON, default=dict)
     # Live processing state, display only: {stage: {state, count, reason, at}}. See app/progress.py.

@@ -21,3 +21,5 @@ paths:
 - Shared pieces: `templates/_ui.html` (status, suggestion, avatar, score, empty), `_nav.html` (workspace menu), `application/_decision.html` (the candidate page's decision panel: right column, above the tabs on narrow screens).
 - On touch and narrow screens every standalone control is at least 44px high; the page never scrolls sideways (wide tables scroll in `.tbl-wrap`).
 - `tests/test_design.py` checks that forms, links and fields match `tests/data/ui_baseline.json`, locked notice texts, contrast, and that nothing of the old dark look is left. Change the baseline only for an intended change of actions.
+- A refused form returns with what was typed, a notice, and `ui.err(errors, "<field>")` inside the field's label
+  (`app/textlimits.too_long`). Never add HTML `maxlength`: it cuts pasted text silently.

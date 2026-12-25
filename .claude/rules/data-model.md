@@ -25,3 +25,10 @@ Add a step in `app/migrations/versions/` (next number, `down_revision` = the las
 the models and the steps differ. `app/migrations/baseline.py` and released steps are frozen. `app/schema.py` says whether a
 database is current (the app refuses to start otherwise); `app/db_update.py` backs up, runs, checks and tries steps. On SQLite
 every step is one transaction, so a failed step changes nothing. LangGraph's checkpoint tables are its own.
+
+## Database behaviour
+
+`app/db.py`: PostgreSQL connections are checked before use (`pool_pre_ping`); errors never carry values (`hide_parameters`,
+and PostgreSQL's own text is cut to its main sentence); null characters are removed at flush. Do not hold a transaction
+across an AI call (a database restart would strand the work). Order related rows and lists explicitly: PostgreSQL has no
+order of its own. A page during an outage is the static 503 in `main.py`. Limits: `app/textlimits.py`.

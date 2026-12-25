@@ -46,6 +46,7 @@ python create_recruiter.py you@yourcompany.com
 pytest
 pytest tests/test_scoring.py
 pytest tests/test_app.py::test_name_here
+python tools/test_postgres.py       # the suite and restart checks on a throwaway PostgreSQL (needs Docker)
 
 # Email intake from the command line (same as the dashboard button)
 python -m app.email_intake poll
@@ -125,6 +126,7 @@ Every new feature or behaviour change goes through one OpenSpec change by invoki
 - Keep live network calls (Graph, LLMs, speech server) behind thin modules so tests can stub them; new tests must run offline. Only `app/claude_client.py` imports `anthropic`; LangGraph is imported only in `app/orchestration/` and `app/interview/graph.py`.
 - Only `app/tracing.py` imports OpenTelemetry; other code calls its functions.
 - Record user-visible actions with `audit()`.
+- PostgreSQL refuses long text: a typed form field over its limit is refused beside the field (no HTML `maxlength`), text read from a resume or email is shortened, an email address never is (`app/textlimits.py`).
 - The app never changes the database structure: a model change needs a numbered step in `app/migrations/versions/` (a released step is never edited). The app refuses to start on an out-of-date database.
 - Package versions are fixed: edit `requirements.in` or `requirements-dev.in`, then regenerate the lists (README, "Changing packages").
 - Pages are server-rendered Jinja2 using the shared stylesheet; there is no client-side framework.

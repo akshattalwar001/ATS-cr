@@ -18,3 +18,6 @@ paths:
   - Post ids are `"{thread_id}:{post_id}"`.
 - The dashboard panel starts a tracked background run (`app/runs.py`) and redirects to `/recruiter/runs/{id}`. A bad job or count redirects to `/recruiter?fetch_error=<no_open_jobs|job_closed|bad_limit>` before the mailbox is touched, and is not audited.
 - Audit: `run_started` (`mailbox job=<id|all> limit=<n>`), `email_fetched` (counts, `other_job`, `left_at_limit`, `scanned`, `ceiling_hit`) and `ingested` (with `match=exact|close`).
+- Long values: names and subjects are shortened, a message id is cut the same way when stored and looked up
+  (`_stored_id`), an address over 255 characters counts as none (`app/textlimits.py`). The saved resume is deleted if the
+  application cannot be saved.

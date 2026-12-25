@@ -38,12 +38,14 @@ def _make():
         path = DATABASE_URL.split("sqlite:///", 1)[1] if "sqlite:///" in DATABASE_URL else ":memory:"
         conn = sqlite3.connect(path, check_same_thread=False, timeout=30)
         return SqliteSaver(conn)
-    import psycopg
     from langgraph.checkpoint.postgres import PostgresSaver
     from psycopg.rows import dict_row
+    from psycopg_pool import ConnectionPool
     url = DATABASE_URL.replace("postgresql+psycopg://", "postgresql://", 1)
-    conn = psycopg.connect(url, autocommit=True, prepare_threshold=0, row_factory=dict_row)
-    return PostgresSaver(conn)
+    # A pool that checks each connection: a single one would stay dead after a database restart.
+    pool = ConnectionPool(url, min_size=1, max_size=5, timeout=10, check=ConnectionPool.check_connection, open=True,
+                          kwargs={"autocommit": True, "prepare_threshold": 0, "row_factory": dict_row})
+    return PostgresSaver(pool)
 
 
 def saver():

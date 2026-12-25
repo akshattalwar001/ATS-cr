@@ -7,6 +7,8 @@
 </div>
 
 <form class="card form-col" method="post" action="/recruiter/interviews">
+  {% if errors %}<div class="notice err mb" role="alert"><b>Not created.</b> Check the fields marked below.</div>{% endif %}
+  {% set t = typed or {"company": default_company, "role": a.job.title if a else "", "max_questions": 5, "personalise": True} %}
   <input type="hidden" name="application_id" value="{{ a.id if a else 0 }}">
   {% if a %}
   <div class="who mb">
@@ -18,13 +20,13 @@
   <label class="f flush-top"><span>Job posting</span>
     <select name="job_id" required>
       <option value="">Choose a job</option>
-      {% for j in jobs %}<option value="{{ j.id }}">{{ j.title }} · {{ (j.interview_difficulty or "medium")|title }}{{ "" if j.is_open else " (closed)" }}</option>{% endfor %}
+      {% for j in jobs %}<option value="{{ j.id }}" {{ "selected" if t.job_id == j.id }}>{{ j.title }} · {{ (j.interview_difficulty or "medium")|title }}{{ "" if j.is_open else " (closed)" }}</option>{% endfor %}
     </select>
     <small>Questions come only from this posting. Edit it in the job form if the requirements change.</small></label>
   {% endif %}
   <div class="row">
-    <label class="f"><span>Company</span><input name="company" value="{{ default_company }}" required></label>
-    <label class="f"><span>Role title <em class="opt">(optional)</em></span><input name="role" value="{{ a.job.title if a else '' }}" placeholder="Defaults to the job title"></label>
+    <label class="f"><span>Company</span><input name="company" value="{{ t.company }}" required>{{ ui.err(errors, "company") }}</label>
+    <label class="f"><span>Role title <em class="opt">(optional)</em></span><input name="role" value="{{ t.role }}" placeholder="Defaults to the job title">{{ ui.err(errors, "role") }}</label>
   </div>
   <div class="row">
     <div class="f"><span>Difficulty</span>
@@ -32,11 +34,11 @@
       <small>Set on the job, so every candidate for this role gets the same level. <a href="/recruiter/jobs/{{ a.job.id }}/edit">Change it on the job</a>.</small>
       {% else %}<p class="mt-s"><b>From the job</b></p>
       <small>Each job sets its own level, shown beside it in the list above.</small>{% endif %}</div>
-    <label class="f"><span>Questions</span><input type="number" name="max_questions" value="5" min="1" max="15" required>
+    <label class="f"><span>Questions</span><input type="number" name="max_questions" value="{{ t.max_questions }}" min="1" max="15" required>
       <small>The interview ends after this many answers.</small></label>
   </div>
   {% if a and a.resume_text %}
-  <label class="check"><input type="checkbox" name="personalise" checked>
+  <label class="check"><input type="checkbox" name="personalise" {{ "checked" if t.personalise }}>
     <span><b>Personalise questions from the resume.</b> Names and contact details are removed first, and only job-relevant lines are used. Questions are framed around projects the candidate describes, and recruiters can see exactly what was used in the report.</span></label>
   {% endif %}
   <p class="dim small mt">You'll get a private link to send the candidate. Their answers, the interviewer's feedback and a summary report appear on the interview page.</p>

@@ -21,7 +21,7 @@ from sqlalchemy import select
 from .db import SessionLocal
 from .models import Application, Candidate, Job, AuditLog
 from .parser import candidate_name, extract_text
-from . import job_match, progress
+from . import job_match, progress, textlimits
 from .pipeline import process_application
 
 ALLOWED_EXT = {".pdf", ".docx", ".txt"}  # mirrors app.main
@@ -85,6 +85,11 @@ def _candidate_name(msg: dict, resume_path: Path) -> str:
     return (msg.get("from_email") or "Unknown").split("@")[0]
 
 
+def _stored_id(message_id: str) -> str:
+    """The same cut when stored and when looked up, so a second fetch still recognises the message."""
+    return textlimits.shorten(message_id, textlimits.MESSAGE_ID)
+
+
 def ingest_message(db, msg: dict, attachments: list[dict], run_id: int | None = None, on_created=None,
                    match=None) -> dict:
     """Create one Application from an email. Returns a result dict with a ``status``.
@@ -93,11 +98,11 @@ def ingest_message(db, msg: dict, attachments: list[dict], run_id: int | None = 
     ``job_match.MatchResult`` (poll_mailbox matches before downloading); without it the subject is matched here.
     The subject is checked before the resume, so an unmatched email stays unread for a person (specs/009 FR-009).
     """
-    mid = msg.get("id", "")
-    if mid and db.scalar(select(Application).where(Application.source_message_id == mid)):
+    mid = msg.get("id", "")                # results keep the real identifier; the database holds it cut to fit
+    if mid and db.scalar(select(Application).where(Application.source_message_id == _stored_id(mid))):
         return {"status": "already_seen", "message_id": mid}
 
-    subject = msg.get("subject", "") or ""
+    subject = textlimits.clean(msg.get("subject", ""))
     match = match or match_job_detail(db, subject)
     if not match:
         return {"status": "no_job_match", "message_id": mid, "subject": subject}
@@ -107,31 +112,37 @@ def ingest_message(db, msg: dict, attachments: list[dict], run_id: int | None = 
     if not att:
         return {"status": "no_resume", "message_id": mid, "job_id": job.id, "match": match.kind}
 
-    sender = (msg.get("from_email") or "").strip()
+    sender = textlimits.clean(msg.get("from_email")).strip()
+    if len(sender) > textlimits.EMAIL:     # not an address we can use, and never shortened into a different one
+        sender = ""
     path = _save_resume(att)
-    name = _candidate_name(msg, path)
+    try:
+        name = textlimits.shorten(_candidate_name(msg, path), textlimits.NAME)
 
-    cand = db.scalar(select(Candidate).where(Candidate.email == sender)) if sender else None
-    if not cand:
-        cand = Candidate(name=name, email=sender, consent=True, consent_basis="email_implied")  # emailed in
-        db.add(cand)
-        db.flush()
+        cand = db.scalar(select(Candidate).where(Candidate.email == sender)) if sender else None
+        if not cand:
+            cand = Candidate(name=name, email=sender, consent=True, consent_basis="email_implied")  # emailed in
+            db.add(cand)
+            db.flush()
 
-    dup = db.scalar(select(Application).where(Application.job_id == job.id,
-                                             Application.candidate_id == cand.id))
-    if dup:
+        dup = db.scalar(select(Application).where(Application.job_id == job.id,
+                                                 Application.candidate_id == cand.id))
+        if dup:
+            path.unlink(missing_ok=True)
+            return {"status": "duplicate", "message_id": mid, "job_id": job.id, "candidate_id": cand.id,
+                    "match": match.kind}
+
+        application = Application(job_id=job.id, candidate_id=cand.id,
+                                 resume_path=str(path), source_message_id=_stored_id(mid), processing_run_id=run_id,
+                                 job_match=match.kind, match_subject=textlimits.shorten(subject, textlimits.SUBJECT))
+        progress.init(application)
+        db.add(application)
+        db.add(AuditLog(actor="email-intake", action="ingested", application_id=None,
+                        detail=f"job={job.id} match={match.kind} from={sender} subject={subject!r}"))
+        db.commit()
+    except BaseException:                  # e.g. the database went away: the file has no application
         path.unlink(missing_ok=True)
-        return {"status": "duplicate", "message_id": mid, "job_id": job.id, "candidate_id": cand.id,
-                "match": match.kind}
-
-    application = Application(job_id=job.id, candidate_id=cand.id,
-                             resume_path=str(path), source_message_id=mid, processing_run_id=run_id,
-                             job_match=match.kind, match_subject=subject[:255])
-    progress.init(application)
-    db.add(application)
-    db.add(AuditLog(actor="email-intake", action="ingested", application_id=None,
-                    detail=f"job={job.id} match={match.kind} from={sender} subject={subject!r}"))
-    db.commit()
+        raise
     if on_created:  # lets a fetch run show this application before its scoring starts; never blocks intake
         try:
             on_created(application.id)
@@ -185,7 +196,7 @@ def poll_mailbox(mark_read: bool = True, run_id: int | None = None, on_retrieved
             todo = []
             for msg in page:
                 mid = msg.get("id", "")
-                if mid and db.scalar(select(Application.id).where(Application.source_message_id == mid)):
+                if mid and db.scalar(select(Application.id).where(Application.source_message_id == _stored_id(mid))):
                     results.append({"status": "already_seen", "message_id": mid})
                     continue
                 m = job_match.match(msg.get("subject", ""), jobs)

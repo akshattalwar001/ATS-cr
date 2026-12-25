@@ -8,7 +8,8 @@ import pytest
 # Before any test module imports the app: the database and uploads are always throwaway. Without this, a test file
 # that imports the app without setting its own would open the developer's real ats.db.
 _tmp = tempfile.mkdtemp()
-os.environ["DATABASE_URL"] = f"sqlite:///{_tmp}/t.db"
+# tools/test_postgres.py points the whole suite at a throwaway PostgreSQL through this.
+os.environ["DATABASE_URL"] = os.getenv("ATS_TEST_DATABASE_URL") or f"sqlite:///{_tmp}/t.db"
 os.environ["UPLOAD_DIR"] = f"{_tmp}/up"
 os.environ["SECRET_KEY"] = "test-suite-session-key-0123456789abcdef"   # never writes .session_key into the repo
 

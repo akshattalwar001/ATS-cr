@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..models import Application, InterviewSession, Job
+from .. import textlimits
 from ..web import audit, current_user, templates
 from . import engine, invite, voice
 from .candidate_context import build_context
@@ -21,6 +22,8 @@ MAX_AUDIO_BYTES = 15 * 1024 * 1024
 
 
 def _by_token(db: Session, token: str) -> InterviewSession:
+    if "\x00" in token:          # an altered link must not match, and PostgreSQL would refuse the search
+        raise HTTPException(404)
     s = db.scalar(select(InterviewSession).where(InterviewSession.token == token))
     if not s:
         raise HTTPException(404)
@@ -134,20 +137,32 @@ def interviews_list(request: Request, db: Session = Depends(get_db), user: str =
 @router.get("/recruiter/interviews/new", response_class=HTMLResponse)
 def interview_new(request: Request, application_id: int = 0, db: Session = Depends(get_db),
                   user: str = Depends(current_user)):
+    return _new_form(request, db, application_id)
+
+
+def _new_form(request: Request, db: Session, application_id: int, typed: dict | None = None, errors: dict | None = None):
     a = db.get(Application, application_id) if application_id else None
     jobs = db.scalars(select(Job).order_by(Job.title)).all()
     return templates.TemplateResponse(request, "interview/new.html", {
         "a": a, "jobs": jobs, "default_company": os.getenv("COMPANY_NAME", "Cloud Reboot"),
-        "difficulties": engine.DIFFICULTIES})
+        "difficulties": engine.DIFFICULTIES, "typed": typed, "errors": errors})
 
 
 @router.post("/recruiter/interviews")
-def interview_create(db: Session = Depends(get_db), user: str = Depends(current_user),
+def interview_create(request: Request, db: Session = Depends(get_db), user: str = Depends(current_user),
                      application_id: int = Form(0), job_id: int = Form(0),
                      company: str = Form(...), role: str = Form(""),
                      max_questions: int = Form(5), personalise: str = Form(None)):
-    if not company.strip():
+    company, role = textlimits.clean(company).strip(), textlimits.clean(role).strip()
+    if not company:
         raise HTTPException(400)
+    errors = textlimits.too_long({"company": (company, textlimits.COMPANY), "role": (role, textlimits.ROLE)})
+    if errors:
+        typed = {"company": company, "role": role, "job_id": job_id, "max_questions": max_questions,
+                 "personalise": bool(personalise)}
+        response = _new_form(request, db, application_id, typed, errors)
+        response.status_code = 400
+        return response
     from .. import claude_client
     if not claude_client.available():   # specs/011: fail at set-up, not halfway through an interview
         raise HTTPException(503, "AI interviews need the Anthropic key (ANTHROPIC_API_KEY).")
@@ -163,7 +178,7 @@ def interview_create(db: Session = Depends(get_db), user: str = Depends(current_
     # Built once, here, and stored: the candidate's page and every later step read the same snapshot.
     context = build_context(a) if (a and personalise) else {}
     s = InterviewSession(token=engine.new_token(), application_id=a.id if a else None,
-                         job_id=job.id, company=company.strip(), role=(role.strip() or job.title),
+                         job_id=job.id, company=company, role=(role or job.title),
                          difficulty=difficulty,
                          max_questions=max(1, min(max_questions, 15)), created_by=user,
                          candidate_context=context or None, personalised=bool(context))

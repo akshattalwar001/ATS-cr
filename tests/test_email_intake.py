@@ -32,10 +32,10 @@ def _msg(mid, subject, from_email="ann@example.com", from_name="Ann Lee", has=Tr
 
 
 def test_ingests_resume_and_scores():
-    jid = _seed_job("Backend Engineer")
+    jid = _seed_job("Kestrel Falconer")      # no other test file uses this title
     db = SessionLocal()
     res = email_intake.ingest_message(
-        db, _msg("m1", "Application for Backend Engineer", from_email="scores@example.com"),
+        db, _msg("m1", "Application for Kestrel Falconer", from_email="scores@example.com"),
         [{"name": "ann.txt", "bytes": RESUME}])
     assert res["status"] == "ingested"
     app = db.get(Application, res["application_id"])

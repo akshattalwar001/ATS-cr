@@ -461,3 +461,4 @@ pre.txt{white-space:pre-wrap;margin:0;font:13px/1.7 var(--mono);color:var(--mute
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
 }
+label.f>small.ferr{color:var(--bad);font-weight:600}

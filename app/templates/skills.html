@@ -1,4 +1,5 @@
 {% extends "app.html" %}{% block title %}Skill library{% endblock %}
+{% import "_ui.html" as ui %}
 {% block content %}
 <div class="head"><div><span class="eyebrow">Matching</span><h1>Skill library</h1>
   <p class="mut mt-s">Every job skill is one of these: a single skill, or a family made of single skills. Resumes are matched by meaning. Started from ESCO (European Skills, Competences, Qualifications and Occupations), grown by your jobs.</p></div></div>
@@ -19,6 +20,7 @@
   <p class="mut small mt-s">Jobs using the removed skill are switched to the kept one. Its names become alternative names.</p>
 </div>
 {% for c in skills %}
+{% set t = typed if typed and typed.key == c.key else None %}
 <form class="card mb" method="post" action="/recruiter/skills/save">
   <input type="hidden" name="key" value="{{ c.key }}">
   <div class="split-line">
@@ -26,10 +28,10 @@
     <span class="mut small">{{ {"seed":"From the starting library","job":"Added by a job","recruiter":"Added by a recruiter"}[c.source] or c.source }}{% if not c.reviewed %} · <b>new, check it</b>{% endif %}{% if c.esco_uri %} · <a href="{{ c.esco_uri }}" target="_blank" rel="noopener">ESCO</a>{% endif %}</span>
   </div>
   <div class="row mt-s">
-    <label class="f"><span>Display name</span><input name="name" value="{{ c.name }}"></label>
-    <label class="f"><span>Also written as</span><input name="alt_names" value="{{ (c.alt_names or [])|join(', ') }}"></label>
+    <label class="f"><span>Display name</span><input name="name" value="{{ t.name if t else c.name }}">{{ ui.err(errors if t else None, "name") }}</label>
+    <label class="f"><span>Also written as</span><input name="alt_names" value="{{ t.alt_names if t else (c.alt_names or [])|join(', ') }}">{{ ui.err(errors if t else None, "alt_names") }}</label>
   </div>
-  <label class="f"><span>Skills in this family</span><input name="components" value="{{ (c.components or [])|join(', ') }}"><small>Single skills only; a skill that has its own list cannot be put here. Leave empty for a single skill.</small></label>
+  <label class="f"><span>Skills in this family</span><input name="components" value="{{ t.components if t else (c.components or [])|join(', ') }}"><small>Single skills only; a skill that has its own list cannot be put here. Leave empty for a single skill.</small>{{ ui.err(errors if t else None, "components") }}</label>
   <div class="btns">
     <button class="btn">Save{% if not c.reviewed %} and mark reviewed{% endif %}</button>
     <button class="btn ghost" formaction="/recruiter/skills/remove">Remove</button>

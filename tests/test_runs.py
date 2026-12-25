@@ -85,7 +85,7 @@ def test_fetch_starts_a_run_and_redirects_to_it(recruiter, monkeypatch):
 
 def _audits():
     with SessionLocal() as db:
-        return db.scalars(select(AuditLog)).all()
+        return db.scalars(select(AuditLog).order_by(AuditLog.id)).all()   # PostgreSQL has no order of its own
 
 
 def test_run_processes_each_message_and_tallies(recruiter, monkeypatch):

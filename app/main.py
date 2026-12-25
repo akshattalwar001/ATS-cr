@@ -16,6 +16,7 @@ from fastapi import FastAPI, Depends, Request, Form, UploadFile, File, Backgroun
 from fastapi.responses import RedirectResponse, HTMLResponse, FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, select
+from sqlalchemy.exc import DataError, InterfaceError, OperationalError
 from sqlalchemy.orm import Session
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -23,12 +24,12 @@ from . import ai_calls, brand, phoenix_ui, schema, tracing
 from .db import get_db
 from .models import Recruiter, Job, Candidate, Application, AuditLog, ProcessingRun, ScreeningFinding, CompositeSkill
 from .session_key import session_key
-from .web import BASE, NeedLogin, audit, current_user, templates
+from .web import BASE, NeedLogin, NoNullCharacters, audit, current_user, templates
 from .interview.routes import router as interview_router
 from .interview.engine import DIFFICULTIES
 from .pipeline import is_unfinished, process_application, resume_application
 from .llm import llm_available
-from . import bulk_upload, candidate_view, fairness_gate, job_autofill, mailer, progress, runs, shortlisting
+from . import textlimits, bulk_upload, candidate_view, fairness_gate, job_autofill, mailer, progress, runs, shortlisting
 from .resume_format import format_resume
 from .screening import checks_summary
 from .screening.base import CHECK_ORDER, CHECKS, KIND_LABELS, check_for_kind
@@ -41,6 +42,11 @@ MAX_BYTES = 5 * 1024 * 1024
 
 log = logging.getLogger(__name__)
 _REMOVED_SETTINGS = ("GROQ_API_KEY", "ATS_GROQ_MODEL", "INTERVIEW_LLM_PROVIDER")
+OUTAGE_PAGE = ("<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" "
+               "content=\"width=device-width, initial-scale=1\"><title>Try again shortly</title></head>"
+               "<body style=\"font-family:system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem\">"
+               "<h1>Try again shortly</h1><p>The system cannot reach its database just now. "
+               "Please try again in a minute.</p></body></html>")
 
 
 def _startup_processing() -> None:
@@ -90,6 +96,7 @@ async def _lifespan(_app):
 
 app = FastAPI(title="ATS", docs_url=None, redoc_url=None, openapi_url=None, lifespan=_lifespan)
 app.add_middleware(SessionMiddleware, secret_key=session_key())
+app.add_middleware(NoNullCharacters)
 app.mount("/static", StaticFiles(directory=str(BASE / "static")), name="static")
 SVG_HEADERS = {"Cache-Control": "public, max-age=3600"}
 
@@ -149,6 +156,22 @@ def _need_login(request, exc):
     return RedirectResponse("/recruiter/login", status_code=303)
 
 
+@app.exception_handler(OperationalError)
+@app.exception_handler(InterfaceError)
+def _database_down(request, exc):
+    """A plain page that touches no database. Only the error's type is logged: its text can quote stored values."""
+    log.warning("database unavailable: %s", type(exc.orig).__name__)
+    return HTMLResponse(OUTAGE_PAGE, status_code=503, headers={"Retry-After": "60"})
+
+
+@app.exception_handler(DataError)
+def _number_out_of_range(request, exc):
+    """An id in an address or form that no row can have. Every other data error is still a fault."""
+    if type(exc.orig).__name__ != "NumericValueOutOfRange":
+        raise exc
+    return HTMLResponse("Not Found", status_code=404)
+
+
 app.include_router(interview_router)
 
 
@@ -192,7 +215,7 @@ def _record_other_roles_choice(db, cand: Candidate, ticked: bool, created: bool)
 
 
 @app.post("/jobs/{job_id}/apply")
-async def apply(job_id: int, bg: BackgroundTasks, db: Session = Depends(get_db),
+async def apply(job_id: int, bg: BackgroundTasks, request: Request, db: Session = Depends(get_db),
                 name: str = Form(...), email: str = Form(...), phone: str = Form(""),
                 consent: str = Form(None), consider_other_roles: str = Form(None),
                 resume: UploadFile = File(...)):
@@ -201,6 +224,13 @@ async def apply(job_id: int, bg: BackgroundTasks, db: Session = Depends(get_db),
         raise HTTPException(404)
     if not consent:
         raise HTTPException(400, "Consent is required to apply.")
+    name, email, phone = textlimits.clean(name), textlimits.clean(email), textlimits.clean(phone)
+    errors = textlimits.too_long({"name": (name, textlimits.NAME), "email": (email, textlimits.EMAIL),
+                                  "phone": (phone, textlimits.PHONE)})
+    if errors:          # nothing is read or saved; a browser cannot refill the file, so the message asks for it again
+        typed = {"name": name, "email": email, "phone": phone, "consider_other_roles": bool(consider_other_roles)}
+        return templates.TemplateResponse(request, "job.html",
+                                          {"job": job, "done": None, "typed": typed, "errors": errors}, status_code=400)
     ext = Path(resume.filename or "").suffix.lower()
     if ext not in ALLOWED_EXT:
         raise HTTPException(400, "Resume must be PDF, DOCX or TXT.")
@@ -209,14 +239,21 @@ async def apply(job_id: int, bg: BackgroundTasks, db: Session = Depends(get_db),
         raise HTTPException(400, "Resume too large (max 5 MB).")
     path = UPLOAD_DIR / f"{uuid.uuid4().hex}{ext}"
     path.write_bytes(data)
+    try:
+        return _save_application(db, bg, job, path, name, email, phone, bool(consider_other_roles))
+    except Exception:
+        path.unlink(missing_ok=True)       # a resume with no application must not stay on disk
+        raise
 
+
+def _save_application(db, bg, job, path, name: str, email: str, phone: str, other_roles: bool):
     cand = db.scalar(select(Candidate).where(Candidate.email == email))
     created = cand is None
     if created:
         cand = Candidate(name=name, email=email, phone=phone, consent=True, consent_basis="careers_form")
         db.add(cand)
         db.flush()
-    _record_other_roles_choice(db, cand, bool(consider_other_roles), created)
+    _record_other_roles_choice(db, cand, other_roles, created)
     dup = db.scalar(select(Application).where(Application.job_id == job.id,
                                               Application.candidate_id == cand.id))
     if dup:
@@ -337,7 +374,13 @@ async def upload_resumes(request: Request, bg: BackgroundTasks, db: Session = De
         return refuse("no_confirm")
     items = bulk_upload.sort_files([(f.filename, await f.read()) for f in named])
     bulk_upload.stage(items)
-    run = runs.start_upload(db, user, chosen, items)
+    try:
+        run = runs.start_upload(db, user, chosen, items)
+    except BaseException:          # no run will ever read them, so they must not stay on disk
+        for item in items:
+            if item.get("staged"):
+                Path(item["staged"]).unlink(missing_ok=True)
+        raise
     bg.add_task(runs.run_upload, run.id)
     return RedirectResponse(f"/recruiter/runs/{run.id}", status_code=303)
 
@@ -399,7 +442,7 @@ def dashboard(request: Request, q: str = "", fetched: str = "", fetch_error: str
             hay += (a.parsed or {}).get("skills") or []
             return any(ql in (h or "").lower() for h in hay)
 
-        results = sorted((a for a in db.scalars(select(Application)).all() if matches(a)),
+        results = sorted((a for a in db.scalars(select(Application).order_by(Application.id)).all() if matches(a)),
                          key=lambda a: (a.score is None, -(a.score or 0)))
     return templates.TemplateResponse(request, "dashboard.html",
                                       {"jobs": jobs, "stats": stats, "user": user,
@@ -684,7 +727,7 @@ def job_save(request: Request, db: Session = Depends(get_db), user: str = Depend
              sk_key: list[str] = Form([]), sk_name: list[str] = Form([]),
              sk_components: list[str] = Form([]), sk_orig_name: list[str] = Form([]),
              sk_orig_components: list[str] = Form([]), sk_proposed: list[str] = Form([]),
-             sk_alts: list[str] = Form([]), whole_skills: list[str] = Form([])):
+             sk_alts: list[str] = Form([]), whole_skills: list[str] = Form([]), source_text: str = Form("")):
     if interview_difficulty not in DIFFICULTIES:
         raise HTTPException(400, "Choose easy, medium or hard.")
     job = db.get(Job, job_id) if job_id else Job()
@@ -700,11 +743,25 @@ def job_save(request: Request, db: Session = Depends(get_db), user: str = Depend
              "auto_shortlist": bool(auto_shortlist), "auto_reject": bool(auto_reject), "use_llm": bool(use_llm),
              "interview_difficulty": interview_difficulty, "whole_skills": whole_skills}
         posted = _panel_posted(sk_key, sk_name, sk_components, sk_orig_name, sk_orig_components, sk_proposed, sk_alts)
-        response = _job_form(request, db.get(Job, job_id) if job_id else None, v, db=db, posted=posted, **extra)
+        response = _job_form(request, db.get(Job, job_id) if job_id else None, v, db=db, posted=posted, source_text=source_text,
+                             **extra)
         response.status_code = status
         return response
 
+    skills = lambda typed: textlimits.longest(csv_list(typed))  # noqa: E731
+    errors = textlimits.too_long({
+        "title": (title, textlimits.JOB_TITLE), "location": (location, textlimits.JOB_LOCATION),
+        "required_skills": (skills(required_skills), textlimits.SKILL_NAME),
+        "nice_skills": (skills(nice_skills), textlimits.SKILL_NAME),
+        "knockouts": (skills(knockouts), textlimits.SKILL_NAME),
+        "panel": (textlimits.longest([n.strip() for n in sk_name] + [c for row in sk_components + sk_alts
+                                                                     for c in csv_list(row)]), textlimits.SKILL_NAME)})
+    if len(education_level) > 50:          # a fixed list in the form
+        raise HTTPException(400, "Choose an education level.")
+
     # Refused before anything is written or any AI call is made.
+    if errors:
+        return form_again(400, errors=errors)
     lock = fairness_gate.check()
     if auto_shortlist and lock.locked:
         audit(db, user, "job_auto_shortlist_refused", detail=f"{title}: {lock.state}"[:300])
@@ -799,7 +856,7 @@ def past_applicants_who_fit(db, job, limit: int = 20) -> list[dict]:
     rows = db.scalars(select(Application).join(Candidate).where(
         Application.job_id != job.id, Candidate.consider_other_roles.is_(True),
         Application.candidate_id.not_in(applied_here),          # people who applied to this job are not "past"
-        Application.match_data.is_not(None))).all()
+        Application.match_data.is_not(None)).order_by(Application.id)).all()
     best: dict[int, dict] = {}
     for a in rows:
         md = a.match_data or {}
@@ -1155,6 +1212,11 @@ def delete_candidate(cand_id: int, db: Session = Depends(get_db), user: str = De
 def skills_page(request: Request, q: str = "", new: str = "", notice: str = "", why: str = "", db: Session = Depends(get_db),
                 user: str = Depends(current_user)):
     """The shared composite-skill library (specs/012 FR-005)."""
+    return _skills_view(request, db, q, new, notice, why)
+
+
+def _skills_view(request: Request, db: Session, q: str = "", new: str = "", notice: str = "", why: str = "",
+                 typed: dict | None = None, errors: dict | None = None):
     from . import skill_library
     skill_library.seed_if_empty(db)
     db.commit()
@@ -1165,11 +1227,13 @@ def skills_page(request: Request, q: str = "", new: str = "", notice: str = "", 
                 or any(f in x for x in c.components or [])]
     if new:
         rows = [c for c in rows if not c.reviewed]
+    if typed:                                      # a refused save shows just that skill, with what was typed
+        rows = [c for c in rows if c.key == typed["key"]]
     msg = {"saved": "Skill saved.", "merged": "Skills merged.", "removed": "Skill removed from the library.",
            "unknown": "No such skill.", "refused": why[:300]}.get(notice, "")
     return templates.TemplateResponse(request, "skills.html", {"skills": rows[:300], "q": q, "only_new": bool(new),
                                                                "cleanup_count": len(skill_library.cleanup_proposals(db)),
-                                                               "notice": msg})
+                                                               "notice": msg, "typed": typed, "errors": errors})
 
 
 @app.post("/recruiter/skills/merge")
@@ -1239,8 +1303,17 @@ def _skill_remove(db, key: str, user: str):
     return RedirectResponse("/recruiter/skills?notice=removed", status_code=303)
 
 
-def _skill_save(db, key: str, name: str, alt_names: str, components: str, user: str):
+def _skill_save(request: Request, db, key: str, name: str, alt_names: str, components: str, user: str):
     from . import skill_library
+    errors = textlimits.too_long({
+        "name": (name.strip(), textlimits.SKILL_NAME),
+        "alt_names": (textlimits.longest(csv_list(alt_names)), textlimits.SKILL_NAME),
+        "components": (textlimits.longest(csv_list(components)), textlimits.SKILL_NAME)})
+    if errors:
+        response = _skills_view(request, db, errors=errors, typed={"key": key, "name": name, "alt_names": alt_names,
+                                                                   "components": components})
+        response.status_code = 400
+        return response
     try:
         skill_library.update(db, key, name, csv_list(alt_names), csv_list(components), actor=user)
     except ValueError as e:
@@ -1254,9 +1327,9 @@ def _skill_save(db, key: str, name: str, alt_names: str, components: str, user: 
 
 # The key travels in a form field: library keys may contain "/" (e.g. "ci/cd"), which a path segment cannot hold.
 @app.post("/recruiter/skills/save")
-def skills_save_form(key: str = Form(...), name: str = Form(""), alt_names: str = Form(""),
+def skills_save_form(request: Request, key: str = Form(...), name: str = Form(""), alt_names: str = Form(""),
                      components: str = Form(""), db: Session = Depends(get_db), user: str = Depends(current_user)):
-    return _skill_save(db, key, name, alt_names, components, user)
+    return _skill_save(request, db, key, name, alt_names, components, user)
 
 
 @app.post("/recruiter/skills/remove")
@@ -1265,12 +1338,12 @@ def skills_remove_form(key: str = Form(...), db: Session = Depends(get_db), user
 
 
 @app.post("/recruiter/skills/{key:path}")
-def skills_by_path(key: str, name: str = Form(""), alt_names: str = Form(""), components: str = Form(""),
+def skills_by_path(request: Request, key: str, name: str = Form(""), alt_names: str = Form(""), components: str = Form(""),
                    db: Session = Depends(get_db), user: str = Depends(current_user)):
     """Older URL form, kept working for keys with "/": /recruiter/skills/<key> saves, <key>/remove removes."""
     if key.endswith("/remove"):
         return _skill_remove(db, key[: -len("/remove")], user)
-    return _skill_save(db, key, name, alt_names, components, user)
+    return _skill_save(request, db, key, name, alt_names, components, user)
 
 
 @app.get("/recruiter/audit", response_class=HTMLResponse)

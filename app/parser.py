@@ -1,6 +1,8 @@
 import re
 from pathlib import Path
 
+from .textlimits import clean
+
 SKILL_ALIASES = {
     "javascript": ["javascript", "js", "ecmascript"],
     "typescript": ["typescript", "ts"],
@@ -58,6 +60,11 @@ RANGE_RE = re.compile(r"((?:19|20)\d{2})\s*[-–to]+\s*((?:19|20)\d{2}|present|c
 
 
 def extract_text(path: str) -> str:
+    """The resume's text, without null characters."""
+    return clean(_read_text(path))
+
+
+def _read_text(path: str) -> str:
     ext = Path(path).suffix.lower()
     if ext in (".pdf", ".docx"):
         # Visible text only: hidden keywords (white, tiny or off-page text) must not raise a score.

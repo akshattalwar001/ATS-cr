@@ -10,7 +10,7 @@ from pathlib import Path, PurePosixPath
 
 from sqlalchemy import select
 
-from . import progress
+from . import progress, textlimits
 from .models import Application, AuditLog, Candidate, Job
 from .parser import EMAIL_RE, candidate_name, extract_text
 from .pipeline import process_application
@@ -99,15 +99,15 @@ def ingest_file(db, job: Job, staged_path: str, display_name: str, user: str, ru
             if isinstance(e, OcrError) or path.suffix.lower() in (".jpg", ".jpeg"):
                 return {"status": "error", "error": OCR_REASON}
             return {"status": "error", "error": f"Could not read the file: {str(e)[:100]}"}
-        m = EMAIL_RE.search(text or "")
-        if not m:
+        found = (m.group(0).strip().lower().rstrip(".") for m in EMAIL_RE.finditer(text or ""))
+        email = next((e for e in found if len(e) <= textlimits.EMAIL), "")   # a longer one is no address
+        if not email:
             return {"status": "no_email"}
-        email = m.group(0).strip().lower().rstrip(".")
 
         cand = db.scalar(select(Candidate).where(Candidate.email == email))
         if not cand:
             stem = Path(display_name or path.name).stem
-            cand = Candidate(name=candidate_name(text, stem)[:200], email=email, consent=True,
+            cand = Candidate(name=textlimits.shorten(candidate_name(text, stem), textlimits.NAME), email=email, consent=True,
                              consent_basis="recruiter_upload")
             db.add(cand)
             db.flush()

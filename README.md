@@ -354,6 +354,17 @@ The email intake tests run fully offline (no mailbox needed):
 pytest tests/test_email_intake.py
 ```
 
+### On PostgreSQL
+
+The live system uses PostgreSQL. To run all the tests against it, start Docker Desktop and run:
+
+```
+python tools/test_postgres.py
+```
+
+It starts a throwaway PostgreSQL with made-up data, runs the tests, restarts and stops the database to check that
+the app recovers, and removes it. It takes about ten minutes.
+
 ## Where your data lives
 
 - Candidate info, scores, and AI reviews are stored in a file called `ats.db`.

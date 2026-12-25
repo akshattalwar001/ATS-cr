@@ -140,8 +140,10 @@ def answered(s: InterviewSession) -> list[InterviewTurn]:
 async def prepare(session_id: int) -> None:
     with SessionLocal() as db:
         s = db.get(InterviewSession, session_id)
+        posting, args = job_posting(s), _question_args(s, 1)
+        db.commit()        # hold no connection while waiting: a database restart must not strand the interview
         try:
-            prep = await _run_preparation(s.company, s.role, s.difficulty, job_posting(s), **_question_args(s, 1))
+            prep = await _run_preparation(s.company, s.role, s.difficulty, posting, **args)
         except Exception as exc:
             _fail(db, s, "prepare", exc)
             return
@@ -184,11 +186,12 @@ async def evaluate(session_id: int) -> None:
         turn = _current_turn(s)
         more = turn.number < s.max_questions
         evaluation = _run_evaluation(turn.question, turn.answer, turn.reference_answer, s.difficulty, s.research_notes)
+        followup = (_run_followup(turn.question, s.company, s.role, s.difficulty, s.research_notes, job_posting(s),
+                                  **_question_args(s, turn.number + 1)) if more and not turn.next_question else None)
+        db.commit()        # as in prepare: no connection held during the AI calls
         try:
-            if more and not turn.next_question:
-                feedback, nxt = await asyncio.gather(
-                    evaluation, _run_followup(turn.question, s.company, s.role, s.difficulty, s.research_notes,
-                                              job_posting(s), **_question_args(s, turn.number + 1)))
+            if followup:
+                feedback, nxt = await asyncio.gather(evaluation, followup)
             else:
                 feedback, nxt = await evaluation, turn.next_question
         except Exception as exc:
@@ -222,6 +225,7 @@ async def summarize(session_id: int) -> None:
         if done:
             transcript = [{"question": t.question, "answer": t.answer, **{k: t.feedback[k] for k in
                            ("verdict", "score", "strengths", "gaps", "suggestion")}} for t in done]
+            db.commit()    # as in prepare
             try:
                 overall = await _run_overall(s.company, s.role, s.difficulty, transcript)
             except Exception:

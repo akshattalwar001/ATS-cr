@@ -13,4 +13,7 @@
   <div class="meter {{ a.auto_status }}" aria-hidden="true" style="--v:{{ a.score }};--r:{{ job.reject_threshold }};--s:{{ job.shortlist_threshold }}"><span class="fill"></span><span class="tick r"></span><span class="tick s"></span></div></div>
 {%- else %}<span class="dim">Scoring…</span>{% endif %}{% endmacro %}
 
+{# why a field was refused; sits inside the field's label #}
+{% macro err(errors, name) %}{% if errors and errors.get(name) %}<small class="ferr" role="alert">{{ errors[name] }}</small>{% endif %}{% endmacro %}
+
 {% macro empty(title, text) %}<div class="empty"><b>{{ title }}</b>{{ text }}</div>{% endmacro %}

@@ -131,7 +131,7 @@
       body.append("audio", new Blob(chunks, { type }), "answer." + (type.includes("ogg") ? "ogg" : "webm"));
       try {
         const r = await fetch("/interview/{{ s.token }}/transcribe", { method: "POST", body });
-        const j = await r.json();
+        const j = await r.json().catch(() => ({}));
         if (!r.ok || j.error) throw new Error(j.error || "failed");
         box.value = (box.value.trim() ? box.value.trim() + " " : "") + j.text;
         note.textContent = "Check the text above, edit anything that's off, then submit.";
